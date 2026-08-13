@@ -48,10 +48,8 @@ test("workbook, Google-only access, and admin controls remain in the client surf
   assert.match(source, /rosterFrozenAt|freezes the active group roster/i);
 });
 
-test("starter preview surface is removed and the direction contract remains documented", async () => {
+test("starter preview and developer-only direction notes are absent from production", async () => {
   await assert.rejects(access(new URL("app/_sites-preview", templateRoot)));
   const layout = await readFile(new URL("app/layout.tsx", templateRoot), "utf8");
-  assert.match(layout, /THESIS:/);
-  assert.match(layout, /7c5f28f8/);
-  assert.match(layout, /unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, and DESIGN\.md/);
+  assert.doesNotMatch(layout, /THESIS:|OWN-WORLD:|FIRST VIEWPORT:|7c5f28f8|directionContract/);
 });

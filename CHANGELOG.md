@@ -12,8 +12,9 @@ verified in the running app.
   app no longer copies the Google display name, and shared client/server
   validation requires first and last name parts before group enrollment.
 - Removed production-facing environment and fixture language, including the
-  Firebase status badge and demo-data footer note. Campaign availability now
-  uses direct member language such as “The evaluation has not started yet.”
+  Firebase status badge, demo-data footer note, and embedded design-direction
+  comments. Campaign availability now uses direct member language such as “The
+  evaluation has not started yet.”
 - Simplified unauthorized-admin and unavailable-configuration messages so they
   explain the user action without exposing implementation details.
 

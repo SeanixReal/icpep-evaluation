@@ -8,15 +8,6 @@ const inter = Inter({
   variable: "--font-ui",
 });
 
-const directionContract = `<!--
-THESIS: A glass score sheet keeps group peer evaluation as fast and legible as the paper rubric, not a survey wizard.
-OWN-WORLD: Deep navy and electric blue frame a cloud workbook, frosted rails, one-pixel seams, and a functional score wheel.
-STORY: A Google member joins a shared group roster, moves through every frozen person, checks default-10 values, and submits one confidential ballot.
-FIRST VIEWPORT: A compact app bar sits above the campaign context, horizontal target rail, and centered ten-row workbook; the next action is always visible.
-FORM: Operate workbook, mobile-first spreadsheet composition, seed key 7c5f28f8.
-FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, and DESIGN.md
--->`;
-
 export const metadata: Metadata = {
   metadataBase: new URL("https://icpep-evaluation.vercel.app"),
   title: "ICpEP Member Evaluation",
@@ -47,15 +38,6 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body className={inter.variable}>
-        <template dangerouslySetInnerHTML={{ __html: directionContract }} />
-        {/*
-          THESIS: A glass score sheet keeps group peer evaluation as fast and legible as the paper rubric, not a survey wizard.
-          OWN-WORLD: Deep navy and electric blue frame a cloud workbook, frosted rails, one-pixel seams, and a functional score wheel.
-          STORY: A Google member joins a shared group roster, moves through every frozen person, checks default-10 values, and submits one confidential ballot.
-          FIRST VIEWPORT: A compact app bar sits above the campaign context, horizontal target rail, and centered ten-row workbook; the next action is always visible.
-          FORM: Operate workbook, mobile-first spreadsheet composition, seed key 7c5f28f8.
-          FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, and DESIGN.md
-        */}
         {children}
       </body>
     </html>
