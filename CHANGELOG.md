@@ -27,6 +27,8 @@ verified in the running app.
   official Google G asset and retained the standalone ICpEP logo only.
 - Tightened Firestore Rules so browsers cannot read or enumerate join-code
   documents; the authenticated onboarding route is the member validation path.
+- Pinned the Firebase Admin runtime to the Vercel-compatible 13.7 release after
+  production smoke testing exposed an ESM loader conflict in 14.2.
 
 ### Documentation
 
