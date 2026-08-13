@@ -393,7 +393,7 @@ function AuthPanel({
           <>
             {!isOnboarding ? (
               <button className="google-button google-button--primary" type="button" onClick={onGoogle} disabled={busy}>
-                <Image src="/brand/google-g-logo.png" alt="" className="google-mark" width={20} height={20} />
+                <Image src="/brand/google-g-logo.png" alt="" className="google-mark" width={32} height={33} />
                 {busy ? "Connecting…" : "Continue with Google"}
                 <Icon name="arrow-right" size={17} />
               </button>

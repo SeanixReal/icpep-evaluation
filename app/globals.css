@@ -197,7 +197,7 @@ a { color: inherit; }
 .google-button { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 50px; margin-top: 18px; border: 1px solid #ccd8e7; border-radius: 12px; color: var(--ink); background: #fff; font-weight: 800; box-shadow: 0 10px 22px rgba(21,37,62,.08); }
 .google-button--primary { color: #172133; }
 .google-button:hover:not(:disabled) { border-color: #8eb8ea; background: #f5f9ff; }
-.google-mark { flex: 0 0 auto; object-fit: contain; }
+.google-mark { width: 20px; height: auto; flex: 0 0 auto; object-fit: contain; }
 .divider { display: flex; align-items: center; gap: 10px; margin: 18px 0; color: #52627a; font-size: 0.7rem; }
 .divider::before, .divider::after { content: ""; height: 1px; flex: 1; background: #9eacbe; }
 .auth-form { display: grid; gap: 13px; }
