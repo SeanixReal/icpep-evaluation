@@ -21,7 +21,7 @@ accepted.
 | ID | Requirement | Acceptance signal |
 | --- | --- | --- |
 | FR-01 | Google-only access | Access page has one **Continue with Google** action; no email/password or anonymous UI. |
-| FR-02 | Group-code onboarding | A signed-in user without a profile supplies display name + group code; `/api/onboard` validates and creates private profile + PII-free group member. |
+| FR-02 | Group-code onboarding | A signed-in user without a profile manually supplies a blank-by-default full name + group code; shared validation requires first and last name parts, and `/api/onboard` creates the private profile + PII-free group member. |
 | FR-03 | Shared roster | People using one code appear together; member and admin surfaces show live roster or a useful empty state before open. |
 | FR-04 | Freeze on open | State route opening a campaign snapshots active group members, stores freeze metadata, and prevents target edits for that campaign. |
 | FR-05 | Position context | Each frozen person shows `member`, `president`, or `execom`; all frozen people are evaluated. |

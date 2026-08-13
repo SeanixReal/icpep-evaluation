@@ -4,6 +4,19 @@ This changelog records product/documentation decisions and implementation
 milestones. It is intentionally honest about what is a target versus what is
 verified in the running app.
 
+## 2026-08-13 — Required full-name onboarding and cleaner member copy
+
+### Changed
+
+- New Google users now receive a blank **Full name** field after sign-in. The
+  app no longer copies the Google display name, and shared client/server
+  validation requires first and last name parts before group enrollment.
+- Removed production-facing environment and fixture language, including the
+  Firebase status badge and demo-data footer note. Campaign availability now
+  uses direct member language such as “The evaluation has not started yet.”
+- Simplified unauthorized-admin and unavailable-configuration messages so they
+  explain the user action without exposing implementation details.
+
 ## 2026-08-13 — Google-only group roster and zero-cost route boundary
 
 ### Changed

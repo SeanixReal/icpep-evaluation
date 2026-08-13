@@ -41,10 +41,9 @@ Copy-Item .env.example .env.local
 npm run dev
 ```
 
-Fill the Firebase Web app values before using Live mode. Keep `.env.local` out
-of version control. Live mode requires the six public Web app identifiers, a
-campaign ID, and the Google provider flag. Missing values fail closed to the
-clearly labelled Demo preview.
+Fill the Firebase Web app values before running the application. Keep
+`.env.local` out of version control. The app requires the six public Web app
+identifiers, a campaign ID, and the Google provider flag.
 
 ```text
 NEXT_PUBLIC_FIREBASE_API_KEY=...
@@ -57,17 +56,18 @@ NEXT_PUBLIC_FIREBASE_CAMPAIGN_ID=icpep-2026-group-evaluation
 NEXT_PUBLIC_FIREBASE_GOOGLE_AUTH_ENABLED=true
 ```
 
-Demo mode uses deterministic fixture people and scores, shows a Demo badge, and
-never implies a durable account, roster, or ballot.
+Deterministic fixture data remains available to local development and tests but
+is not presented as production status or deployment copy.
 
 ## Product contract
 
 - Access starts with **Continue with Google**. There is no email/password form,
   password storage, or registration form in the UI.
-- A signed-in member who has no profile supplies only a display name and group
-  code. `POST /api/onboard` verifies the Firebase bearer token, validates the
-  code, writes the private profile, and adds a PII-free member entry under the
-  group roster.
+- A signed-in member who has no profile must manually enter a full name and
+  group code. The name is not copied from Google, and shared validation requires
+  first and last name parts. `POST /api/onboard` verifies the Firebase bearer
+  token, validates both fields, writes the private profile, and adds a PII-free
+  member entry under the group roster.
 - A group code is a free join key, similar to a Microsoft Teams team code. It
   puts every entrant into one group roster; it is not a password or admin
   credential. The roster shows people currently in the group before open.

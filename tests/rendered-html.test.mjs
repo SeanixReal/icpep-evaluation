@@ -32,6 +32,9 @@ test("workbook, Google-only access, and admin controls remain in the client surf
   const source = await readFile(new URL("app/page.tsx", templateRoot), "utf8");
   assert.match(source, /Continue with Google/i);
   assert.doesNotMatch(source, /registerWithEmail|signInWithEmail/i);
+  assert.match(source, />Full name</i);
+  assert.match(source, /Enter your first and last name/i);
+  assert.doesNotMatch(source, /Live Firebase|Private by design · Demo data is clearly labelled/i);
   assert.match(source, /Group code/i);
   assert.match(source, /shared roster|frozen campaign roster/i);
   assert.match(source, /Every score starts at/i);

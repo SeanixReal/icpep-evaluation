@@ -5,7 +5,7 @@ stateDiagram-v2
   Access --> Authenticated: Firebase Google token
   Authenticated --> ExistingProfile: profile found
   Authenticated --> Onboarding: no profile
-  Onboarding: display name + group code
+  Onboarding: manually enter full name + group code
   Onboarding --> InvalidCode: code inactive/expired/wrong campaign
   Onboarding --> GroupMember: POST /api/onboard verifies token
   GroupMember: private profile + PII-free group member

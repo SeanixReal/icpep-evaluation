@@ -6,8 +6,9 @@
   hidden Email/Password/register/password controls remain.
 - [ ] Google logo is the official standard-color asset and has empty alt text;
   the exact button label is present as text.
-- [ ] Post-Google onboarding has visible labels for display name and group code,
-  linked help/error copy, 44px controls, and no email editing field.
+- [ ] Post-Google onboarding has visible labels for full name and group code,
+  linked help/error copy, a blank name field requiring first and last name
+  parts, 44px controls, and no email editing field.
 - [ ] Group-code help says it joins a shared roster and is not a credential.
 
 ## Roster and campaign states
@@ -47,7 +48,7 @@
 
 ## Privacy and test evidence
 
-- [ ] Demo mode is labelled and non-persistent; no real PII is entered.
+- [ ] Local fixtures never appear as production data or environment-status copy.
 - [ ] Final review states default-10 initialization and requires acknowledgement.
 - [ ] Results suppress `k<5` and never expose raw ballots or identity joins.
 - [ ] Run rendered HTML, lint, build, keyboard smoke, mobile/desktop overflow,

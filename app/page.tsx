@@ -42,7 +42,6 @@ import type {
 
 type AppMode = "auth" | "voter" | "review" | "submitted" | "admin";
 type AuthMode = "access" | "onboarding";
-type PreviewRole = "voter" | "admin";
 type SaveState = "idle" | "saving" | "saved" | "error";
 type CampaignState = Extract<CampaignStatus, "open" | "paused" | "closed" | "scheduled" | "draft" | "archived">;
 
@@ -239,7 +238,7 @@ function Icon({ name, size = 18 }: { name: "arrow-left" | "arrow-right" | "check
   return <svg {...common}><path d="m6 6 12 12M18 6 6 18" /></svg>;
 }
 
-function StatusDot({ status }: { status: "live" | "demo" | "saved" | "changed" }) {
+function StatusDot({ status }: { status: "live" | "neutral" | "saved" | "changed" }) {
   return <span className={`status-dot status-dot--${status}`} aria-hidden="true" />;
 }
 
@@ -247,8 +246,6 @@ function AppHeader({
   mode,
   setMode,
   demo,
-  previewRole,
-  setPreviewRole,
   authUser,
   onSignOut,
   canAdmin,
@@ -257,8 +254,6 @@ function AppHeader({
   mode: AppMode;
   setMode: (mode: AppMode) => void;
   demo: boolean;
-  previewRole: PreviewRole;
-  setPreviewRole: (role: PreviewRole) => void;
   authUser: { displayName?: string | null; email?: string | null } | null;
   onSignOut: () => void;
   canAdmin: boolean;
@@ -277,27 +272,7 @@ function AppHeader({
           </span>
         </a>
         <div className="app-bar-tools">
-          <span className={`mode-badge ${demo ? "mode-badge--demo" : "mode-badge--live"}`}>
-            <StatusDot status={demo ? "demo" : "live"} />
-            {demo ? "Demo mode · no persistence" : "Live Firebase"}
-          </span>
-          {demo ? (
-            <label className="preview-switch">
-              <span>Preview as</span>
-              <select
-                value={previewRole}
-                onChange={(event) => {
-                  const next = event.target.value as PreviewRole;
-                  setPreviewRole(next);
-                  setMode(next === "admin" ? "admin" : "voter");
-                }}
-                aria-label="Choose demo preview role"
-              >
-                <option value="voter">Voter</option>
-                <option value="admin">Admin</option>
-              </select>
-            </label>
-          ) : authUser ? (
+          {authUser ? (
             <button className="quiet-button" type="button" onClick={onSignOut}>Sign out</button>
           ) : null}
         </div>
@@ -325,10 +300,6 @@ function AppHeader({
   );
 }
 
-function DemoNotice({ children }: { children: React.ReactNode }) {
-  return <div className="demo-notice" role="status"><StatusDot status="demo" /><span>{children}</span></div>;
-}
-
 function AuthPanel({
   authMode,
   form,
@@ -338,7 +309,6 @@ function AuthPanel({
   onSignOut,
   busy,
   authError,
-  live,
   authUser,
 }: {
   authMode: AuthMode;
@@ -349,7 +319,6 @@ function AuthPanel({
   onSignOut: () => void;
   busy: boolean;
   authError: string;
-  live: boolean;
   authUser: { displayName?: string | null; email?: string | null } | null;
 }) {
   const isOnboarding = authMode === "onboarding";
@@ -370,7 +339,7 @@ function AuthPanel({
           <>
             <span className="section-meta">Complete group access</span>
             <h2>Join your evaluation group</h2>
-            <p className="muted-copy">Your Google account is connected. Add the name your group will recognize and the code shared by your facilitator.</p>
+            <p className="muted-copy">Your Google account is connected. Enter your full name and the group code shared with you.</p>
           </>
         ) : (
           <>
@@ -401,8 +370,9 @@ function AuthPanel({
             {isOnboarding ? (
               <form className="auth-form" onSubmit={onSubmit}>
                 <label>
-                  <span>Your display name</span>
-                  <input required autoComplete="name" value={form.fullName} onChange={(event) => setForm({ ...form, fullName: event.target.value })} placeholder="e.g. Jamie Dela Cruz" />
+                  <span>Full name</span>
+                  <input required minLength={3} maxLength={120} autoComplete="name" aria-describedby="full-name-help" value={form.fullName} onChange={(event) => setForm({ ...form, fullName: event.target.value })} placeholder="e.g. Jamie Dela Cruz" />
+                  <small id="full-name-help">Enter your first and last name. This is how your name will appear to your group.</small>
                 </label>
                 <label>
                   <span>Group code</span>
@@ -417,7 +387,6 @@ function AuthPanel({
             ) : null}
           </>
         ) : null}
-        {!live ? <DemoNotice>Demo access is a preview only. No Google account, group roster, ballot, or personal data is saved.</DemoNotice> : null}
       </div>
     </section>
   );
@@ -631,7 +600,7 @@ function Workbook({
       </div>
       <div className="workbook-footer">
         <button className="secondary-button" type="button" onClick={onPrevious} disabled={targetIndex === 0 || scoringDisabled}><Icon name="arrow-left" size={18} />Previous</button>
-        <div className="save-status" aria-live="polite"><StatusDot status={saveState === "error" ? "changed" : saveState === "saved" ? "saved" : "demo"} /><span>{saveState === "saving" ? "Saving draft…" : saveState === "saved" ? "Saved" : saveState === "error" ? "Save needs attention" : "Demo draft · local only"}</span></div>
+        <div className="save-status" aria-live="polite"><StatusDot status={saveState === "error" ? "changed" : saveState === "saved" ? "saved" : "neutral"} /><span>{saveState === "saving" ? "Saving…" : saveState === "saved" ? "Saved" : saveState === "error" ? "Save needs attention" : "Ready"}</span></div>
         <button className="primary-button" type="button" onClick={targetIndex === totalTargets - 1 ? onReview : onNext} disabled={scoringDisabled}>{targetIndex === totalTargets - 1 ? "Review all" : "Next member"}<Icon name="arrow-right" size={18} /></button>
       </div>
       <div className="review-prompt"><span><strong>{totalTargets * criteria.length} scores</strong> in this ballot</span>{scoringDisabled ? <span role="status">{disabledMessage ?? "Scoring is unavailable while this campaign is not open."}</span> : <button type="button" className="text-button" onClick={onReview}>Review before submit <Icon name="arrow-right" size={15} /></button>}</div>
@@ -677,7 +646,7 @@ function ReviewView({
 }
 
 function SubmittedView({ onRestart, campaign, live }: { onRestart: () => void; campaign: CampaignRecord | null; live: boolean }) {
-  return <section className="submitted-view glass-surface" aria-labelledby="submitted-heading"><div className="submitted-icon"><Icon name="check" size={32} /></div><span className="section-meta">Ballot received</span><h1 id="submitted-heading">Thank you for reviewing your group.</h1><p>Your confidential ballot is complete. Individual scores will not be shown to members or ordinary admin views; only privacy-safe aggregates can be reported.</p><div className="submitted-meta"><span><strong>Campaign</strong><small>{campaign?.title ?? "Demo evaluation preview"}{campaign ? ` · rubric ${campaign.rubricVersion}` : ""}</small></span><span><strong>Status</strong><small>{live ? "Final submission recorded" : "Demo submission only · not saved"}</small></span></div><button type="button" className="secondary-button" onClick={onRestart}>{live ? "Return to campaign" : "Return to workbook preview"}</button></section>;
+  return <section className="submitted-view glass-surface" aria-labelledby="submitted-heading"><div className="submitted-icon"><Icon name="check" size={32} /></div><span className="section-meta">Ballot received</span><h1 id="submitted-heading">Thank you for reviewing your group.</h1><p>Your confidential ballot is complete. Individual scores will not be shown to members or ordinary admin views; only privacy-safe aggregates can be reported.</p><div className="submitted-meta"><span><strong>Evaluation</strong><small>{campaign?.title ?? "ICpEP group evaluation"}{campaign ? ` · rubric ${campaign.rubricVersion}` : ""}</small></span><span><strong>Status</strong><small>{live ? "Submission recorded" : "Preview complete"}</small></span></div><button type="button" className="secondary-button" onClick={onRestart}>Return to evaluation</button></section>;
 }
 
 function AdminConsole({
@@ -718,7 +687,7 @@ function AdminConsole({
   onLiveLimitation: () => void;
 }) {
   if (live && !canAdmin) {
-    return <section className="admin-console" aria-labelledby="admin-heading"><div className="admin-heading-row"><div><span className="section-meta">Facilitator access</span><h1 id="admin-heading">Admin console</h1><p>Admin controls are protected by a trusted Firebase ID-token claim. This Google account is not provisioned for admin access.</p></div><span className="campaign-status campaign-status--paused"><StatusDot status="changed" />Access required</span></div><section className="admin-section glass-surface admin-locked" aria-live="polite"><h2>Admin claim required</h2><p>Ask an ICpEP facilitator to provision the admin claim, then refresh your Google session to update the token. Group workbooks remain available to eligible members.</p><button className="secondary-button" type="button" onClick={onLiveLimitation}>Why is this locked?</button></section></section>;
+    return <section className="admin-console" aria-labelledby="admin-heading"><div className="admin-heading-row"><div><span className="section-meta">Facilitator access</span><h1 id="admin-heading">Admin console</h1><p>This Google account does not have administrator access.</p></div><span className="campaign-status campaign-status--paused"><StatusDot status="changed" />Access required</span></div><section className="admin-section glass-surface admin-locked" aria-live="polite"><h2>Administrator access required</h2><p>Ask the current administrator to grant access, then sign in again.</p><button className="secondary-button" type="button" onClick={onLiveLimitation}>Return to access</button></section></section>;
   }
   const controls = [
     { id: "open", label: "Open campaign", description: "Accept new drafts and final ballots." },
@@ -731,7 +700,6 @@ function AdminConsole({
   return (
     <section className="admin-console" aria-labelledby="admin-heading">
       <div className="admin-heading-row"><div><span className="section-meta">Facilitator view</span><h1 id="admin-heading">{campaign?.title ?? "Campaign controls"}</h1><p>{campaign?.description ?? "Keep the window, roster, rubric, and privacy threshold legible in one table-oriented console."}</p></div><span className={`campaign-status campaign-status--${campaignState}`}><StatusDot status={campaignState === "open" ? "live" : "changed"} />{statusLabel}</span></div>
-      {!live ? <DemoNotice>Demo admin console · metrics and controls are illustrative. Nothing here writes to Firebase.</DemoNotice> : null}
       {live && liveError ? <p className="live-error" role="alert">{liveError}</p> : null}
       <section className="admin-section glass-surface" aria-labelledby="window-heading"><div className="admin-section-heading"><div><span className="section-meta">01 · campaign window</span><h2 id="window-heading">Open / pause / close</h2></div><span className="mono-label">Asia/Manila · UTC+8</span></div><p className="section-explainer">Opening freezes the active group roster. Everyone who joined with the same group code then evaluates the same people; pausing stops new score writes without changing the frozen list.</p><div className="control-strip">{controls.map((control) => <button key={control.id} className={`control-button ${campaignState === control.id ? "control-button--active" : ""}`} type="button" disabled={campaignState === control.id} onClick={() => onStateChange(control.id)}><span><strong>{control.label}</strong><small>{control.description}</small></span>{campaignState === control.id ? <Icon name="check" size={18} /> : null}</button>)}</div><dl className="schedule-grid"><div><dt>Schedule</dt><dd>{formatTimestamp(campaign?.startsAt)} → {formatTimestamp(campaign?.endsAt)}</dd></div><div><dt>Eligibility</dt><dd>{campaign?.eligibleCommitteeIds?.length ? `${campaign.eligibleCommitteeIds.length} eligible group${campaign.eligibleCommitteeIds.length === 1 ? "" : "s"}` : "No eligible groups configured"}</dd></div><div><dt>Final ballot</dt><dd>One per member · immutable after submit</dd></div></dl></section>
       <section className="admin-section glass-surface" aria-labelledby="access-heading"><div className="admin-section-heading"><div><span className="section-meta">02 · group access</span><h2 id="access-heading">Group code and eligibility</h2></div><button type="button" className="quiet-button" onClick={() => setJoinCodeVisible(!joinCodeVisible)} disabled={!activeCode}>{joinCodeVisible ? "Hide code" : "Reveal code"}</button></div><p className="section-explainer">A group code is a free join key, like a Microsoft Teams team code: share it with the people who should be in one roster. It grants no administrative access.</p><div className="join-code-row">{activeCode ? <><code>{joinCodeVisible ? activeCode.id : "••••••••"}</code><button className="secondary-button" type="button" onClick={copyJoinCode}><Icon name="copy" size={16} />Copy group code</button></> : <span className="empty-state">No group code configured. Create one before inviting members.</span>}{copyNotice ? <span className="copy-notice" role="status">{copyNotice}</span> : null}</div><table className="admin-table"><caption className="sr-only">Eligible groups</caption><thead><tr><th scope="col">Group</th><th scope="col">Status</th><th scope="col">Eligibility</th></tr></thead><tbody>{committees.length ? committees.map((committee) => <tr key={committee.id}><th scope="row">{committee.name}</th><td>{committee.active ? "Active" : "Inactive"}</td><td>{(() => { const eligible = committee.active && campaign?.eligibleCommitteeIds?.includes(committee.id); return <span className="inline-status"><StatusDot status={eligible ? "saved" : "changed"} />{eligible ? "Eligible" : "Not eligible"}</span>; })()}</td></tr>) : <tr><td colSpan={3} className="empty-state">No groups configured. A group appears after its first member is enrolled.</td></tr>}</tbody></table></section>
@@ -746,9 +714,8 @@ export default function Home() {
   const firebaseConfigured = isFirebaseConfigured();
   const campaignId = configuredCampaignId();
   const live = firebaseConfigured;
-  const liveConfigurationError = live && !campaignId ? "Firebase is configured, but NEXT_PUBLIC_FIREBASE_CAMPAIGN_ID is missing. Add it before accessing a live campaign." : "";
+  const configurationError = live && !campaignId ? "The evaluation is unavailable right now. Please contact an administrator." : "";
   const [mode, setMode] = useState<AppMode>(() => (live ? "auth" : "voter"));
-  const [previewRole, setPreviewRole] = useState<PreviewRole>("voter");
   const [activeIndex, setActiveIndex] = useState(0);
   const [targets, setTargets] = useState<CampaignTarget[]>(() => [...TARGETS]);
   const [groupMembers, setGroupMembers] = useState<CommitteeMemberWithId[]>(() => live ? [] : DEMO_GROUP_MEMBERS);
@@ -779,7 +746,7 @@ export default function Home() {
   const [results, setResults] = useState<LiveResults | null>(null);
   const [joinCodeVisible, setJoinCodeVisible] = useState(false);
   const [copyNotice, setCopyNotice] = useState("");
-  const [liveError, setLiveError] = useState(liveConfigurationError);
+  const [liveError, setLiveError] = useState(configurationError);
 
   const applyWorkspace = useCallback((workspace: LiveWorkspace) => {
     const nextTargets = workspace.targets.filter((target) => target.active).sort((a, b) => a.order - b.order);
@@ -904,7 +871,7 @@ export default function Home() {
             setAuthMode("access");
           } else if (!admin) {
             setAuthMode("onboarding");
-            setAuthForm((form) => ({ ...form, fullName: user.displayName ?? form.fullName }));
+            setAuthForm((form) => ({ ...form, fullName: "" }));
             setMode("auth");
             return;
           }
@@ -917,7 +884,7 @@ export default function Home() {
         }
       });
     } catch (error) {
-      const message = error instanceof Error ? error.message : "Firebase configuration could not be loaded.";
+      const message = error instanceof Error ? error.message : "The evaluation could not be loaded. Please try again.";
       if (typeof window !== "undefined") window.setTimeout(() => setLiveError(message), 0);
     }
     return () => unsubscribe?.();
@@ -970,12 +937,10 @@ export default function Home() {
     setAuthError("");
     if (!live) {
       setMode("voter");
-      setPreviewRole("voter");
-      setLiveError("Demo access only — no account was created and no data is saved.");
       return;
     }
     if (!campaignId) {
-      setAuthError(liveConfigurationError);
+      setAuthError(configurationError);
       return;
     }
     setAuthBusy(true);
@@ -1006,12 +971,10 @@ export default function Home() {
     setAuthError("");
     if (!live) {
       setMode("voter");
-      setPreviewRole("voter");
-      setLiveError("Demo Google access only — no account or profile was created and no data is saved.");
       return;
     }
     if (!campaignId) {
-      setAuthError(liveConfigurationError);
+      setAuthError(configurationError);
       return;
     }
     setAuthBusy(true);
@@ -1024,7 +987,7 @@ export default function Home() {
       setAdminClaim(admin);
       if (!profile && !admin) {
         setAuthMode("onboarding");
-        setAuthForm((form) => ({ ...form, fullName: user.displayName ?? "" }));
+        setAuthForm((form) => ({ ...form, fullName: "" }));
         setMode("auth");
       } else {
         if (profile) setCommitteeId(profile.committeeId);
@@ -1103,7 +1066,7 @@ export default function Home() {
       return;
     }
     if (!campaignId) {
-      setLiveError(liveConfigurationError);
+      setLiveError(configurationError);
       return;
     }
     try {
@@ -1137,33 +1100,40 @@ export default function Home() {
     if (typeof window !== "undefined") window.requestAnimationFrame(() => pickerTriggerRef.current?.focus());
   };
   const goToTarget = (index: number) => setActiveIndex(Math.max(0, Math.min(Math.max(0, targets.length - 1), index)));
-  const campaignTitle = campaign?.title ?? (live ? "Live campaign" : "ICpEP group evaluation");
-  const statusText = ballotSubmitted ? "submitted" : effectiveState === "open" ? "open" : effectiveState === "paused" ? "paused" : effectiveState === "closed" ? "closed" : effectiveState === "scheduled" ? "scheduled" : effectiveState === "archived" ? "archived" : "draft";
+  const campaignTitle = campaign?.title ?? "ICpEP group evaluation";
+  const memberStatusLabel = ballotSubmitted ? "Submitted" : effectiveState === "open" ? "Open" : effectiveState === "paused" ? "Paused" : effectiveState === "closed" ? "Closed" : effectiveState === "archived" ? "Unavailable" : "Not started";
+  const availabilityMessage = effectiveState === "paused"
+    ? "The evaluation is temporarily paused. Your saved scores are safe."
+    : effectiveState === "closed"
+      ? "The evaluation is closed. Scores can no longer be changed."
+      : effectiveState === "archived"
+        ? "This evaluation is no longer available."
+        : "The evaluation has not started yet. You can review your group roster below.";
 
   const modeView = visibleMode === "auth" ? (
-    <AuthPanel authMode={authMode} form={authForm} setForm={setAuthForm} onGoogle={handleGoogle} onSubmit={handleAuthSubmit} onSignOut={handleSignOut} busy={authBusy} authError={authError || liveError} live={live} authUser={authUser} />
+    <AuthPanel authMode={authMode} form={authForm} setForm={setAuthForm} onGoogle={handleGoogle} onSubmit={handleAuthSubmit} onSignOut={handleSignOut} busy={authBusy} authError={authError || liveError} authUser={authUser} />
   ) : visibleMode === "admin" ? (
-    <AdminConsole campaign={campaign} campaignState={effectiveState} targets={targets} groupMembers={groupMembers} criteria={criteria} committees={committees} joinCodes={joinCodes} results={results} joinCodeVisible={joinCodeVisible} setJoinCodeVisible={setJoinCodeVisible} copyJoinCode={copyJoinCode} copyNotice={copyNotice} liveError={liveError} live={live} canAdmin={canAdmin} onStateChange={onAdminStateChange} onLiveLimitation={() => setLiveError("Admin access requires a trusted Firebase admin claim.")} />
+    <AdminConsole campaign={campaign} campaignState={effectiveState} targets={targets} groupMembers={groupMembers} criteria={criteria} committees={committees} joinCodes={joinCodes} results={results} joinCodeVisible={joinCodeVisible} setJoinCodeVisible={setJoinCodeVisible} copyJoinCode={copyJoinCode} copyNotice={copyNotice} liveError={liveError} live={live} canAdmin={canAdmin} onStateChange={onAdminStateChange} onLiveLimitation={() => { setAuthError("This account does not have administrator access."); setMode("auth"); }} />
   ) : visibleMode === "review" ? (
     <ReviewView targets={targets} criteria={criteria} answers={answers} changed={changed} acknowledged={acknowledged} setAcknowledged={setAcknowledged} onBack={() => setMode("voter")} onSubmit={handleSubmit} submitting={submitting} error={submitError} />
   ) : visibleMode === "submitted" ? (
     <SubmittedView campaign={campaign} live={live} onRestart={() => { setAcknowledged(false); if (live) void handleSignOut(); else setMode("voter"); }} />
   ) : (
     <>
-      <section className="campaign-intro" aria-labelledby="campaign-heading"><div><span className="section-meta">{campaign ? `${campaign.rubricVersion} · confidential peer review` : "2026 · confidential peer review"}</span><h1 id="campaign-heading">{campaignTitle}</h1><p>{campaign?.description ?? "Score each person in your shared group roster against the same criteria. Work member by member; your draft stays private until you submit."}</p></div><div className="campaign-meta"><span className="campaign-open"><StatusDot status={effectiveState === "open" ? "live" : "changed"} />Campaign {statusText}</span><span>Window · {formatTimestamp(campaign?.startsAt)} → {formatTimestamp(campaign?.endsAt)}</span><span>{committeeId ? `Group · ${committeeId}` : "Group · not assigned"}</span></div></section>
-      {!live ? <DemoNotice>Demo workspace — these people, scores, counts, and controls are illustrative. Firebase is not configured, so nothing is persisted.</DemoNotice> : liveError ? <p className="live-error" role="alert">{liveError}</p> : scoringDisabled ? <p className="live-limitation" role="status">This campaign is {statusText}. Scores and submissions are unavailable until a facilitator opens it.</p> : null}
+      <section className="campaign-intro" aria-labelledby="campaign-heading"><div><span className="section-meta">{campaign ? `${campaign.rubricVersion} · confidential peer review` : "2026 · confidential peer review"}</span><h1 id="campaign-heading">{campaignTitle}</h1><p>{campaign?.description ?? "Score each person in your shared group roster against the same criteria. Work member by member; your saved scores stay private until you submit."}</p></div><div className="campaign-meta"><span className="campaign-open"><StatusDot status={effectiveState === "open" ? "live" : "changed"} />{memberStatusLabel}</span><span>Window · {formatTimestamp(campaign?.startsAt)} → {formatTimestamp(campaign?.endsAt)}</span><span>{committeeId ? `Group · ${committeeId}` : "Group · not assigned"}</span></div></section>
+      {liveError ? <p className="live-error" role="alert">{liveError}</p> : scoringDisabled ? <p className="campaign-notice" role="status">{availabilityMessage}</p> : null}
       {!live || !campaign || effectiveState === "draft" || effectiveState === "scheduled" ? <GroupRosterPreview members={groupMembers} frozen={Boolean(campaign?.rosterFrozenAt)} /> : null}
-      {activeTarget && targets.length ? <><MemberRail targets={targets} activeIndex={activeIndex} answers={answers} changed={changed} onSelect={(index) => { setActiveIndex(index); setMode("voter"); }} /><Workbook target={activeTarget} criteria={criteria} targetIndex={activeIndex} totalTargets={targets.length} answers={answers} changed={changed} saveState={saveState} scoringDisabled={scoringDisabled} disabledMessage={`Campaign is ${statusText}.`} onOpenPicker={openPicker} onPrevious={() => goToTarget(activeIndex - 1)} onNext={() => goToTarget(activeIndex + 1)} onReview={() => setMode("review")} onSwipe={(delta) => goToTarget(activeIndex + (delta < 0 ? 1 : -1))} /></> : !groupMembers.length ? <RosterEmptyState /> : null}
+      {activeTarget && targets.length ? <><MemberRail targets={targets} activeIndex={activeIndex} answers={answers} changed={changed} onSelect={(index) => { setActiveIndex(index); setMode("voter"); }} /><Workbook target={activeTarget} criteria={criteria} targetIndex={activeIndex} totalTargets={targets.length} answers={answers} changed={changed} saveState={saveState} scoringDisabled={scoringDisabled} disabledMessage={availabilityMessage} onOpenPicker={openPicker} onPrevious={() => goToTarget(activeIndex - 1)} onNext={() => goToTarget(activeIndex + 1)} onReview={() => setMode("review")} onSwipe={(delta) => goToTarget(activeIndex + (delta < 0 ? 1 : -1))} /></> : !groupMembers.length ? <RosterEmptyState /> : null}
     </>
   );
 
   return (
     <div className="app-frame">
-      <AppHeader mode={visibleMode} setMode={setMode} demo={!live} previewRole={previewRole} setPreviewRole={setPreviewRole} authUser={authUser} onSignOut={handleSignOut} canAdmin={canAdmin} onAdminDenied={() => { setAuthError("Admin access requires a trusted Firebase admin claim. Contact a provisioned facilitator, then sign back in."); setMode("auth"); }} />
+      <AppHeader mode={visibleMode} setMode={setMode} demo={!live} authUser={authUser} onSignOut={handleSignOut} canAdmin={canAdmin} onAdminDenied={() => { setAuthError("This account does not have administrator access."); setMode("auth"); }} />
       <main id="main-content" className="app-main">{modeView}</main>
-      <footer className="app-footer"><span>ICpEP Member Evaluation</span><span>Private by design · Demo data is clearly labelled</span><button type="button" className="footer-link" onClick={() => setMode("auth")}>{authUser ? "Account" : "Access"}</button></footer>
+      <footer className="app-footer"><span>ICpEP Member Evaluation</span></footer>
       {picker ? <ScorePicker criterion={picker.criterion} value={answers[picker.targetId]?.[picker.criterion.id] ?? 10} onCancel={closePicker} onSet={(score) => { updateScore(picker.targetId, picker.criterion.id, score); closePicker(); }} /> : null}
-      <div className="sr-only" aria-label="Preview state summary">Access starts with Google. New members then provide a display name and group code; everyone using a code joins one roster. Admin console includes Open campaign, Pause campaign, Close campaign controls, group code, frozen roster, criteria list, and privacy threshold k&lt;5.</div>
+      <div className="sr-only" aria-label="Application summary">Access starts with Google. New members then provide their full name and group code; everyone using a code joins one roster. Administrators can open, pause, and close the evaluation.</div>
     </div>
   );
 }

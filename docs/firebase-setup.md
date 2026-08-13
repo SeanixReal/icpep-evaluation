@@ -42,9 +42,10 @@ Rules and token verification authorize data.
 3. Set `NEXT_PUBLIC_FIREBASE_GOOGLE_AUTH_ENABLED=true` in intended Vercel
    environments. The UI still exposes exactly one access action:
    **Continue with Google**.
-4. A new Google user completes display name + group code in the app. The
-   browser calls `POST /api/onboard` with the Firebase ID token; the route
-   validates the code and writes the profile/group membership.
+4. A new Google user manually enters full name + group code in the app. The
+   name field starts blank and requires first and last name parts. The browser
+   calls `POST /api/onboard` with the Firebase ID token; the route validates
+   both fields and writes the profile/group membership.
 
 ## 4. Group and campaign seed
 
@@ -84,10 +85,10 @@ results route suppresses cohorts below `k=5` before returning data.
 
 ## 6. Local modes and quotas
 
-`npm run dev` with incomplete Firebase variables runs Demo mode: deterministic,
-non-persistent, and clearly labelled. Do not enter real PII in Demo. Live mode
-uses Spark Firestore/Auth and Vercel Hobby route quotas. Monitor reads/writes,
-functionless route duration, and Vercel request limits. If the product outgrows
+Local fixtures are deterministic and non-persistent and must never be treated as
+production data. Do not enter real PII without a configured Firebase project.
+Production uses Spark Firestore/Auth and Vercel Hobby route quotas. Monitor
+reads/writes, route duration, and Vercel request limits. If the product outgrows
 those limits, stop and request an explicit billing/hosting decision; do not
 silently enable a paid Firebase plan.
 

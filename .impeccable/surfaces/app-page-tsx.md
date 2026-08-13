@@ -14,9 +14,9 @@ related_targets: ["app/globals.css"]
 - **Primary task:** move through a horizontally paged member workbook, review
   ten default-10 criteria in a table, adjust scores with a 1–10 wheel, save,
   and submit one confidential ballot.
-- **Content:** exact supplied ten-criterion rubric; group-code onboarding;
-  live/frozen roster preview; demo people and counts remain labelled until
-  replaced by Firebase data.
+- **Content:** exact supplied ten-criterion rubric; post-Google full-name and
+  group-code onboarding; roster preview and frozen campaign roster. Production
+  UI contains no fixture, environment, database, or developer-status labels.
 - **Chosen composition:** Here-reference utility shell adapted to ICpEP: Inter,
   white/85 elevated surfaces, navy hero, compact uppercase metadata, and 16–24px
   radii. North star: `.impeccable/mocks/glass-workbook-compact.png` plus the

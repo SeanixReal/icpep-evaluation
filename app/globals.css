@@ -59,20 +59,15 @@ a { color: inherit; }
 .brand-copy span { color: var(--steel); font-size: 0.72rem; letter-spacing: 0.04em; text-transform: uppercase; }
 .app-bar-tools, .app-nav-row, .app-nav, .confidential-note, .panel-kicker-row, .section-label-row, .member-tab-top, .workbook-footer, .save-status, .review-prompt, .admin-heading-row, .admin-section-heading, .join-code-row, .inline-status, .picker-actions, .review-actions, .submitted-meta, .app-footer { display: flex; align-items: center; }
 .app-bar-tools { justify-content: flex-end; gap: 10px; flex-wrap: wrap; }
-.mode-badge, .campaign-status, .default-badge, .secure-chip, .privacy-chip, .position-count, .mono-label { display: inline-flex; align-items: center; gap: 7px; border-radius: 999px; padding: 6px 10px; font-size: 0.74rem; letter-spacing: 0.02em; white-space: nowrap; }
-.mode-badge { color: var(--navy); background: rgba(228, 237, 249, 0.88); border: 1px solid rgba(120, 147, 184, 0.24); }
-.mode-badge--demo { color: #7b4a08; background: #fff2d8; border-color: #ecd7aa; }
-.mode-badge--live { color: #0b6a49; background: #e5f7ef; border-color: #bee7d5; }
+.campaign-status, .default-badge, .secure-chip, .privacy-chip, .position-count, .mono-label { display: inline-flex; align-items: center; gap: 7px; border-radius: 999px; padding: 6px 10px; font-size: 0.74rem; letter-spacing: 0.02em; white-space: nowrap; }
 .status-dot { width: 8px; height: 8px; flex: 0 0 8px; border-radius: 50%; background: currentColor; box-shadow: 0 0 0 3px color-mix(in srgb, currentColor 18%, transparent); }
 .status-dot--live, .status-dot--saved { color: #23bf82; }
-.status-dot--demo { color: #e9a942; }
+.status-dot--neutral { color: #7c8ba1; }
 .status-dot--changed { color: #dd6a75; }
-.preview-switch { display: inline-flex; align-items: center; gap: 7px; color: var(--steel); font-size: 0.76rem; }
-.preview-switch select { min-height: 44px; border: 1px solid #cbd7e6; border-radius: 8px; padding: 0 24px 0 9px; color: var(--ink); background: rgba(255, 255, 255, 0.9); }
 .app-nav-row { justify-content: space-between; gap: 14px; margin-top: 10px; padding: 7px 10px 7px 14px; border-radius: 12px; }
 .app-nav { gap: 4px; overflow-x: auto; scrollbar-width: none; }
 .app-nav::-webkit-scrollbar, .member-scroller::-webkit-scrollbar { display: none; }
-.nav-button, .quiet-button, .footer-link, .text-button { border: 0; background: none; }
+.nav-button, .quiet-button, .text-button { border: 0; background: none; }
 .nav-button { min-height: 44px; padding: 0 12px; border-radius: 8px; color: var(--steel); font-weight: 700; white-space: nowrap; }
 .nav-button:hover, .nav-button--active { color: var(--navy); background: #e9f1fc; }
 .nav-button--locked { color: #8b9ab0; }
@@ -90,9 +85,9 @@ a { color: inherit; }
 .section-meta { display: inline-flex; align-items: center; gap: 6px; color: var(--steel); font-size: 0.76rem; font-weight: 750; line-height: 1.2; }
 .campaign-intro .section-meta, .auth-intro .section-meta, .admin-heading-row .section-meta, .submitted-view > .section-meta, .review-heading .section-meta { color: #9ac6ff; }
 .admin-heading-row .section-meta, .submitted-view > .section-meta, .review-heading .section-meta { color: var(--signal-dark); }
-.demo-notice, .live-error, .live-limitation { display: flex; align-items: flex-start; gap: 9px; margin: 0 0 16px; padding: 11px 13px; border: 1px solid rgba(228, 179, 76, 0.34); border-radius: 10px; color: #f7e1aa; background: rgba(102, 66, 18, 0.38); font-size: 0.84rem; }
-.live-error { border-color: rgba(236, 119, 132, 0.42); color: #ffe1e5; background: rgba(113, 25, 38, 0.5); }
-.live-limitation { border-color: rgba(117, 200, 255, 0.3); color: #d9f0ff; background: rgba(9, 65, 115, 0.42); }
+.live-error, .campaign-notice { margin: 0 0 16px; padding: 12px 14px; border-radius: 12px; font-size: 0.84rem; }
+.live-error { border: 1px solid rgba(236, 119, 132, 0.42); color: #ffe1e5; background: rgba(113, 25, 38, 0.5); }
+.campaign-notice { color: #30445f; border: 1px solid #cfdae8; background: rgba(255, 255, 255, 0.82); box-shadow: 0 10px 24px rgba(21, 37, 62, 0.08); }
 .member-rail { margin-bottom: 16px; padding: 20px; border-radius: 24px; color: var(--ink); }
 .section-label-row, .admin-section-heading { justify-content: space-between; gap: 16px; }
 .section-label-row h2, .admin-section-heading h2 { margin: 3px 0 0; font-family: var(--font-display); font-size: 1.15rem; letter-spacing: -0.02em; }
@@ -208,7 +203,6 @@ a { color: inherit; }
 .auth-toggle { margin: 18px 0 0; color: var(--steel); font-size: 0.78rem; text-align: center; }
 .auth-toggle button { min-height: 44px; border: 0; padding: 8px; color: var(--signal-dark); background: none; font-weight: 800; }
 .form-error { margin: 14px 0 0; padding: 10px 11px; border-radius: 8px; color: #a12735; background: #fff0f1; font-size: 0.78rem; }
-.auth-panel .demo-notice { margin-top: 18px; margin-bottom: 0; color: #83540f; background: #fff7e3; }
 .signed-in-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 18px; padding: 11px; border: 1px solid #d3deeb; border-radius: 9px; background: #f4f8fc; }
 .signed-in-row div { display: grid; gap: 1px; min-width: 0; }
 .signed-in-row strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -288,8 +282,7 @@ a { color: inherit; }
 .aggregate-wrap caption { padding: 8px 0; color: var(--steel); font-size: 0.72rem; text-align: left; }
 .suppressed { color: var(--warning); font-size: 0.7rem; font-weight: 750; }
 
-.app-footer { justify-content: space-between; gap: 12px; padding: 16px 0 24px; color: #73819a; font-size: 0.73rem; }
-.app-footer .footer-link { color: var(--navy); font-size: 0.73rem; }
+.app-footer { justify-content: flex-start; padding: 16px 0 24px; color: #73819a; font-size: 0.73rem; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 
 @supports not ((backdrop-filter: blur(1px))) {
@@ -322,9 +315,6 @@ a { color: inherit; }
   .app-header { padding-top: 10px; }
   .app-bar { align-items: flex-start; padding: 10px; }
   .app-bar-tools { align-items: flex-end; gap: 6px; }
-  .mode-badge { font-size: 0.66rem; }
-  .preview-switch { display: grid; gap: 3px; font-size: 0.63rem; justify-items: end; }
-  .preview-switch select { min-height: 44px; font-size: 0.73rem; }
   .app-nav-row { align-items: flex-start; padding: 5px 8px; }
   .confidential-note { display: none; }
   .app-nav { width: 100%; }

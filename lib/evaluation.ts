@@ -85,8 +85,11 @@ export function validateOnboarding(input: RegistrationOnboardingInput): Registra
   const email = normalizeEmail(input.email);
   const joinCode = normalizeJoinCode(input.joinCode);
   const errors: Partial<Record<RegistrationField, string>> = {};
+  const nameParts = fullName.split(" ").filter(Boolean);
 
-  if (fullName.length < 2) errors.fullName = "Enter your full name.";
+  if (fullName.length < 3 || nameParts.length < 2 || nameParts.some((part) => !/\p{L}/u.test(part))) {
+    errors.fullName = "Enter your first and last name.";
+  }
   else if (fullName.length > 120) errors.fullName = "Full name must be 120 characters or fewer.";
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
     errors.email = "Enter a valid email address.";

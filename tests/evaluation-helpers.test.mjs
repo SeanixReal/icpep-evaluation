@@ -88,6 +88,9 @@ test("onboarding normalises group codes for Google sign-in", () => {
     email: "ada@example.com",
     joinCode: "ICPEP2026",
   });
+  const incompleteName = validateOnboarding({ fullName: "Ada", email: "ada@example.com", joinCode: "ICPEP2026" });
+  assert.equal(incompleteName.ok, false);
+  assert.equal(incompleteName.errors.fullName, "Enter your first and last name.");
 });
 
 test("effective campaign state respects manual overrides and schedule boundaries", () => {

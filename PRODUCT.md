@@ -35,16 +35,18 @@ network.
 
 1. Access starts with **Continue with Google**. Email/password, anonymous auth,
    and an in-app registration form are not supported.
-2. After Google auth, a member without a profile enters display name + group
-   code. The trusted `POST /api/onboard` route validates the bearer token and
-   active code, writes the private profile, and adds a PII-free entry to
+2. After Google auth, a member without a profile manually enters a full name +
+   group code. The field starts blank instead of copying the Google display
+   name, and shared client/server validation requires first and last name parts.
+   The trusted `POST /api/onboard` route validates the bearer token and active
+   code, writes the private profile, and adds a PII-free entry to
    `committees/{groupId}/members/{uid}`.
 3. A group code is a free join key, like a Microsoft Teams team code. Everyone
    entering it joins the same roster. It is not a password, ballot credential,
    or admin credential; codes are scoped to a campaign and can expire.
-4. Before open, members and admins see an explicit live roster/empty state so
-   they know who will be evaluated. Draft/scheduled copy says the list freezes
-   when the facilitator opens the campaign.
+4. Before open, members and admins see the roster/empty state so they know who
+   will be evaluated. Member-facing copy says the evaluation has not started
+   and that the roster can still be reviewed.
 5. `POST /api/campaigns/[campaignId]/state` with `state: open` copies active
    group members into campaign targets, freezes `rosterFrozenAt`, records
    `rosterCommitteeId` and `rosterVersion`, and locks target IDs/positions for

@@ -68,9 +68,10 @@ without changing order or interaction. Respect safe-area insets and 200% zoom.
 
 The UI names the real action: **Continue with Google**, **Join group roster**,
 **Copy group code**, **Open campaign**, **Pause campaign**, **Close campaign**.
-Draft and scheduled states explain “the roster freezes when the campaign opens.”
-Open uses the frozen snapshot. Empty states explain what will appear and the next
-recoverable action. Demo data is labelled; no fixture implies a saved ballot.
+Before-start states say the evaluation has not started and invite members to
+review the roster. Open uses the frozen snapshot. Empty states explain what will
+appear and the next recoverable action. Production surfaces never expose
+deployment, environment, fixture, or database labels.
 
 ## Accessibility floor
 

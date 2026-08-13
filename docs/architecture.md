@@ -51,7 +51,8 @@ route handlers. It is never a `NEXT_PUBLIC_*` value or browser bundle secret.
 1. Browser initializes Firebase Web SDK from public config and shows Demo when
    config is incomplete.
 2. Member selects **Continue with Google**. If no profile exists, the browser
-   sends display name + group code to `/api/onboard` with the verified token.
+   requires a manually entered full name + group code and sends them to
+   `/api/onboard` with the verified token. The name is not copied from Google.
 3. The member reads their PII-free group roster. Before open, the UI shows the
    live list or an actionable empty state and explains that open freezes it.
 4. Admin opens via the state route. The server copies active group members to
@@ -75,8 +76,9 @@ tokens, raw scores, or group rosters.
 
 ## 6. Operating modes and cost guardrails
 
-Demo mode is deterministic and never writes. Live mode uses Firebase Spark and
-Vercel Hobby only. Billing remains disabled/no account; no `firebase deploy
+Local fixtures are deterministic and never write. Production uses Firebase
+Spark and Vercel Hobby only and exposes no environment-status labels. Billing
+remains disabled/no account; no `firebase deploy
 --only functions` step exists. Monitor Firestore reads/writes and Vercel route
 quotas before a real run. If quotas are insufficient, stop and obtain an
 explicit billing/hosting decision rather than silently upgrading.
