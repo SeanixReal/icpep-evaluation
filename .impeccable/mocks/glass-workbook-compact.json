@@ -1,0 +1,6 @@
+{
+  "title": "Compact glass workbook",
+  "promptSummary": "Spreadsheet-like item, criteria, and score table; every member in a horizontal rail; inline 1–10 wheel with plus/minus fallback.",
+  "approved": true,
+  "approvalBasis": "The user explicitly pinned a table-form spreadsheet interaction, all members visible, default score 10, wheel editing, member-to-member sliding, mobile-first glassmorphism."
+}

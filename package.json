@@ -1,0 +1,41 @@
+{
+  "name": "icpep-member-evaluation",
+  "version": "0.1.0",
+  "private": true,
+  "engines": {
+    "node": "24.x"
+  },
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "test": "npm run build && node --experimental-strip-types --test \"tests/*.test.mjs\"",
+    "lint": "eslint . --ignore-pattern dist --ignore-pattern .next",
+    "firebase:seed": "node scripts/seed-campaign.mjs",
+    "firebase:deploy": "npx -y firebase-tools@latest deploy --only auth,firestore,functions --project icpep-evaluation-2026"
+  },
+  "dependencies": {
+    "firebase": "^12.17.1",
+    "next": "16.3.0",
+    "react": "19.2.6",
+    "react-dom": "19.2.6"
+  },
+  "devDependencies": {
+    "@eslint/js": "9.39.4",
+    "@next/eslint-plugin-next": "^16.3.0",
+    "@tailwindcss/postcss": "4.2.1",
+    "@types/node": "22.19.19",
+    "@types/react": "19.2.14",
+    "@types/react-dom": "19.2.3",
+    "eslint": "9.39.4",
+    "eslint-plugin-jsx-a11y": "6.10.2",
+    "eslint-plugin-react": "7.37.5",
+    "eslint-plugin-react-hooks": "7.1.1",
+    "firebase-admin": "^14.2.0",
+    "globals": "16.4.0",
+    "tailwindcss": "4.2.1",
+    "typescript": "5.9.3",
+    "typescript-eslint": "8.59.3"
+  },
+  "type": "module"
+}

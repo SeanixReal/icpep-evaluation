@@ -1,0 +1,219 @@
+# Changelog
+
+This changelog records product/documentation decisions and implementation
+milestones. It is intentionally honest about what is a target versus what is
+verified in the running app.
+
+## 2026-08-13 — Native Next.js/Vercel and Firebase deployment contract
+
+### Changed
+
+- Documented the current frontend as native Next.js 16 App Router on Vercel
+  project/domain `icpep-evaluation` / `icpep-evaluation.vercel.app`.
+- Documented Firebase project `icpep-evaluation-2026` and its registered Web
+  app as the backend/client configuration source.
+- Set Email/Password Auth as the default provider. Google sign-in is optional
+  and remains disabled unless `NEXT_PUBLIC_FIREBASE_GOOGLE_AUTH_ENABLED=true`
+  and the provider/domain are enabled in Firebase Console.
+- Recorded Cloud Firestore Standard `asia-southeast1` (Singapore) with delete
+  protection, and callable Functions pinned to `asia-southeast1`. The first
+  Functions deploy was correctly blocked because the project still needs Blaze.
+- Added local `.env.local` and Vercel Development/Preview/Production variable
+  workflows, plus the Firebase skills restore command
+  `npx skills add firebase/agent-skills --agent=codex`.
+- Synchronized architecture, setup, product, runbook, and Mermaid diagrams to
+  the current Firebase Auth/Firestore/Functions plus Vercel frontend topology.
+- Registered the Firebase Web app, enabled Email/Password, created Firestore
+  Standard in Singapore with delete protection, deployed reviewed Rules and
+  indexes, and seeded the draft `icpep-2026-evaluation` campaign with six
+  placeholder members and the ten confirmed criteria.
+- Created the Vercel project and verified the public production alias
+  `https://icpep-evaluation.vercel.app` returns the Email/Password entry UI.
+- Kept the seeded campaign in `draft`: callable Functions and aggregate results
+  are intentionally unavailable until the owner enables Blaze and redeploys.
+
+Historical entries below retain the earlier Vinext/Cloudflare/D1 starter and
+hosting-decision context; those entries are not current deployment guidance.
+
+## 2026-08-12 — Mobile workbook and Firebase MVP completed
+
+### Added
+
+- Replaced the starter screen with the responsive glass spreadsheet workbook,
+  six-member target rail, ten default-10 score rows, wheel-style 1–10 editor,
+  member navigation, full-ballot review, acknowledgement, and submitted state.
+- Added Google and Email/Password access screens, member join-code onboarding,
+  trusted admin-claim gating, demo/live mode labels, and a table-oriented admin
+  console for campaigns, committees, targets, rubric, and privacy-safe results.
+- Added the standalone ICpEP logo and a 1200×630 social preview derived from it;
+  the campaign header remains excluded.
+- Added Firebase client helpers, strict Firestore Rules/indexes, an idempotent
+  callable ballot finalizer, Functions package lock, and first-admin setup
+  script.
+
+### Verified
+
+- Production build, lint, rendered HTML, and evaluation helper tests pass.
+- The final mobile browser smoke covers score-wheel editing, member navigation,
+  review acknowledgement, demo submission, admin controls, auth contrast, and
+  the 44px touch-target floor.
+- Desktop (1440px) and phone (390px) browser captures render without a runtime
+  error overlay or page-level horizontal overflow; the smoke check found all
+  six target tabs, ten score buttons, and the accessible 1–10 picker.
+- Firestore Emulator parsed the Rules. A live Firebase project deployment still
+  requires the operator's project configuration and credentials.
+
+### Finish-review follow-up completed
+
+- Independent Luna Max review approved the compact glass/spreadsheet visual
+  direction and identified live-mode integration/privacy issues. The release now
+  loads dynamic campaigns/targets/criteria and resumable drafts, persists every
+  explicit default-10 cell with durable touched provenance, protects submitted
+  state, operates real admin window controls, and obtains callable aggregates.
+- Tightened finalization to require an active committee and active/unexpired
+  join code, exact ten-item rubric, President/ExeCom targets, immutable campaign
+  snapshot, committee-stable drafts, server-time open state, and idempotent
+  deterministic ballot creation.
+- Suppressed aggregate values and participation counts below `k=5`, including
+  exact small `n`, denominator, started/submitted counts, and completion rate.
+- Fixed mobile/control touch targets, auth and picker contrast, two-surface focus
+  visibility, dialog focus trapping, schedule refresh, mobile form-first access,
+  and soft glass depth.
+- Added trusted seed tooling and synchronized Firebase setup, architecture,
+  metrics, accessibility, runbook, and Mermaid data/onboarding/submission docs.
+- Preserved valid saved scores while repairing legacy partial drafts, trigger
+  default-grid persistence when scheduled campaigns become open, bind the UI to
+  effective server-time state, surface admin data failures, and keep auth error
+  copy non-enumerating.
+
+## 2026-08-12 — Authoritative callable ballot submission
+
+### Changed
+
+- Production final submission is now required to use client helper
+  `submitCampaignBallot`, invoking callable v2 `submitBallot` in the `functions`
+  package. There is no direct client final-ballot Firestore write.
+- `submitBallot` requires Firebase Auth (App Check recommended), validates every
+  explicit target×criterion integer score from 1–10, re-checks committee/target
+  eligibility and campaign open state using server time, and transactionally
+  marks deterministic `campaigns/{campaignId}/ballots/{uid}` submitted.
+- Firestore Rules remain essential for client draft/ownership reads and writes,
+  but Rules alone are not claimed to validate an arbitrary nested final score
+  map atomically. The trusted callable is authoritative for finalization.
+- The trusted admin bootstrap remains `scripts/set-admin.mjs`; claim changes
+  require a token refresh and must never be client self-service.
+
+### Deployment note
+
+The root Firebase CLI configuration must include the `functions` source. After
+installing the Functions package and running emulator tests, deploy with
+`firebase deploy --only firestore:rules,firestore:indexes,functions:submitBallot`.
+
+## 2026-08-12 — Voter interaction pinned
+
+### Changed
+
+- Pinned a mobile-first, spreadsheet-like voter table: all campaign target
+  members are visible in a horizontally scrollable/swipeable member strip.
+- Pinned one member sheet per target with all ten rubric criteria as rows;
+  swipe or explicit Next/Previous moves member-to-member.
+- Pinned explicit default initialization of every criterion to integer **10**.
+  The initialization policy/version/time and untouched-default state are
+  reviewable; a value changed back to 10 remains an integer score but is not
+  silently counted as untouched.
+- Pinned a wheel-style numeric picker from 1 through 10, with native select or
+  +/- fallback for keyboard, screen-reader, reduced-motion, and
+  reduced-transparency contexts. All score values remain integers 1–10.
+- Pinned a final review that shows every target/criterion value and clearly says
+  all values started at 10 before the single confidential ballot submission;
+  explicit review acknowledgement is required.
+- Documented glassmorphism as a requested UI surface treatment with strong
+  contrast and an opaque/reduced-transparency fallback. The fallback must retain
+  the same controls and information.
+
+### Documentation updated
+
+- `PRODUCT.md`, `README.md`, `docs/mvp-product-spec.md`, `docs/architecture.md`,
+  `docs/metrics-dictionary.md`, `docs/accessibility-checklist.md`,
+  `docs/admin-session-runbook.md`, and `docs/firebase-setup.md` now describe
+  the pinned interaction and its review/privacy implications.
+- Mermaid source diagrams now show the member strip, per-member sheet, default
+  10 initialization, score picker, target navigation, and final review.
+
+## 2026-08-12 — Scope corrected to ICpEP member peer evaluation
+
+### Changed
+
+- Reframed the product from a course/faculty-style evaluation into a simple,
+  mobile-first **ICpEP member peer-evaluation app** for fellow members,
+  deliverables, and activities.
+- Confirmed Google sign-in **or** Email/Password sign-in (simple minimum six
+  characters) and retained class-code enrollment.
+- Added committee-aware voting: each voter belongs to a committee and every
+  eligible committee evaluates every listed target.
+- Modelled organization people as campaign targets with role `president` or
+  `execom`; targets are not courses or faculty.
+- Confirmed one confidential ballot per voter per campaign, with progress saved
+  target-by-target and final scores kept private.
+- Added the supplied ten-criterion 1–10 numeric rubric as the default: meeting
+  attendance; meeting presentation quality; discussion participation; respect
+  for team opinions; deadlines for work/submissions; project execution/
+  achievement contribution; report-writing contribution; leadership/initiative;
+  creative approach; and project knowledge/understanding.
+- Clarified that the supplied campaign header image was used only as an
+  external color reference and intentionally excluded from the
+  repository/product; it must not be presented as a site asset. The standalone
+  `public/brand/icpeplogo.jpg` remains the binding identity asset.
+
+### Documentation updated
+
+- `PRODUCT.md`, `README.md`, and all `docs/*.md` now use member/committee/
+  campaign terminology, mobile-first requirements, Google provider setup, the
+  1–10 rubric, target/ballot privacy, and the corrected scope.
+- Mermaid diagrams now include committee voters, president/execom targets,
+  campaign target lists, one ballot per voter/campaign, target-by-target draft
+  progress, and per-target/per-criterion 1–10 scores.
+
+## 2026-08-12 — Product contract and Firebase target
+
+### Added
+
+- MVP product contract in [`PRODUCT.md`](PRODUCT.md), including the Impeccable
+  product schema, ICpEP identity commitments, operating modes, accessibility,
+  and open decisions.
+- Detailed requirements and logical Firestore field contract in
+  [`docs/mvp-product-spec.md`](docs/mvp-product-spec.md).
+- Target trust boundaries, Demo/live behavior, role security, aggregate privacy,
+  and hosting tradeoffs in [`docs/architecture.md`](docs/architecture.md).
+- Firebase Console/CLI, Google and Email/Password Auth, Firestore, emulator,
+  admin provisioning, and deployment guidance in [`docs/firebase-setup.md`](docs/firebase-setup.md).
+- Metrics, accessibility, and admin campaign-operation documents plus Mermaid
+  source diagrams under [`docs/`](docs/).
+
+### Confirmed baseline limitations
+
+- The repository began as a Vinext/Next React TypeScript starter with optional
+  Cloudflare D1/Drizzle examples.
+- Firebase client/Admin packages may be present, but Firebase initialization,
+  rules/indexes, and `firebase.json` are not yet confirmed in the baseline.
+  Live Firebase mode is therefore not ready for real member ballots until
+  implementation and rules tests land.
+- Existing starter tests verify the loading skeleton only; they do not prove
+  provider login, committee eligibility, ballot confidentiality, campaign
+  windows, score bounds, deduplication, or aggregate privacy.
+
+### Open decisions
+
+- Final hosting target (Cloudflare Sites/Worker versus Firebase Hosting).
+- Custom claims versus a protected admin allowlist (or both).
+- Email verification and Google-account linking behavior.
+- Campaign reopen/correction policy, committee aggregation policy, approved
+  anonymity threshold, and retention period.
+
+## Unreleased implementation notes
+
+Add an entry when Firebase client wiring, provider flows, rules, emulator tests,
+admin provisioning, member/committee/campaign flows, or deployment config are
+actually implemented and verified. Include command/test evidence and any
+migration or rollback note; do not mark a target complete merely because its
+docs exist.

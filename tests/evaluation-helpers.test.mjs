@@ -1,0 +1,137 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  DEFAULT_RUBRIC_CRITERIA,
+  aggregateCampaignResults,
+  aggregateScores,
+  createDefaultBallotAnswers,
+  effectiveCampaignStatus,
+  expectedScoreKeysForRubric,
+  normalizeJoinCode,
+  validateCampaignRubric,
+  validateBallot,
+  validateOnboarding,
+  validateRubricCriteria,
+} from "../lib/evaluation.ts";
+
+const targets = [
+  { id: "president-1", displayName: "President", role: "president", order: 0, active: true },
+  { id: "execom-1", displayName: "ExeCom Member", role: "execom", order: 1, active: true },
+];
+
+test("the pinned rubric has exactly the ten spreadsheet criteria", () => {
+  assert.equal(DEFAULT_RUBRIC_CRITERIA.length, 10);
+  assert.deepEqual(
+    DEFAULT_RUBRIC_CRITERIA.map((criterion) => criterion.id),
+    [
+      "attendance",
+      "presentation",
+      "participation",
+      "respect",
+      "deadlines",
+      "project-execution",
+      "report-writing",
+      "leadership-initiative",
+      "creative-approach",
+      "project-knowledge",
+    ],
+  );
+  assert.deepEqual(validateRubricCriteria(DEFAULT_RUBRIC_CRITERIA), { ok: true, errors: [] });
+});
+
+test("workspace rubric validation pins ten active 1–10 criteria and exact score keys", () => {
+  assert.equal(validateCampaignRubric(targets, DEFAULT_RUBRIC_CRITERIA).ok, true);
+  assert.equal(expectedScoreKeysForRubric(targets, DEFAULT_RUBRIC_CRITERIA).length, 20);
+  const invalid = structuredClone(DEFAULT_RUBRIC_CRITERIA);
+  invalid[0].max = 9;
+  assert.equal(validateCampaignRubric(targets, invalid).ok, false);
+  assert.equal(validateCampaignRubric(targets, DEFAULT_RUBRIC_CRITERIA.slice(0, 9)).ok, false);
+});
+
+test("new drafts explicitly persist score 10 for every active target/criterion", () => {
+  const answers = createDefaultBallotAnswers(targets, DEFAULT_RUBRIC_CRITERIA);
+  assert.equal(Object.keys(answers).length, 2);
+  assert.equal(Object.keys(answers["president-1"]).length, 10);
+  assert.equal(answers["president-1"].attendance, 10);
+  assert.equal(answers["execom-1"]["project-knowledge"], 10);
+  assert.throws(() => createDefaultBallotAnswers(targets, DEFAULT_RUBRIC_CRITERIA, 0), RangeError);
+  assert.throws(() => createDefaultBallotAnswers(targets, DEFAULT_RUBRIC_CRITERIA, 11), RangeError);
+});
+
+test("ballot validation accepts all explicit 1–10 values and rejects missing/out-of-range values", () => {
+  const complete = createDefaultBallotAnswers(targets, DEFAULT_RUBRIC_CRITERIA);
+  assert.equal(validateBallot(targets, DEFAULT_RUBRIC_CRITERIA, complete).ok, true);
+
+  const missing = structuredClone(complete);
+  delete missing["president-1"].attendance;
+  assert.equal(validateBallot(targets, DEFAULT_RUBRIC_CRITERIA, missing).ok, false);
+
+  const invalid = structuredClone(complete);
+  invalid["execom-1"].respect = 11;
+  assert.equal(validateBallot(targets, DEFAULT_RUBRIC_CRITERIA, invalid).ok, false);
+  assert.equal(validateBallot(targets, DEFAULT_RUBRIC_CRITERIA, invalid, { allowPartial: true }).ok, false);
+});
+
+test("onboarding normalises join codes and keeps Google sign-in passwordless", () => {
+  assert.equal(normalizeJoinCode("  icpep 2026 "), "ICPEP2026");
+  const google = validateOnboarding({ fullName: "  Ada   Member ", email: "ADA@example.com", joinCode: " ICPEP 2026 " });
+  assert.equal(google.ok, true);
+  assert.deepEqual(google.value, {
+    fullName: "Ada Member",
+    email: "ada@example.com",
+    joinCode: "ICPEP2026",
+    password: "",
+  });
+  const shortPassword = validateOnboarding({ fullName: "Ada Member", email: "ada@example.com", joinCode: "A123", password: "12345" });
+  assert.equal(shortPassword.ok, false);
+  assert.equal(shortPassword.errors.password, "Password must be at least 6 characters.");
+});
+
+test("effective campaign state respects manual overrides and schedule boundaries", () => {
+  const before = new Date("2026-01-01T00:00:00Z");
+  const afterStart = new Date("2026-01-01T01:00:00Z");
+  const afterEnd = new Date("2026-01-01T03:00:00Z");
+  const scheduled = { status: "scheduled", startsAt: "2026-01-01T01:00:00Z", endsAt: "2026-01-01T02:00:00Z", manualOverride: null };
+  assert.equal(effectiveCampaignStatus(scheduled, before), "scheduled");
+  assert.equal(effectiveCampaignStatus(scheduled, afterStart), "open");
+  assert.equal(effectiveCampaignStatus(scheduled, afterEnd), "closed");
+  assert.equal(effectiveCampaignStatus({ ...scheduled, manualOverride: "paused" }, afterStart), "paused");
+  assert.equal(effectiveCampaignStatus({ ...scheduled, manualOverride: "open" }, before), "open");
+  assert.equal(effectiveCampaignStatus({ ...scheduled, manualOverride: "closed" }, afterStart), "closed");
+});
+
+test("score aggregates exclude missing/N/A values and suppress below k", () => {
+  assert.deepEqual(aggregateScores([10, 8, null, undefined, 0, 11]), {
+    n: 2,
+    mean: 9,
+    distribution: { "1": 0, "2": 0, "3": 0, "4": 0, "5": 0, "6": 0, "7": 0, "8": 1, "9": 0, "10": 1 },
+  });
+
+  const complete = createDefaultBallotAnswers(targets, DEFAULT_RUBRIC_CRITERIA);
+  const ballots = [
+    { committeeId: "c1", answers: complete },
+    { committeeId: "c1", answers: complete },
+    { committeeId: "c1", answers: complete },
+    { committeeId: "c1", answers: complete },
+    { committeeId: "c1", answers: complete },
+  ];
+  const metrics = aggregateCampaignResults(targets, DEFAULT_RUBRIC_CRITERIA, ballots, { minRespondents: 5, includeCommitteeBreakdown: true });
+  assert.equal(metrics.aggregates[0].n, 5);
+  assert.equal(metrics.aggregates[0].mean, 10);
+  assert.equal(metrics.submittedCount, 5);
+  assert.equal(metrics.aggregates[0].suppressed, false);
+  assert.equal(metrics.committeeAggregates[0].suppressed, false);
+
+  const suppressed = aggregateCampaignResults(targets, DEFAULT_RUBRIC_CRITERIA, ballots.slice(0, 4), { minRespondents: 5, includeCommitteeBreakdown: true });
+  assert.equal(suppressed.aggregates[0].n, null);
+  assert.equal(suppressed.aggregates[0].mean, null);
+  assert.equal(suppressed.aggregates[0].distribution, null);
+  assert.equal(suppressed.aggregates[0].suppressed, true);
+  assert.equal(suppressed.submittedCount, null);
+  assert.equal(suppressed.committeeAggregates[0].suppressed, true);
+
+  // The privacy threshold is clamped to k=5 even if a caller supplies a
+  // lower value; no aggregate is exposed for four respondents.
+  const clamped = aggregateCampaignResults(targets, DEFAULT_RUBRIC_CRITERIA, ballots.slice(0, 4), { minRespondents: 1 });
+  assert.equal(clamped.aggregates[0].suppressed, true);
+});

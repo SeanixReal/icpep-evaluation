@@ -1,0 +1,45 @@
+stateDiagram-v2
+  [*] --> Anonymous
+  Anonymous --> ProviderChoice: open mobile sign-in
+  ProviderChoice --> PasswordAuth: Email + password (default)
+  ProviderChoice --> GoogleAuth: Continue with Google (optional env gate)
+  GoogleAuth --> ClaimCheck: Auth identity ready
+  PasswordAuth --> ClaimCheck: Auth identity ready
+  PasswordAuth --> Anonymous: password under 6 / Auth failure
+  ClaimCheck --> AdminReady: trusted admin claim
+  ClaimCheck --> ProfileCheck: ordinary Auth identity
+  ProfileCheck --> MemberReady: users/{uid} member profile exists
+  ProfileCheck --> CodeCheck: profile missing
+  CodeCheck --> ProfileCheck: invalid / disabled / expired join code
+  CodeCheck --> CommitteeLinking: active code resolves committee
+  CommitteeLinking --> MemberReady: users/{uid} role=member
+  CommitteeLinking --> RepairRequired: profile/committee write failed
+  RepairRequired --> MemberReady: retry owned profile write
+  MemberReady --> SignedOut: explicit sign out
+  AdminReady --> SignedOut: explicit sign out
+  SignedOut --> Anonymous
+  MemberReady --> MemberReady: sign in later / persisted Auth
+
+  note right of CodeCheck
+    A join/class code links enrollment
+    and committee eligibility.
+    It never grants admin access.
+  end note
+
+  note right of ProviderChoice
+    Email/Password is enabled by default.
+    Google is rendered only when
+    NEXT_PUBLIC_FIREBASE_GOOGLE_AUTH_ENABLED=true
+    and the Firebase provider/domain are approved.
+  end note
+
+  note right of RepairRequired
+    Reuse the signed-in Auth identity;
+    never ask for a second account.
+  end note
+
+  note right of MemberReady
+    Mobile voter flow: member strip,
+    ten-row sheet, explicit default 10,
+    then private resumable draft.
+  end note

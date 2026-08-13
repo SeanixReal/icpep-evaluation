@@ -1,0 +1,29 @@
+flowchart LR
+  A[Anonymous visitor] -->|landing, email sign-in by default, optional Google, enrollment| P[Public mobile shell]
+  V[Member/voter Auth UID + committee] -->|own ballot + progress| ST[Mobile voter routes]
+  ST --> STRIP[Horizontal target-member strip]
+  STRIP --> SHEET[Member sheet: 10 criteria rows]
+  SHEET --> PICKER[Wheel 1-10 picker / select or +/- fallback]
+  PICKER --> REVIEW[Final review: values started at 10]
+  REVIEW --> SUBMIT[submitCampaignBallot client helper]
+  AD[Admin Auth UID + trusted claim/allowlist] -->|manage committees, roster, targets, criteria, codes, campaigns| AM[Admin routes]
+  AD -->|threshold-suppressed aggregates| R[Results routes]
+  P --> VERCEL[Next.js 16 on Vercel: icpep-evaluation]
+  P --> AUTH[Firebase Auth: Email/Password default; optional Google]
+  V --> WEB[Firebase Web SDK: registered Web app]
+  AM --> WEB
+  R --> WEB
+  SUBMIT --> FN[callable v2 submitBallot in Functions asia-southeast1]
+  FN -->|Auth/App Check + server validation + transaction| FS
+  WEB --> RULES[Cloud Firestore Security Rules]
+  RULES -->|UID + active enrollment + campaign + rubric provenance| FS[(Firestore Standard asia-southeast1, delete protection)]
+  OP[Trusted operator / Admin SDK] -->|claims, aggregation, audit| FS
+  OP -->|never browser/client writable| CLAIMS[Admin claims or protected allowlist]
+  CLAIMS --> RULES
+  DEMO[Demo/Emulator mode] -. clearly labelled fixtures .-> P
+  DEMO -. no real PII or production writes .-> WEB
+
+  classDef trust fill:#101d3a,stroke:#3c9fff,color:#fff;
+  classDef data fill:#2e3540,stroke:#62b5ff,color:#fff;
+  class RULES,OP,CLAIMS trust;
+  class FS data;

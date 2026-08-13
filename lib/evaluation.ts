@@ -1,0 +1,517 @@
+import type {
+  BallotAnswers,
+  BallotWithCommittee,
+  CampaignBallot,
+  CampaignMetrics,
+  CampaignStatus,
+  CampaignTarget,
+  CampaignWindow,
+  CommitteeAggregate,
+  CriterionAggregate,
+  EvaluationQuestion,
+  EvaluationStatus,
+  EvaluationWindow,
+  JoinCodeRecord,
+  RubricCriterion,
+  TimestampLike,
+} from "./types";
+
+export type RegistrationField = "fullName" | "email" | "joinCode" | "classCode" | "password";
+
+export interface RegistrationInput {
+  fullName: string;
+  email: string;
+  /** `classCode` remains accepted as a migration-friendly alias. */
+  joinCode?: string;
+  classCode?: string;
+  password: string;
+}
+
+export interface NormalizedRegistrationInput {
+  fullName: string;
+  email: string;
+  joinCode: string;
+  password: string;
+}
+
+export interface RegistrationValidationResult {
+  ok: boolean;
+  errors: Partial<Record<RegistrationField, string>>;
+  value?: NormalizedRegistrationInput;
+}
+
+export interface ValidationResult {
+  ok: boolean;
+  errors: string[];
+}
+
+export interface BallotValidationResult extends ValidationResult {
+  normalizedAnswers?: BallotAnswers;
+}
+
+export interface RegistrationOnboardingInput {
+  fullName: string;
+  email: string;
+  joinCode: string;
+  /** Google onboarding omits a password; email/password onboarding requires it. */
+  password?: string;
+}
+
+export function toMillis(value: TimestampLike): number | null {
+  if (value == null) return null;
+  if (typeof value === "number") return Number.isFinite(value) ? value : null;
+  if (typeof value === "string") {
+    const parsed = Date.parse(value);
+    return Number.isFinite(parsed) ? parsed : null;
+  }
+  if (value instanceof Date) return Number.isFinite(value.getTime()) ? value.getTime() : null;
+  if (typeof value === "object" && "toMillis" in value) {
+    const parsed = value.toMillis();
+    return Number.isFinite(parsed) ? parsed : null;
+  }
+  if (typeof value === "object" && "seconds" in value) {
+    const parsed = value.seconds * 1000 + (value.nanoseconds ?? 0) / 1_000_000;
+    return Number.isFinite(parsed) ? parsed : null;
+  }
+  return null;
+}
+
+export function normalizeFullName(value: string): string {
+  return value.trim().replace(/\s+/g, " ");
+}
+
+export function normalizeEmail(value: string): string {
+  return value.trim().toLowerCase();
+}
+
+/** Join-code matching is case-insensitive and ignores accidental spaces. */
+export function normalizeJoinCode(value: string): string {
+  return value.trim().toUpperCase().replace(/\s+/g, "");
+}
+
+/** Compatibility alias for the original class-code terminology. */
+export const normalizeClassCode = normalizeJoinCode;
+
+export function validateOnboarding(input: RegistrationOnboardingInput): RegistrationValidationResult {
+  const fullName = normalizeFullName(input.fullName);
+  const email = normalizeEmail(input.email);
+  const joinCode = normalizeJoinCode(input.joinCode);
+  const password = input.password ?? "";
+  const errors: Partial<Record<RegistrationField, string>> = {};
+
+  if (fullName.length < 2) errors.fullName = "Enter your full name.";
+  else if (fullName.length > 120) errors.fullName = "Full name must be 120 characters or fewer.";
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
+    errors.email = "Enter a valid email address.";
+  }
+  if (joinCode.length < 3 || joinCode.length > 64) errors.joinCode = "Enter a valid join code.";
+  if (input.password !== undefined) {
+    // Firebase's email/password MVP policy is intentionally just six chars.
+    if (password.length < 6) errors.password = "Password must be at least 6 characters.";
+    else if (password.length > 128) errors.password = "Password must be 128 characters or fewer.";
+  }
+
+  return Object.keys(errors).length > 0
+    ? { ok: false, errors }
+    : { ok: true, errors, value: { fullName, email, joinCode, password } };
+}
+
+export function validateRegistration(input: RegistrationInput): RegistrationValidationResult {
+  return validateOnboarding({
+    fullName: input.fullName,
+    email: input.email,
+    joinCode: input.joinCode ?? input.classCode ?? "",
+    password: input.password,
+  });
+}
+
+export function isJoinCodeUsable(
+  record: Pick<JoinCodeRecord, "active" | "expiresAt">,
+  now: TimestampLike = new Date(),
+): boolean {
+  if (record.active !== true) return false;
+  const expiry = toMillis(record.expiresAt);
+  const current = toMillis(now);
+  return expiry == null || (current != null && current < expiry);
+}
+
+/** Compatibility alias for old class-code helper imports. */
+export const isClassCodeUsable = isJoinCodeUsable;
+
+export function validateCampaignWindow(window: CampaignWindow): ValidationResult {
+  const errors: string[] = [];
+  const statuses: CampaignStatus[] = ["draft", "scheduled", "open", "paused", "closed", "archived"];
+  if (!statuses.includes(window.status)) errors.push("status must be a supported campaign status.");
+
+  const start = toMillis(window.startsAt);
+  const end = toMillis(window.endsAt);
+  if (window.startsAt != null && start == null) errors.push("startsAt must be a valid timestamp.");
+  if (window.endsAt != null && end == null) errors.push("endsAt must be a valid timestamp.");
+  if (start != null && end != null && end <= start) errors.push("endsAt must be later than startsAt.");
+
+  if (window.manualOverride !== undefined && ![null, "open", "paused", "closed"].includes(window.manualOverride)) {
+    errors.push("manualOverride must be open, paused, closed, or null.");
+  }
+  if (window.status === "archived" && window.manualOverride != null) {
+    errors.push("archived campaigns cannot have a manual override.");
+  }
+  return { ok: errors.length === 0, errors };
+}
+
+/** Compatibility alias for existing evaluation window callers. */
+export const validateEvaluationWindow = validateCampaignWindow;
+
+/**
+ * Derive effective state with manual controls taking precedence over schedule.
+ * Security Rules perform the authoritative equivalent against request.time;
+ * browser callers use this only for display/early validation.
+ */
+export function effectiveCampaignStatus(
+  window: CampaignWindow,
+  now: TimestampLike = new Date(),
+): CampaignStatus {
+  if (window.status === "archived") return "archived";
+  if (window.manualOverride === "closed") return "closed";
+  if (window.manualOverride === "paused") return "paused";
+  if (window.manualOverride === "open") return "open";
+  if (window.status === "draft") return "draft";
+  if (window.status === "paused") return "paused";
+  if (window.status === "closed") return "closed";
+
+  const current = toMillis(now);
+  const start = toMillis(window.startsAt);
+  const end = toMillis(window.endsAt);
+  if (current != null && start != null && current < start) return "scheduled";
+  if (current != null && end != null && current >= end) return "closed";
+  if (window.status === "scheduled") {
+    return start == null || current == null || current >= start ? "open" : "scheduled";
+  }
+  return "open";
+}
+
+export const effectiveEvaluationStatus = (
+  window: EvaluationWindow,
+  now: TimestampLike = new Date(),
+): EvaluationStatus => effectiveCampaignStatus(window, now);
+
+export function isCampaignOpen(window: CampaignWindow, now: TimestampLike = new Date()): boolean {
+  return effectiveCampaignStatus(window, now) === "open";
+}
+
+export const isEvaluationOpen = isCampaignOpen;
+
+export function validateCampaignTarget(target: Partial<CampaignTarget>): ValidationResult {
+  const errors: string[] = [];
+  if (typeof target.id !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(target.id)) errors.push("target id is invalid.");
+  if (typeof target.displayName !== "string" || target.displayName.trim().length < 2) errors.push("target name is required.");
+  if (target.role !== "president" && target.role !== "execom") errors.push("target role must be president or execom.");
+  if (!Number.isInteger(target.order) || (target.order as number) < 0) errors.push("target order must be non-negative.");
+  if (typeof target.active !== "boolean") errors.push("target active must be boolean.");
+  return { ok: errors.length === 0, errors };
+}
+
+/** Validate the active campaign target roster used by the final ballot. */
+export function validateCampaignTargets(targets: readonly Partial<CampaignTarget>[]): ValidationResult {
+  const errors: string[] = [];
+  const ids = new Set<string>();
+  const orders = new Set<number>();
+  const activeTargets = targets.filter((target) => target.active === true);
+  if (activeTargets.length === 0) errors.push("A campaign must contain at least one active target.");
+  for (const [index, target] of targets.entries()) {
+    if (target.active !== true) continue;
+    const result = validateCampaignTarget(target);
+    errors.push(...result.errors.map((error) => `target ${index + 1}: ${error}`));
+    if (typeof target.id === "string") {
+      if (ids.has(target.id)) errors.push(`target ${target.id} is duplicated.`);
+      ids.add(target.id);
+    }
+    if (Number.isInteger(target.order)) {
+      if (orders.has(target.order as number)) errors.push(`target ${target.id ?? index + 1} has a duplicate order.`);
+      orders.add(target.order as number);
+    }
+  }
+  return { ok: errors.length === 0, errors };
+}
+
+export function validateRubricCriteria(criteria: readonly Partial<RubricCriterion>[]): ValidationResult {
+  const errors: string[] = [];
+  if (criteria.length !== 10) errors.push("A campaign must contain exactly 10 rubric criteria.");
+  const ids = new Set<string>();
+  const orders = new Set<number>();
+  criteria.forEach((criterion, index) => {
+    if (typeof criterion.id !== "string" || criterion.id.trim().length === 0) errors.push(`criterion ${index + 1} has no id.`);
+    else if (ids.has(criterion.id)) errors.push(`criterion ${criterion.id} is duplicated.`);
+    else ids.add(criterion.id);
+    if (typeof criterion.label !== "string" || criterion.label.trim().length === 0) errors.push(`criterion ${index + 1} has no label.`);
+    if (typeof criterion.prompt !== "string" || criterion.prompt.trim().length === 0) errors.push(`criterion ${index + 1} has no prompt.`);
+    if (!Number.isInteger(criterion.order) || (criterion.order as number) < 0 || orders.has(criterion.order as number)) {
+      errors.push(`criterion ${criterion.id ?? index + 1} has an invalid/duplicate order.`);
+    } else orders.add(criterion.order as number);
+    if (criterion.active !== true) errors.push(`criterion ${criterion.id ?? index + 1} must be active in the MVP rubric.`);
+    if (criterion.min !== 1 || criterion.max !== 10) errors.push(`criterion ${criterion.id ?? index + 1} must use a 1-10 scale.`);
+  });
+  return { ok: errors.length === 0, errors };
+}
+
+/** Return active targets in the deterministic order used by drafts and ballots. */
+export function activeCampaignTargets(targets: readonly CampaignTarget[]): CampaignTarget[] {
+  return targets.filter((target) => target.active === true).sort((left, right) => left.order - right.order);
+}
+
+/** Return active criteria in the deterministic order used by drafts and ballots. */
+export function activeRubricCriteria(criteria: readonly RubricCriterion[]): RubricCriterion[] {
+  return criteria.filter((criterion) => criterion.active === true).sort((left, right) => left.order - right.order);
+}
+
+/** Build the exact persisted score-key list for a target/criterion rubric. */
+export function expectedScoreKeysForRubric(
+  targets: readonly CampaignTarget[],
+  criteria: readonly RubricCriterion[],
+): string[] {
+  return activeCampaignTargets(targets).flatMap((target) =>
+    activeRubricCriteria(criteria).map((criterion) => `${target.id}__${criterion.id}`),
+  );
+}
+
+/** Validate the pinned rubric and target roster before constructing a workspace. */
+export function validateCampaignRubric(
+  targets: readonly Partial<CampaignTarget>[],
+  criteria: readonly Partial<RubricCriterion>[],
+): ValidationResult {
+  const targetResult = validateCampaignTargets(targets);
+  const criterionResult = validateRubricCriteria(criteria);
+  return {
+    ok: targetResult.ok && criterionResult.ok,
+    errors: [...targetResult.errors, ...criterionResult.errors],
+  };
+}
+
+/**
+ * The pinned ICpEP peer-voting rubric. The IDs are stable keys; labels/prompts
+ * are editable campaign copy only before a campaign opens.
+ */
+export const DEFAULT_RUBRIC_CRITERIA: RubricCriterion[] = [
+  ["attendance", "Attendance", "Attends required activities and is reliably present."],
+  ["presentation", "Presentation", "Presents ideas and updates clearly and confidently."],
+  ["participation", "Participation", "Participates constructively in committee work."],
+  ["respect", "Respect", "Treats fellow members with respect and professionalism."],
+  ["deadlines", "Meeting deadlines", "Meets agreed deadlines and communicates risks early."],
+  ["project-execution", "Project execution", "Translates plans into organised, effective delivery."],
+  ["report-writing", "Report writing", "Produces accurate, clear, and well-structured reports."],
+  ["leadership-initiative", "Leadership / initiative", "Takes ownership and starts useful work without being prompted."],
+  ["creative-approach", "Creative approach", "Applies practical, creative approaches to challenges."],
+  ["project-knowledge", "Project knowledge", "Understands the project goals, responsibilities, and current status."],
+].map(([id, label, prompt], order) => ({ id, label, prompt, order, active: true, min: 1 as const, max: 10 as const }));
+
+/**
+ * Explicitly initialise every active target/criterion cell for a new draft.
+ * The value is persisted by the client; server rules still require every
+ * submitted cell to be an integer 1–10 and never infer a missing value.
+ */
+export function createDefaultBallotAnswers(
+  targets: readonly CampaignTarget[],
+  criteria: readonly RubricCriterion[],
+  defaultScore = 10,
+): BallotAnswers {
+  if (!Number.isInteger(defaultScore) || defaultScore < 1 || defaultScore > 10) {
+    throw new RangeError("defaultScore must be an integer from 1 to 10.");
+  }
+  const answers: BallotAnswers = {};
+  const activeCriteria = criteria.filter((criterion) => criterion.active);
+  for (const target of targets.filter((item) => item.active)) {
+    answers[target.id] = {};
+    for (const criterion of activeCriteria) {
+      answers[target.id][criterion.id] = defaultScore;
+    }
+  }
+  return answers;
+}
+
+function isScore(value: unknown): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= 10;
+}
+
+export function validateBallot(
+  targets: readonly CampaignTarget[],
+  criteria: readonly RubricCriterion[],
+  answers: Partial<BallotAnswers>,
+  options: { allowPartial?: boolean } = {},
+): BallotValidationResult {
+  const errors: string[] = [];
+  const activeTargets = targets.filter((target) => target.active).sort((a, b) => a.order - b.order);
+  const activeCriteria = criteria.filter((criterion) => criterion.active).sort((a, b) => a.order - b.order);
+  const targetIds = new Set(activeTargets.map((target) => target.id));
+  const criterionIds = new Set(activeCriteria.map((criterion) => criterion.id));
+  const normalizedAnswers: BallotAnswers = {};
+
+  for (const [targetId, criterionAnswers] of Object.entries(answers)) {
+    if (!targetIds.has(targetId)) {
+      errors.push(`Unknown target: ${targetId}.`);
+      continue;
+    }
+    if (!criterionAnswers || typeof criterionAnswers !== "object" || Array.isArray(criterionAnswers)) {
+      errors.push(`${targetId} must contain criterion scores.`);
+      continue;
+    }
+    normalizedAnswers[targetId] = {};
+    for (const [criterionId, value] of Object.entries(criterionAnswers)) {
+      if (!criterionIds.has(criterionId)) {
+        errors.push(`Unknown criterion: ${criterionId}.`);
+        continue;
+      }
+      if (!isScore(value)) {
+        errors.push(`${targetId}/${criterionId} must be an integer from 1 to 10.`);
+        continue;
+      }
+      normalizedAnswers[targetId][criterionId] = value;
+    }
+  }
+
+  if (!options.allowPartial) {
+    for (const target of activeTargets) {
+      for (const criterion of activeCriteria) {
+        if (!isScore(answers[target.id]?.[criterion.id])) {
+          errors.push(`${target.id}/${criterion.id} is required.`);
+        }
+      }
+    }
+  }
+
+  return errors.length === 0
+    ? { ok: true, errors, normalizedAnswers }
+    : { ok: false, errors, normalizedAnswers };
+}
+
+function distributionForScale(): Record<string, number> {
+  const distribution: Record<string, number> = {};
+  for (let score = 1; score <= 10; score += 1) distribution[String(score)] = 0;
+  return distribution;
+}
+
+export function aggregateScores(scores: readonly (number | null | undefined)[]): {
+  n: number;
+  mean: number | null;
+  distribution: Record<string, number>;
+} {
+  let total = 0;
+  let n = 0;
+  const distribution = distributionForScale();
+  for (const score of scores) {
+    // N/A is represented as null/undefined and deliberately excluded.
+    if (!isScore(score)) continue;
+    n += 1;
+    total += score;
+    distribution[String(score)] += 1;
+  }
+  return { n, mean: n === 0 ? null : total / n, distribution };
+}
+
+export interface AggregateOptions {
+  minRespondents?: number;
+  includeCommitteeBreakdown?: boolean;
+}
+
+export function aggregateCampaignResults(
+  targets: readonly CampaignTarget[],
+  criteria: readonly RubricCriterion[],
+  ballots: readonly BallotWithCommittee[],
+  options: AggregateOptions = {},
+): CampaignMetrics {
+  const threshold = Number.isInteger(options.minRespondents) && (options.minRespondents as number) >= 5
+    ? (options.minRespondents as number)
+    : 5;
+  const activeTargets = targets.filter((target) => target.active).sort((a, b) => a.order - b.order);
+  const activeCriteria = criteria.filter((criterion) => criterion.active).sort((a, b) => a.order - b.order);
+  const aggregates: CriterionAggregate[] = [];
+  const committeeAggregates: CommitteeAggregate[] = [];
+
+  for (const target of activeTargets) {
+    for (const criterion of activeCriteria) {
+      const scores = ballots.map((ballot) => ballot.answers[target.id]?.[criterion.id]);
+      const aggregate = aggregateScores(scores);
+      const suppressed = aggregate.n < threshold;
+      aggregates.push({
+        targetId: target.id,
+        criterionId: criterion.id,
+        n: suppressed ? null : aggregate.n,
+        mean: suppressed ? null : aggregate.mean,
+        distribution: suppressed ? null : aggregate.distribution,
+        suppressed,
+      });
+
+      if (options.includeCommitteeBreakdown) {
+        const committees = new Set(ballots.map((ballot) => ballot.committeeId).filter(Boolean));
+        for (const committeeId of committees) {
+          const committeeScores = ballots
+            .filter((ballot) => ballot.committeeId === committeeId)
+            .map((ballot) => ballot.answers[target.id]?.[criterion.id]);
+          const committeeAggregate = aggregateScores(committeeScores);
+          const committeeSuppressed = committeeAggregate.n < threshold;
+          committeeAggregates.push({
+            committeeId,
+            targetId: target.id,
+            criterionId: criterion.id,
+            n: committeeSuppressed ? null : committeeAggregate.n,
+            mean: committeeSuppressed ? null : committeeAggregate.mean,
+            distribution: committeeSuppressed ? null : committeeAggregate.distribution,
+            suppressed: committeeSuppressed,
+          });
+        }
+      }
+    }
+  }
+
+  return {
+    eligibleCount: null,
+    startedCount: null,
+    submittedCount: ballots.length >= threshold ? ballots.length : null,
+    completionRate: null,
+    aggregates,
+    committeeAggregates,
+  };
+}
+
+export function withCampaignPopulation(
+  metrics: CampaignMetrics,
+  population: { eligibleCount?: number | null; startedCount?: number | null },
+): CampaignMetrics {
+  const eligibleCount = population.eligibleCount ?? null;
+  return {
+    ...metrics,
+    eligibleCount,
+    startedCount: population.startedCount ?? null,
+    completionRate: eligibleCount != null && eligibleCount > 0 && metrics.submittedCount != null
+      ? metrics.submittedCount / eligibleCount
+      : null,
+  };
+}
+
+/** Compatibility wrapper used by older tests/components. */
+export const aggregateEvaluationResults = (
+  questions: readonly EvaluationQuestion[],
+  submissions: readonly Pick<CampaignBallot, "answers">[],
+  minRespondents = 5,
+): CampaignMetrics => {
+  const targets: CampaignTarget[] = [{ id: "target", displayName: "Target", role: "execom", order: 0, active: true }];
+  const criteria: RubricCriterion[] = questions.map((question) => ({
+    id: question.id,
+    label: question.label,
+    prompt: question.prompt,
+    order: question.order,
+    active: question.active,
+    min: 1,
+    max: 10,
+  }));
+  const ballots = submissions.map((submission) => ({ answers: submission.answers as BallotAnswers, committeeId: "unknown" }));
+  return aggregateCampaignResults(targets, criteria, ballots, { minRespondents });
+};
+
+export const withPopulationMetrics = withCampaignPopulation;
+
+/** Firestore subcollection IDs are deterministic by Auth UID. */
+export function deterministicBallotId(uid: string): string {
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(uid)) throw new Error("Invalid Firebase Auth UID for a ballot document.");
+  return uid;
+}
+
+export const deterministicResponseId = deterministicBallotId;

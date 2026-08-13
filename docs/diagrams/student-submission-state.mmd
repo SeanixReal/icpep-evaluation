@@ -1,0 +1,44 @@
+stateDiagram-v2
+  [*] --> NoBallot
+  NoBallot --> TargetStrip: eligible voter loads campaign workspace
+  TargetStrip --> MemberSheet: select/swipe target member
+  MemberSheet --> DefaultsInitialized: first draft creation
+  DefaultsInitialized --> MemberSheet: every target x ten rows persisted as integer 10
+  MemberSheet --> ScorePicker: tap criterion score
+  ScorePicker --> MemberSheet: choose integer 1-10 / select or +/- fallback
+  MemberSheet --> MemberSaved: autosave complete map + touchedScoreKeys
+  MemberSaved --> TargetStrip: swipe or Next/Previous
+  TargetStrip --> MemberSheet: choose next member
+  MemberSaved --> ReadOnlyClosed: campaign pauses/closes
+  ReadOnlyClosed --> TargetStrip: campaign reopens before submit
+  TargetStrip --> FinalReview: all target sheets complete
+  FinalReview --> Finalizing: acknowledge values started at 10
+  FinalReview --> MemberSheet: revise a score
+  Finalizing --> Submitted: submitCampaignBallot -> callable v2 submitBallot validates + transaction succeeds
+  Finalizing --> TargetStrip: transient failure / retry safely
+  Finalizing --> ReadOnlyClosed: window closed before retry
+  Submitted --> Submitted: duplicate retry returns existing result
+  Submitted --> [*]
+
+  note right of DefaultsInitialized
+    Persist initialization policy/version/time.
+    scoreKeys pins every required cell;
+    touchedScoreKeys survives reload and
+    records values changed back to 10.
+  end note
+
+  note right of FinalReview
+    Show every target/criterion value and a
+    clear statement: all values started at 10.
+    Require explicit review acknowledgement.
+  end note
+
+  note right of Submitted
+    Voter cannot edit/delete final ballot.
+    Callable in Functions asia-southeast1 requires Auth (App Check recommended),
+    validates every target x criterion integer 1-10,
+    rechecks server open/eligibility, and writes
+    deterministic campaigns/{campaignId}/ballots/{uid}.
+    Trusted aggregation reads raw scores;
+    admin sees thresholded aggregates only.
+  end note

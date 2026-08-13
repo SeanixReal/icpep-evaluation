@@ -1,0 +1,302 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    /*
+     * Firebase Admin SDK writes (provisioning and aggregation) bypass these
+     * rules and must run only in a trusted server/CI environment. Browser
+     * route guards are UX only; every client read/write is checked here.
+     */
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function self(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+
+    function admin() {
+      return signedIn() &&
+        (request.auth.token.get('role', '') == 'admin' ||
+         request.auth.token.get('admin', false) == true);
+    }
+
+    function userPath(uid) {
+      return /databases/$(database)/documents/users/$(uid);
+    }
+
+    function joinCodePath(codeId) {
+      return /databases/$(database)/documents/joinCodes/$(codeId);
+    }
+
+    function campaignPath(campaignId) {
+      return /databases/$(database)/documents/campaigns/$(campaignId);
+    }
+
+    function committeePath(committeeId) {
+      return /databases/$(database)/documents/committees/$(committeeId);
+    }
+
+    function campaign(campaignId) {
+      return get(campaignPath(campaignId));
+    }
+
+    function memberProfile(uid) {
+      return get(userPath(uid));
+    }
+
+    function memberOfCampaign(campaignId, uid) {
+      return signedIn() && memberProfile(uid).data.role == 'member' &&
+        exists(committeePath(memberProfile(uid).data.committeeId)) &&
+        get(committeePath(memberProfile(uid).data.committeeId)).data.active == true &&
+        usableJoinCode(memberProfile(uid).data.joinCodeId) &&
+        get(joinCodePath(memberProfile(uid).data.joinCodeId)).data.committeeId == memberProfile(uid).data.committeeId &&
+        campaign(campaignId).data.eligibleCommitteeIds.hasAny([
+          memberProfile(uid).data.committeeId
+        ]);
+    }
+
+    function currentMemberOfCampaign(campaignId) {
+      return signedIn() && memberOfCampaign(campaignId, request.auth.uid);
+    }
+
+    function usableJoinCode(codeId) {
+      return exists(joinCodePath(codeId)) &&
+        get(joinCodePath(codeId)).data.active == true &&
+        (get(joinCodePath(codeId)).data.get('expiresAt', null) == null ||
+         request.time < get(joinCodePath(codeId)).data.expiresAt);
+    }
+
+    function validMemberProfile(data) {
+      return data.keys().hasOnly([
+          'displayName', 'email', 'role', 'committeeId', 'joinCodeId',
+          'photoURL', 'authProvider', 'createdAt', 'updatedAt'
+        ]) &&
+        data.role == 'member' &&
+        data.displayName is string &&
+        data.displayName.size() >= 2 &&
+        data.displayName.size() <= 120 &&
+        data.email is string && data.email.size() > 3 && data.email.size() <= 254 &&
+        data.committeeId is string && data.committeeId.size() > 0 && data.committeeId.size() <= 128 &&
+        data.joinCodeId is string && data.joinCodeId.size() >= 8 && data.joinCodeId.size() <= 64 &&
+        data.authProvider in ['password', 'google.com'] &&
+        (!('photoURL' in data) || data.photoURL == null ||
+          (data.photoURL is string && data.photoURL.size() <= 2048 && data.photoURL.matches('^https://.*')));
+    }
+
+    function validProfileCreate(uid) {
+      return self(uid) && validMemberProfile(request.resource.data) &&
+        request.auth.token.email is string &&
+        request.resource.data.email == request.auth.token.email.lower() &&
+        usableJoinCode(request.resource.data.joinCodeId) &&
+        get(joinCodePath(request.resource.data.joinCodeId)).data.committeeId ==
+          request.resource.data.committeeId &&
+        exists(committeePath(request.resource.data.committeeId)) &&
+        get(committeePath(request.resource.data.committeeId)).data.active == true &&
+        request.resource.data.createdAt == request.time &&
+        request.resource.data.updatedAt == request.time;
+    }
+
+    function validCampaignState(status) {
+      return status in ['draft', 'scheduled', 'open', 'paused', 'closed', 'archived'];
+    }
+
+    function validCampaignPayload(data) {
+      return data.keys().hasOnly([
+          'title', 'description', 'eligibleCommitteeIds', 'targetIds',
+          'criterionIds', 'expectedScoreKeys', 'rubricVersion', 'minRespondents',
+          'status', 'manualOverride', 'startsAt', 'endsAt', 'createdBy',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.title is string && data.title.size() > 0 && data.title.size() <= 200 &&
+        data.eligibleCommitteeIds is list && data.eligibleCommitteeIds.size() > 0 &&
+        data.targetIds is list && data.targetIds.size() > 0 &&
+        data.criterionIds is list && data.criterionIds.size() == 10 &&
+        data.expectedScoreKeys is list &&
+        data.expectedScoreKeys.size() == data.targetIds.size() * data.criterionIds.size() &&
+        data.rubricVersion is int && data.rubricVersion > 0 &&
+        data.minRespondents is int && data.minRespondents >= 5 &&
+        validCampaignState(data.status) &&
+        data.get('manualOverride', null) in [null, 'open', 'paused', 'closed'] &&
+        (data.status != 'archived' || data.get('manualOverride', null) == null) &&
+        (data.status != 'scheduled' || data.get('startsAt', null) is timestamp) &&
+        (data.get('startsAt', null) == null || data.startsAt is timestamp) &&
+        (data.get('endsAt', null) == null || data.endsAt is timestamp) &&
+        (data.get('startsAt', null) == null || data.get('endsAt', null) == null ||
+          data.endsAt > data.startsAt);
+    }
+
+    function openCampaign(campaignId) {
+      let data = campaign(campaignId).data;
+      let override = data.get('manualOverride', null);
+      let start = data.get('startsAt', null);
+      let end = data.get('endsAt', null);
+      return data.status in ['scheduled', 'open'] &&
+        override != 'closed' && override != 'paused' &&
+        (override == 'open' ||
+          (start != null && request.time >= start) ||
+          (data.status == 'open' && start == null)) &&
+        /* A manual open is an explicit operator override, including past the
+         * scheduled end. A manual close remains the only way to close early. */
+        (override == 'open' || end == null || request.time < end);
+    }
+
+    function draftParentKeys(data) {
+      return data.keys().hasOnly([
+        'ownerUid', 'committeeId', 'state', 'answers', 'rubricVersion', 'startedAt', 'updatedAt',
+          'submittedAt', 'defaultInitializationPolicy', 'defaultInitializationVersion',
+        'defaultInitializedAt', 'untouchedDefaultCount', 'reviewAcknowledgedAt',
+        'scoreKeys', 'touchedScoreKeys'
+      ]);
+    }
+
+    function validDraftData(campaignId, data) {
+      return draftParentKeys(data) &&
+        data.answers is map &&
+        data.committeeId == memberProfile(request.auth.uid).data.committeeId &&
+        data.rubricVersion == campaign(campaignId).data.rubricVersion &&
+        data.startedAt is timestamp &&
+        data.updatedAt == request.time &&
+        data.defaultInitializationPolicy == 'explicit-score-10' &&
+        data.defaultInitializationVersion == '1' &&
+        data.defaultInitializedAt is timestamp &&
+        data.untouchedDefaultCount is int && data.untouchedDefaultCount >= 0 &&
+        data.untouchedDefaultCount <= campaign(campaignId).data.expectedScoreKeys.size() &&
+        data.scoreKeys is list &&
+        data.scoreKeys == campaign(campaignId).data.expectedScoreKeys &&
+        data.touchedScoreKeys is list &&
+        data.touchedScoreKeys.size() <= campaign(campaignId).data.expectedScoreKeys.size();
+    }
+
+    match /users/{uid} {
+      allow get: if self(uid) || admin();
+      allow list: if admin();
+      allow create: if validProfileCreate(uid);
+      allow update: if admin() || (self(uid) &&
+        validMemberProfile(request.resource.data) &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'displayName', 'photoURL', 'updatedAt'
+        ]) &&
+        request.resource.data.keys().hasOnly([
+          'displayName', 'email', 'role', 'committeeId', 'joinCodeId',
+          'photoURL', 'authProvider', 'createdAt', 'updatedAt'
+        ]) &&
+        request.resource.data.role == resource.data.role &&
+        request.resource.data.committeeId == resource.data.committeeId &&
+        request.resource.data.joinCodeId == resource.data.joinCodeId &&
+        request.resource.data.email == resource.data.email &&
+        request.resource.data.authProvider == resource.data.authProvider &&
+        request.resource.data.createdAt == resource.data.createdAt &&
+        request.resource.data.updatedAt == request.time);
+      allow delete: if admin();
+    }
+
+    match /committees/{committeeId} {
+      allow get: if admin() || (signedIn() &&
+        memberProfile(request.auth.uid).data.committeeId == committeeId);
+      allow list, create, update, delete: if admin();
+    }
+
+    match /joinCodes/{codeId} {
+      /* A caller must already possess a code to validate it. List is admin-only. */
+      allow get: if admin() ||
+        (resource.data.active == true &&
+          (resource.data.get('expiresAt', null) == null || request.time < resource.data.expiresAt));
+      allow list, create, update, delete: if admin();
+    }
+
+    match /campaigns/{campaignId} {
+      allow get, list: if admin() || (currentMemberOfCampaign(campaignId) &&
+        resource.data.status != 'archived');
+      allow create: if admin() && validCampaignPayload(request.resource.data) &&
+        request.resource.data.createdBy == request.auth.uid &&
+        request.resource.data.createdAt == request.time &&
+        request.resource.data.updatedAt == request.time;
+      allow update: if admin() && validCampaignPayload(request.resource.data) &&
+        resource.data.status != 'archived' &&
+        request.resource.data.createdBy == resource.data.createdBy &&
+        request.resource.data.createdAt == resource.data.createdAt &&
+        (resource.data.status == 'draft' ||
+          (request.resource.data.targetIds == resource.data.targetIds &&
+           request.resource.data.criterionIds == resource.data.criterionIds &&
+           request.resource.data.expectedScoreKeys == resource.data.expectedScoreKeys &&
+           request.resource.data.rubricVersion == resource.data.rubricVersion &&
+           request.resource.data.eligibleCommitteeIds == resource.data.eligibleCommitteeIds)) &&
+        request.resource.data.updatedAt == request.time;
+      allow delete: if admin() && resource.data.status == 'draft';
+
+      match /targets/{targetId} {
+        allow get, list: if admin() || (currentMemberOfCampaign(campaignId) && campaign(campaignId).data.status != 'archived');
+        allow create, update: if admin() && campaign(campaignId).data.status == 'draft' &&
+          request.resource.data.keys().hasOnly([
+            'displayName', 'role', 'order', 'active', 'metadata'
+          ]) &&
+          request.resource.data.displayName is string &&
+          request.resource.data.displayName.size() >= 2 &&
+          request.resource.data.role in ['president', 'execom'] &&
+          request.resource.data.order is int && request.resource.data.order >= 0 &&
+          request.resource.data.active is bool;
+        allow delete: if admin() && campaign(campaignId).data.status == 'draft';
+      }
+
+      match /criteria/{criterionId} {
+        allow get, list: if admin() || (currentMemberOfCampaign(campaignId) && campaign(campaignId).data.status != 'archived');
+        allow create, update: if admin() && campaign(campaignId).data.status == 'draft' &&
+          request.resource.data.keys().hasOnly([
+            'label', 'prompt', 'order', 'active', 'min', 'max'
+          ]) &&
+          request.resource.data.label is string && request.resource.data.label.size() > 0 &&
+          request.resource.data.prompt is string &&
+          request.resource.data.order is int && request.resource.data.order >= 0 &&
+          request.resource.data.active is bool &&
+          request.resource.data.min == 1 && request.resource.data.max == 10;
+        allow delete: if admin() && campaign(campaignId).data.status == 'draft';
+      }
+
+      match /drafts/{uid} {
+        allow get: if self(uid) && currentMemberOfCampaign(campaignId) &&
+          campaign(campaignId).data.status != 'archived';
+        allow list: if false;
+        allow create: if self(uid) && currentMemberOfCampaign(campaignId) &&
+          openCampaign(campaignId) && validDraftData(campaignId, request.resource.data) &&
+          request.resource.data.ownerUid == uid && request.resource.data.state == 'draft' &&
+          request.resource.data.rubricVersion == campaign(campaignId).data.rubricVersion &&
+          request.resource.data.updatedAt == request.time;
+        allow update: if self(uid) && currentMemberOfCampaign(campaignId) &&
+          openCampaign(campaignId) && validDraftData(campaignId, request.resource.data) &&
+          request.resource.data.ownerUid == resource.data.ownerUid &&
+          request.resource.data.committeeId == resource.data.committeeId &&
+          resource.data.state == 'draft' && request.resource.data.state == 'draft' &&
+          request.resource.data.rubricVersion == resource.data.rubricVersion &&
+          request.resource.data.startedAt == resource.data.startedAt &&
+          request.resource.data.defaultInitializationPolicy == resource.data.defaultInitializationPolicy &&
+          request.resource.data.defaultInitializationVersion == resource.data.defaultInitializationVersion &&
+          request.resource.data.defaultInitializedAt == resource.data.defaultInitializedAt &&
+          request.resource.data.updatedAt == request.time;
+        allow delete: if false;
+
+        /* Parent `answers` is a draft convenience map. It is range-checked by
+         * the trusted submitBallot callable before becoming a final ballot. */
+      }
+
+      match /ballots/{uid} {
+        /* Ballot parent is deterministic by Auth UID and is immutable after create. */
+        allow get, list: if false;
+        /* Final ballots are written only by the trusted submitBallot callable.
+         * Client users cannot forge or enumerate confidential response rows. */
+        allow create, update, delete: if false;
+      }
+
+      match /aggregates/{aggregateId} {
+        /* Reserved for a future trusted materialization job. The MVP returns
+         * privacy-safe results only through the admin callable. */
+        allow read, write: if false;
+      }
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
