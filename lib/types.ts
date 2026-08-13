@@ -14,7 +14,9 @@ export type CampaignStatus =
 export type EvaluationStatus = CampaignStatus;
 
 export type ManualOverride = "open" | "paused" | "closed" | null;
-export type TargetRole = "president" | "execom";
+/** Committee positions are copied into the campaign target snapshot. */
+export type MemberPosition = "member" | "president" | "execom";
+export type TargetRole = MemberPosition;
 
 /** Values returned by Firestore Timestamp, Date, or serialised API payloads. */
 export type TimestampLike =
@@ -39,6 +41,8 @@ export interface JoinCodeRecord {
   /** The normalised code is also the Firestore document ID. */
   id: string;
   committeeId: string;
+  /** A Teams-style code is scoped to exactly one campaign as well as one group. */
+  campaignId: string;
   label?: string;
   active: boolean;
   expiresAt?: TimestampLike;
@@ -57,7 +61,8 @@ export interface MemberProfile {
   committeeId: string;
   joinCodeId: string;
   photoURL?: string | null;
-  authProvider?: "password" | "google.com";
+  /** Google is the only supported client sign-in provider. */
+  authProvider?: "google.com";
   createdAt?: TimestampLike;
   updatedAt?: TimestampLike;
 }
@@ -73,6 +78,22 @@ export interface AdminProfile {
 export type Profile = MemberProfile | AdminProfile;
 /** @deprecated The voter role is now explicitly named `member`. */
 export type StudentProfile = MemberProfile;
+
+/**
+ * PII-free group roster entry. The document lives at
+ * `committees/{committeeId}/members/{uid}`; email remains private in
+ * `users/{uid}` and is intentionally absent from this interface.
+ */
+export interface CommitteeMemberRecord {
+  displayName: string;
+  position: MemberPosition;
+  active: boolean;
+  joinedAt: TimestampLike;
+  joinedByCodeId: string;
+}
+
+/** Client convenience shape; `uid` is the subcollection document ID. */
+export type CommitteeMemberWithId = CommitteeMemberRecord & { uid: string };
 
 export interface CampaignWindow {
   status: CampaignStatus;
@@ -95,6 +116,10 @@ export interface CampaignRecord extends CampaignWindow {
   rubricVersion: number;
   minRespondents: number;
   createdBy: string;
+  /** Set by the trusted open transition after copying active group members. */
+  rosterCommitteeId?: string;
+  rosterFrozenAt?: TimestampLike;
+  rosterVersion?: number;
   createdAt?: TimestampLike;
   updatedAt?: TimestampLike;
 }

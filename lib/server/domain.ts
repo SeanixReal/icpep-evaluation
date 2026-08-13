@@ -1,0 +1,146 @@
+import { createHash } from "node:crypto";
+import {
+  activeCampaignTargets,
+  activeRubricCriteria,
+  aggregateCampaignResults,
+  effectiveCampaignStatus,
+  expectedScoreKeysForRubric,
+  isJoinCodeUsable,
+  normalizeJoinCode,
+  validateBallot,
+  validateOnboarding,
+} from "../evaluation";
+import type {
+  BallotAnswers,
+  BallotWithCommittee,
+  CampaignRecord,
+  CampaignTarget,
+  CampaignMetrics,
+  CommitteeMemberRecord,
+  CommitteeRecord,
+  JoinCodeRecord,
+  RubricCriterion,
+} from "../types";
+
+export { aggregateCampaignResults, activeCampaignTargets, activeRubricCriteria, effectiveCampaignStatus,
+  expectedScoreKeysForRubric, isJoinCodeUsable, normalizeJoinCode, validateBallot, validateOnboarding };
+
+export const ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
+export const CODE_PATTERN = /^[A-Z0-9_-]{3,64}$/;
+export const VALID_POSITIONS = new Set(["member", "president", "execom"] as const);
+
+export function sameList(left: unknown, right: readonly string[]): boolean {
+  return Array.isArray(left) && left.length === right.length && left.every((item, index) => item === right[index]);
+}
+
+export function safeId(value: unknown): value is string {
+  return typeof value === "string" && ID_PATTERN.test(value);
+}
+
+export function normaliseDisplayName(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const displayName = value.trim().replace(/\s+/g, " ");
+  return displayName.length >= 2 && displayName.length <= 120 ? displayName : null;
+}
+
+export function normaliseCode(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const code = normalizeJoinCode(value);
+  return CODE_PATTERN.test(code) ? code : null;
+}
+
+export function timestampMillis(value: unknown): number | null {
+  if (value == null) return null;
+  if (typeof value === "number") return Number.isFinite(value) ? value : null;
+  if (typeof value === "string") {
+    const result = Date.parse(value);
+    return Number.isFinite(result) ? result : null;
+  }
+  if (value instanceof Date) return Number.isFinite(value.getTime()) ? value.getTime() : null;
+  if (typeof value === "object" && "toMillis" in value && typeof value.toMillis === "function") {
+    const result = value.toMillis();
+    return Number.isFinite(result) ? result : null;
+  }
+  if (typeof value === "object" && "seconds" in value && typeof value.seconds === "number") {
+    const timestamp = value as { seconds: number; nanoseconds?: number };
+    const result = timestamp.seconds * 1000 + (typeof timestamp.nanoseconds === "number" ? timestamp.nanoseconds / 1_000_000 : 0);
+    return Number.isFinite(result) ? result : null;
+  }
+  return null;
+}
+
+export function isActiveJoinCode(record: Partial<JoinCodeRecord>, now = Date.now()): boolean {
+  if (record.active !== true) return false;
+  const expiresAt = timestampMillis(record.expiresAt);
+  return expiresAt == null || now < expiresAt;
+}
+
+export function activeCommittee(record: Partial<CommitteeRecord> | undefined): boolean {
+  return record?.active === true;
+}
+
+export function expectedKeys(targets: readonly CampaignTarget[], criteria: readonly RubricCriterion[]): string[] {
+  return expectedScoreKeysForRubric(targets, criteria);
+}
+
+export function opaqueTargetId(campaignId: string, uid: string): string {
+  return createHash("sha256").update(`${campaignId}:${uid}`, "utf8").digest("hex").slice(0, 32);
+}
+
+export function validPosition(value: unknown): value is CommitteeMemberRecord["position"] {
+  return typeof value === "string" && VALID_POSITIONS.has(value as CommitteeMemberRecord["position"]);
+}
+
+export function sortRoster<T extends { displayName: string; uid: string }>(items: readonly T[]): T[] {
+  return [...items].sort((left, right) => {
+    const byName = left.displayName.localeCompare(right.displayName, undefined, { sensitivity: "base" });
+    return byName || left.uid.localeCompare(right.uid);
+  });
+}
+
+export function validateActiveRubric(
+  targetDocs: readonly CampaignTarget[],
+  criterionDocs: readonly RubricCriterion[],
+  campaign: Partial<CampaignRecord>,
+): { targets: CampaignTarget[]; criteria: RubricCriterion[]; scoreKeys: string[] } | null {
+  const targets = activeCampaignTargets(targetDocs);
+  const criteria = activeRubricCriteria(criterionDocs);
+  if (targets.length === 0 || criteria.length !== 10) return null;
+  if (criteria.some((criterion) => criterion.min !== 1 || criterion.max !== 10) ||
+      targets.some((target) => !validPosition(target.role))) return null;
+  const targetIds = targets.map((target) => target.id);
+  const criterionIds = criteria.map((criterion) => criterion.id);
+  const scoreKeys = expectedKeys(targets, criteria);
+  if (!sameList(campaign.targetIds, targetIds) || !sameList(campaign.criterionIds, criterionIds) ||
+      !sameList(campaign.expectedScoreKeys, scoreKeys)) return null;
+  return { targets, criteria, scoreKeys };
+}
+
+export function privacySafeMetrics(
+  targets: readonly CampaignTarget[],
+  criteria: readonly RubricCriterion[],
+  ballots: readonly BallotWithCommittee[],
+  population: { eligibleCount: number; startedCount: number },
+  minRespondents: number,
+): CampaignMetrics {
+  const threshold = Number.isInteger(minRespondents) && minRespondents >= 5 ? minRespondents : 5;
+  const metrics = aggregateCampaignResults(targets, criteria, ballots, { minRespondents: threshold });
+  const eligibleSuppressed = population.eligibleCount < threshold;
+  const startedSuppressed = population.startedCount < threshold;
+  const submittedSuppressed = ballots.length < threshold;
+  const populationSuppressed = eligibleSuppressed || startedSuppressed || submittedSuppressed;
+  return {
+    ...metrics,
+    eligibleCount: eligibleSuppressed ? null : population.eligibleCount,
+    startedCount: startedSuppressed ? null : population.startedCount,
+    submittedCount: submittedSuppressed ? null : ballots.length,
+    completionRate: populationSuppressed || population.eligibleCount === 0
+      ? null
+      : ballots.length / population.eligibleCount,
+    populationSuppressed,
+  };
+}
+
+export function profileAnswers(value: unknown): value is BallotAnswers {
+  return Boolean(value && typeof value === "object" && !Array.isArray(value));
+}

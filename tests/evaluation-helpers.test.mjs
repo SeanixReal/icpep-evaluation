@@ -48,6 +48,13 @@ test("workspace rubric validation pins ten active 1–10 criteria and exact scor
   assert.equal(validateCampaignRubric(targets, DEFAULT_RUBRIC_CRITERIA.slice(0, 9)).ok, false);
 });
 
+test("group roster positions may target ordinary members and draft campaigns may await a frozen roster", () => {
+  const memberTarget = [{ id: "member-1", displayName: "Member", role: "member", order: 0, active: true }];
+  assert.equal(validateCampaignRubric(memberTarget, DEFAULT_RUBRIC_CRITERIA).ok, true);
+  assert.equal(validateCampaignRubric([], DEFAULT_RUBRIC_CRITERIA, { allowEmptyTargets: true }).ok, true);
+  assert.equal(validateCampaignRubric([], DEFAULT_RUBRIC_CRITERIA).ok, false);
+});
+
 test("new drafts explicitly persist score 10 for every active target/criterion", () => {
   const answers = createDefaultBallotAnswers(targets, DEFAULT_RUBRIC_CRITERIA);
   assert.equal(Object.keys(answers).length, 2);
@@ -72,7 +79,7 @@ test("ballot validation accepts all explicit 1–10 values and rejects missing/o
   assert.equal(validateBallot(targets, DEFAULT_RUBRIC_CRITERIA, invalid, { allowPartial: true }).ok, false);
 });
 
-test("onboarding normalises join codes and keeps Google sign-in passwordless", () => {
+test("onboarding normalises group codes for Google sign-in", () => {
   assert.equal(normalizeJoinCode("  icpep 2026 "), "ICPEP2026");
   const google = validateOnboarding({ fullName: "  Ada   Member ", email: "ADA@example.com", joinCode: " ICPEP 2026 " });
   assert.equal(google.ok, true);
@@ -80,11 +87,7 @@ test("onboarding normalises join codes and keeps Google sign-in passwordless", (
     fullName: "Ada Member",
     email: "ada@example.com",
     joinCode: "ICPEP2026",
-    password: "",
   });
-  const shortPassword = validateOnboarding({ fullName: "Ada Member", email: "ada@example.com", joinCode: "A123", password: "12345" });
-  assert.equal(shortPassword.ok, false);
-  assert.equal(shortPassword.errors.password, "Password must be at least 6 characters.");
 });
 
 test("effective campaign state respects manual overrides and schedule boundaries", () => {

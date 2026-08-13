@@ -2,119 +2,80 @@
 
 <!-- impeccable:design-schema 1 -->
 
-## Authority
+## Authority and reference
 
-The supplied standalone chapter logo is the visual authority:
+The supplied standalone logo [`public/brand/icpeplogo.jpg`](public/brand/icpeplogo.jpg)
+is the identity authority. The local Here reference repository at
+`C:\Users\Seani\Desktop\Github\Here` informed the visual implementation:
+`src/index.css` establishes Inter, soft white elevated surfaces, premium shadows,
+16–24px radii, compact uppercase labels, and responsive safe-area shell rules;
+`src/components/layout/Header.tsx` and `src/pages/Home.tsx` establish the
+floating utility shell and hero/section hierarchy. We adapt those tokens to
+ICpEP navy/electric blue and preserve the spreadsheet/glass score-sheet brief.
 
-- `public/brand/icpeplogo.jpg`
+Do not render the supplied campaign header image. Do not use Arial Narrow,
+Roboto Condensed, serif, or a system font as the display voice.
 
-Do not redraw, recolor, distort, or invent a replacement mark. The supplied
-campaign header was provided only as a color reference and must not appear in
-the application. The interface uses its dark navy, graphite, electric blue,
-silver, and white cues without reproducing its composition or effects.
+## Direction: group workbook
 
-## Direction
+The first viewport is a calm, premium utility shell: a compact logo bar, a dark
+navy campaign hero, and white/85 workbook surfaces. A member enters through
+Google, joins a group code, sees the people currently in that group, and then
+works through a frozen roster. The horizontal rail keeps every person visible;
+the sheet remains a familiar two-column criteria/score table.
 
-**Glass score sheet.** The interface translates the club's existing spreadsheet
-ritual into a phone-first, horizontally paged member workbook. Every member has
-one familiar two-column criteria/score table, every score begins at 10, tapping
-a score opens a 1–10 wheel, and a horizontal member rail makes the whole ballot
-visible. It avoids a survey wizard and preserves the scanability of a sheet.
+## Tokens
 
-Committee voters primarily use phones in bright classrooms and meeting rooms.
-The product is mobile-first. Working content sits on a light, low-glare surface;
-the brand occupies a compact deep-navy frame rather than forcing repeated score
-entry onto a dark canvas.
+```text
+--midnight #06152F       --navy #0B2347
+--signal #0969E8         --cyan #16A8E4
+--cloud #F5F8FC          --white #FFFFFF
+--ink #172133            --steel #607089
+--success #12805C        --warning #B66408
+```
 
-## Color Roles
+Inter is loaded explicitly with `next/font/google` and assigned to
+`--font-ui`; weight, size, and tracking create hierarchy. Uppercase labels are
+short status metadata only. Body measure stays readable and score figures use
+tabular numerals.
 
-- **Midnight / frame:** `#06152F`
-- **Deep navy / raised frame:** `#0B2347`
-- **Signal blue / primary action:** `#0969E8`
-- **Cyan / live or saved state:** `#16A8E4`
-- **Cloud / working surface:** `#F5F8FC`
-- **White / primary surface:** `#FFFFFF`
-- **Graphite / body text:** `#172133`
-- **Steel / secondary text and seams:** `#607089`
-- **Success:** `#12805C`
-- **Warning:** `#B66408`
-- **Danger:** `#C33B48`
+## Material and composition
 
-Color never carries status alone. Every status includes text and, where useful,
-a consistent icon.
+- Hero: midnight/electric-blue gradient, 20–24px radius, soft diffuse shadow;
+  never a logo/header-image recreation.
+- Surfaces: white/85 with a 1px seam, 16–24px radius, `backdrop-filter` where
+  available. Opaque cloud fallback is mandatory for reduced transparency,
+  unsupported blur, and high-contrast contexts.
+- Controls: solid signal-blue primary action, quiet white secondary action,
+  44px minimum target, dark-blue focus outline plus light separation ring.
+- Roster: explicit live/frozen label, avatar initials from PII-free display
+  names, position labels `member`, `President`, or `ExeCom`, and a useful empty
+  state when no one has joined.
+- Score sheet: rows are the ten criteria, score column is fixed, changed cells
+  remain marked, and the default-10 policy is visible in context.
+- Picker: bottom-anchored glass sheet with current score centered, endpoint
+  labels, +/- controls, native select fallback, Set/Cancel/Escape, and focus
+  restoration.
 
-## Typography
+## Responsive behavior
 
-- Display and section titles use a condensed industrial sans with strong,
-  compact silhouettes that echo the supplied campaign header without imitating
-  its chrome lettering.
-- Body and controls use a highly legible humanist sans.
-- Figures use tabular numerals. Monospace is reserved for actual class codes,
-  timestamps, and identifiers—not decoration.
-- Headings are sentence case or compact uppercase only where the official
-  control-panel language calls for a short status label.
+The app is mobile-first. At narrow widths the campaign hero stacks, group roster
+rows remain readable, the member rail scrolls horizontally, and the score table
+does not create page-level horizontal overflow. Desktop widens the same surfaces
+without changing order or interaction. Respect safe-area insets and 200% zoom.
 
-## Material and Component Grammar
+## State and copy
 
-- The user-requested glassmorphism is functional material: a translucent score
-  sheet floats above the navy/blue brand field, the sticky member rail and
-  picker use a slightly denser glass, and backdrop blur clarifies layer changes.
-  It is not repeated as nested decorative cards.
-- Glass surfaces use white at 72–84% opacity, one-pixel white/steel seams, a
-  soft diffuse shadow (never a hard block offset), and `backdrop-filter`. A solid cloud/white fallback keeps
-  all content legible when transparency or blur is unavailable or reduced.
-- Primary controls are solid signal blue with a clear focus ring. Secondary
-  controls are quiet surface buttons; destructive controls are isolated and
-  require deliberate confirmation.
-- Corners use a restrained 12–14px radius. Pills are limited to short status
-  badges and segmented role controls.
-- Each table row ends in a large numeric score control. Activating it opens a
-  bottom-anchored 1–10 wheel/picker with the current value centered, explicit
-  Done/Cancel actions, endpoint labels, keyboard arrows, and screen-reader
-  value text. Native select and plus/minus controls are the accessibility
-  fallback; free-form number typing is not the primary interaction.
-- A new draft explicitly initializes every target/criterion value to 10. The
-  member rail and final review distinguish untouched defaults from changed
-  values so a voter can audit the ballot before submission.
-- Motion is the horizontal member-sheet slide and wheel settling. Reduced-motion
-  users receive an immediate page/value change without parallax or blur motion.
+The UI names the real action: **Continue with Google**, **Join group roster**,
+**Copy group code**, **Open campaign**, **Pause campaign**, **Close campaign**.
+Draft and scheduled states explain “the roster freezes when the campaign opens.”
+Open uses the frozen snapshot. Empty states explain what will appear and the next
+recoverable action. Demo data is labelled; no fixture implies a saved ballot.
 
-## Layout and Responsive Behavior
+## Accessibility floor
 
-- Public entry starts with a compact logo and authentication form on phones;
-  supporting explanation follows the form. Wide screens may place the same
-  regions side by side without changing their order or content.
-- A horizontally scrollable member rail shows President and every ExeCom target
-  at once, with the active member and changed-score count visible. Swiping the
-  sheet or choosing a rail item moves to that member.
-- Each member page shows all ten criteria in a compact table with `Criteria` and
-  `Score` columns. The criteria column wraps; the score column remains fixed.
-- Progress is saved after score changes and one confidential ballot is submitted
-  per campaign after a complete spreadsheet-like review.
-- Admin views prioritize the voting-window control, committee eligibility,
-  evaluation targets, rubric criteria, and privacy-safe aggregates.
-- The member rail may scroll horizontally, but the criteria table itself never
-  creates horizontal page scrolling. On desktop, the same member sheets sit in
-  a centered workbook-width surface with more context—not a separate UI.
-
-## Content and Imagery
-
-Use the official standalone logo at navigation and identity moments. Do not use
-the campaign header anywhere in the product. The app does not invent real
-member names, production response counts, testimonials, or institutional
-claims. Demo people and results are labeled.
-
-## Accessibility Floor
-
-Target WCAG 2.2 AA for the core flow: visible keyboard focus, semantic labels
-and groups, text-linked errors, 44px touch targets, 200% zoom support, reduced
-motion, and contrast of at least 4.5:1 for body text.
-
-The shared focus treatment uses a dark-blue 3px outline plus a light separation
-ring so it keeps at least 3:1 visual contrast on both white score sheets and
-navy glass surfaces.
-
-The score dialog traps focus until Set/Cancel/Escape, describes the active
-criterion to assistive technology, and restores focus to the originating cell.
-Placeholder, divider, neighboring-wheel, and secondary control text use the
-same 4.5:1 floor; mobile navigation/select/quiet controls remain at least 44px.
+Target WCAG 2.2 AA intent: text contrast ≥4.5:1, large text ≥3:1, semantic
+landmarks and headings, visible keyboard focus, labels/help linked to inputs,
+keyboard-operable rail/table/picker, status text in addition to color, reduced
+motion/transparency behavior, and no identifying data in URLs, logs, or result
+views.

@@ -4,6 +4,38 @@ This changelog records product/documentation decisions and implementation
 milestones. It is intentionally honest about what is a target versus what is
 verified in the running app.
 
+## 2026-08-13 — Google-only group roster and zero-cost route boundary
+
+### Changed
+
+- Switched access to **Continue with Google** only. Email/Password, anonymous
+  sign-in, registration, and password copy were removed from the UI and product
+  contract; Google is enabled in the live Firebase project.
+- Reframed the join code as a free, campaign-scoped **group code** similar to a
+  Microsoft Teams team code. Everyone entering one code joins the same roster;
+  the code is not a password or admin credential.
+- Added live/frozen roster language and an explicit roster preview/empty state.
+  Opening a campaign freezes active group members into target snapshots with
+  `rosterFrozenAt`, `rosterCommitteeId`, and `rosterVersion`.
+- Documented trusted Next/Vercel API routes for onboarding, ballot submission,
+  campaign state/freeze, and admin results. Firebase Spark and Vercel Hobby are
+  the supported zero-cost baseline; billing remains disabled/no account and no
+  Firebase Functions/Blaze deployment is required.
+- Adapted the UI to the local Here reference’s Inter-led premium utility system:
+  soft white elevated surfaces, 16–24px radii, compact uppercase labels, and a
+  mobile-safe floating shell, recolored to ICpEP navy/electric blue. Added the
+  official Google G asset and retained the standalone ICpEP logo only.
+- Tightened Firestore Rules so browsers cannot read or enumerate join-code
+  documents; the authenticated onboarding route is the member validation path.
+
+### Documentation
+
+- Rewrote `PRODUCT.md`, `DESIGN.md`, `README.md`, `docs/architecture.md`,
+  `docs/mvp-product-spec.md`, `docs/firebase-setup.md`,
+  `docs/admin-session-runbook.md`, `docs/accessibility-checklist.md`, and
+  `docs/metrics-dictionary.md` around the group roster/freeze and Spark route
+  contracts.
+
 ## 2026-08-13 — Native Next.js/Vercel and Firebase deployment contract
 
 ### Changed

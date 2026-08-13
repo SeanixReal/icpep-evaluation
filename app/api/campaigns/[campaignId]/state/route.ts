@@ -1,0 +1,192 @@
+import { FieldValue } from "firebase-admin/firestore";
+import { NextResponse } from "next/server";
+import type { CampaignTarget, RubricCriterion } from "../../../../../lib/types";
+import { getAdminDb } from "../../../../../lib/server/admin";
+import {
+  activeRubricCriteria,
+  isActiveJoinCode,
+  normaliseDisplayName,
+  opaqueTargetId,
+  safeId,
+  sortRoster,
+  validPosition,
+} from "../../../../../lib/server/domain";
+import {
+  badRequest,
+  conflict,
+  notFound,
+  readJsonObject,
+  requireAdminClaim,
+  sendError,
+  verifyBearerToken,
+} from "../../../../../lib/server/http";
+
+export const runtime = "nodejs";
+
+type RouteContext = { params: Promise<{ campaignId: string }> | { campaignId: string } };
+
+function serialise(value: unknown): unknown {
+  if (value && typeof value === "object" && "toDate" in value && typeof value.toDate === "function") {
+    return value.toDate().toISOString();
+  }
+  if (Array.isArray(value)) return value.map(serialise);
+  if (value && typeof value === "object") {
+    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, serialise(item)]));
+  }
+  return value;
+}
+
+/**
+ * Change campaign state under an admin claim. The first transition to open
+ * snapshots active members who used the campaign's active group code into
+ * opaque target documents and writes expected score keys in the same
+ * transaction, before the state becomes visible as open.
+ */
+export async function POST(request: Request, context: RouteContext): Promise<NextResponse> {
+  try {
+    const token = await verifyBearerToken(request);
+    requireAdminClaim(token);
+    const { campaignId } = await context.params;
+    if (!safeId(campaignId)) badRequest();
+    const body = await readJsonObject(request);
+    const state = body.state;
+    if (state !== "open" && state !== "paused" && state !== "closed") badRequest();
+
+    const db = getAdminDb();
+    const campaignRef = db.doc(`campaigns/${campaignId}`);
+    const transactionResult = await db.runTransaction(async (transaction) => {
+      const campaignSnapshot = await transaction.get(campaignRef);
+      if (!campaignSnapshot.exists) notFound();
+      const campaign = campaignSnapshot.data() ?? {};
+      if (campaign.status === "archived") conflict();
+
+      let frozenTargetCount: number | undefined;
+      const needsFreeze = state === "open" && (!campaign.rosterFrozenAt ||
+        !Array.isArray(campaign.targetIds) || campaign.targetIds.length === 0);
+
+      let update: Record<string, unknown> = {
+        status: state,
+        manualOverride: state,
+        updatedAt: FieldValue.serverTimestamp(),
+      };
+
+      if (needsFreeze) {
+        // Never rewrite a live campaign whose response collections already
+        // contain data without a trusted roster snapshot. This protects the
+        // historical campaign while requiring a new campaign for migration.
+        const drafts = await transaction.get(db.collection(`campaigns/${campaignId}/drafts`).limit(1));
+        const ballots = await transaction.get(db.collection(`campaigns/${campaignId}/ballots`).limit(1));
+        if (!drafts.empty || !ballots.empty) conflict();
+
+        const eligibleCommitteeIds = Array.isArray(campaign.eligibleCommitteeIds)
+          ? campaign.eligibleCommitteeIds.filter((id: unknown): id is string => safeId(id))
+          : [];
+        const committeeId = safeId(campaign.rosterCommitteeId)
+          ? campaign.rosterCommitteeId
+          : eligibleCommitteeIds.length === 1 ? eligibleCommitteeIds[0] : null;
+        if (!committeeId) conflict();
+        const committeeSnapshot = await transaction.get(db.doc(`committees/${committeeId}`));
+        if (!committeeSnapshot.exists || committeeSnapshot.data()?.active !== true) conflict();
+
+        // Group codes are scoped to campaign + committee. Include all active
+        // codes for this campaign so a code rotation before opening cannot
+        // silently exclude members already enrolled in the same group.
+        const codeQuery = db.collection("joinCodes")
+          .where("campaignId", "==", campaignId);
+        const codeSnapshot = await transaction.get(codeQuery);
+        const codeIds = new Set(codeSnapshot.docs
+          .filter((snapshot) => snapshot.data()?.committeeId === committeeId &&
+            snapshot.data()?.active === true &&
+            isActiveJoinCode({ ...snapshot.data(), id: snapshot.id }))
+          .map((snapshot) => snapshot.id));
+        if (codeIds.size === 0) conflict();
+
+        const memberQuery = db.collection(`committees/${committeeId}/members`).where("active", "==", true);
+        const memberSnapshot = await transaction.get(memberQuery);
+        const members = sortRoster(memberSnapshot.docs
+          .map((snapshot) => ({
+            uid: snapshot.id,
+            displayName: snapshot.data()?.displayName,
+            position: snapshot.data()?.position,
+            joinedByCodeId: snapshot.data()?.joinedByCodeId,
+          }))
+          .filter((member) => codeIds.has(member.joinedByCodeId))
+          .map((member) => ({
+            uid: member.uid,
+            displayName: normaliseDisplayName(member.displayName),
+            position: member.position,
+          }))
+          .filter((member): member is { uid: string; displayName: string; position: unknown } =>
+            typeof member.displayName === "string" && validPosition(member.position)));
+        // Every active member in the authenticated group is part of the
+        // frozen snapshot. The route does not impose a separate roster-size
+        // policy; operators may decide whether a one-person group is useful.
+        if (members.length === 0) conflict();
+
+        const criterionIds = Array.isArray(campaign.criterionIds)
+          ? campaign.criterionIds.filter((id: unknown): id is string => safeId(id))
+          : [];
+        if (criterionIds.length !== 10) conflict();
+        const criterionRefs = criterionIds.map((id) => db.doc(`campaigns/${campaignId}/criteria/${id}`));
+        const criterionSnapshots = await transaction.getAll(...criterionRefs);
+        if (criterionSnapshots.some((snapshot) => !snapshot.exists)) conflict();
+        const criteria = activeRubricCriteria(criterionSnapshots
+          .map((snapshot) => ({ id: snapshot.id, ...snapshot.data() }) as RubricCriterion));
+        if (criteria.length !== 10 || criteria.some((criterion) => criterion.min !== 1 || criterion.max !== 10) ||
+            !criterionIds.every((id, index) => criteria[index]?.id === id)) conflict();
+
+        const targets: CampaignTarget[] = members.map((member, order) => ({
+          id: opaqueTargetId(campaignId, member.uid),
+          displayName: member.displayName,
+          role: member.position as CampaignTarget["role"],
+          order,
+          active: true,
+          // Committee ID is operational metadata; no source UID or email is
+          // copied into a campaign target document.
+          metadata: { committeeId },
+        }));
+        const targetIds = targets.map((target) => target.id);
+        if (new Set(targetIds).size !== targetIds.length) conflict();
+        const expectedScoreKeys = targetIds.flatMap((targetId) =>
+          criteria.map((criterion) => `${targetId}__${criterion.id}`));
+        // A legacy draft campaign can have manually seeded target documents
+        // even though its targetIds are empty. With no response data it is
+        // safe to remove those stale snapshots so the client cannot merge an
+        // old roster into the newly frozen list.
+        const existingTargetSnapshot = await transaction.get(db.collection(`campaigns/${campaignId}/targets`));
+        for (const snapshot of existingTargetSnapshot.docs) {
+          if (!targetIds.includes(snapshot.id)) transaction.delete(snapshot.ref);
+        }
+        for (const target of targets) {
+          const { id, ...payload } = target;
+          transaction.set(db.doc(`campaigns/${campaignId}/targets/${id}`), payload);
+        }
+        const rosterVersion = Number.isInteger(campaign.rosterVersion) && campaign.rosterVersion > 0
+          ? campaign.rosterVersion
+          : 1;
+        update = {
+          ...update,
+          targetIds,
+          expectedScoreKeys,
+          rosterCommitteeId: committeeId,
+          rosterVersion,
+          rosterFrozenAt: FieldValue.serverTimestamp(),
+        };
+        frozenTargetCount = targets.length;
+      }
+
+      transaction.update(campaignRef, update);
+      return { frozenTargetCount };
+    });
+
+    const updatedSnapshot = await campaignRef.get();
+    const campaign = updatedSnapshot.exists
+      ? { id: updatedSnapshot.id, ...(serialise(updatedSnapshot.data()) as Record<string, unknown>) }
+      : null;
+    if (!campaign) notFound();
+    return NextResponse.json({ campaign, ...(transactionResult.frozenTargetCount === undefined
+      ? {} : { frozenTargetCount: transactionResult.frozenTargetCount }) });
+  } catch (error) {
+    return sendError(error, "campaign state route");
+  }
+}

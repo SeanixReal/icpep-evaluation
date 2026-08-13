@@ -9,30 +9,31 @@ async function render() {
   return new Response(html, { headers: { "content-type": "text/html; charset=utf-8" } });
 }
 
-test("server-renders the live Email/Password access entry", async () => {
+test("server-renders the live Google-only access entry", async () => {
   const response = await render();
   assert.equal(response.status, 200);
   assert.match(response.headers.get("content-type") ?? "", /^text\/html\b/i);
 
   const html = await response.text();
   assert.match(html, /<title>ICpEP Member Evaluation<\/title>/i);
-  assert.match(html, /Voter workbook/i);
-  assert.match(html, /Welcome back/i);
-  assert.match(html, /Email address/i);
-  assert.match(html, /Password/i);
-  assert.match(html, /Create an account/i);
-  assert.doesNotMatch(html, /Continue with Google/i);
+  assert.match(html, /Group workbook/i);
+  assert.match(html, /Continue with Google/i);
+  assert.doesNotMatch(html, /Email address/i);
+  assert.doesNotMatch(html, /Password/i);
+  assert.doesNotMatch(html, /Create an account|Register|Sign in with email/i);
+  assert.match(html, /group code/i);
   assert.match(html, /Admin console/i);
   assert.match(html, /\/brand\/icpeplogo\.jpg/i);
   assert.doesNotMatch(html, /Your site is taking shape|Building your site|codex-preview|Starter Project/i);
   assert.doesNotMatch(html, /cpeheader\.png/i);
 });
 
-test("workbook, optional Google auth, and admin controls remain in the client surface", async () => {
+test("workbook, Google-only access, and admin controls remain in the client surface", async () => {
   const source = await readFile(new URL("app/page.tsx", templateRoot), "utf8");
   assert.match(source, /Continue with Google/i);
-  assert.match(source, /Email address/i);
-  assert.match(source, /Create an account/i);
+  assert.doesNotMatch(source, /registerWithEmail|signInWithEmail/i);
+  assert.match(source, /Group code/i);
+  assert.match(source, /shared roster|frozen campaign roster/i);
   assert.match(source, /Every score starts at/i);
   assert.match(source, /Default score: 10/i);
   assert.match(source, /Attendance of meetings/i);
@@ -41,6 +42,7 @@ test("workbook, optional Google auth, and admin controls remain in the client su
   assert.match(source, /Open campaign/i);
   assert.match(source, /Pause campaign/i);
   assert.match(source, /Close campaign/i);
+  assert.match(source, /rosterFrozenAt|freezes the active group roster/i);
 });
 
 test("starter preview surface is removed and the direction contract remains documented", async () => {

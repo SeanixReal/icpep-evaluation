@@ -1,0 +1,182 @@
+import { FieldValue } from "firebase-admin/firestore";
+import { NextResponse } from "next/server";
+import type { BallotAnswers, CampaignTarget, RubricCriterion } from "../../../../lib/types";
+import { getAdminDb } from "../../../../lib/server/admin";
+import {
+  activeCampaignTargets,
+  activeRubricCriteria,
+  effectiveCampaignStatus,
+  expectedKeys,
+  isActiveJoinCode,
+  profileAnswers,
+  sameList,
+  safeId,
+  validateBallot,
+  validPosition,
+} from "../../../../lib/server/domain";
+import {
+  ApiError,
+  badRequest,
+  conflict,
+  notFound,
+  readJsonObject,
+  requireGoogleIdentity,
+  sendError,
+  verifyBearerToken,
+} from "../../../../lib/server/http";
+
+export const runtime = "nodejs";
+
+function isInteger(value: unknown): value is number {
+  return typeof value === "number" && Number.isInteger(value);
+}
+
+function sameAnswersShape(value: unknown, targets: readonly CampaignTarget[], criteria: readonly RubricCriterion[]): value is BallotAnswers {
+  if (!profileAnswers(value)) return false;
+  const result = validateBallot(targets, criteria, value as Partial<BallotAnswers>);
+  return result.ok && Boolean(result.normalizedAnswers);
+}
+
+/**
+ * Trusted finalization boundary for one immutable campaign ballot. The
+ * campaign/eligibility/rubric reads and deterministic ballot create happen in
+ * one Firestore transaction, so retries are safe and cannot duplicate votes.
+ */
+export async function POST(request: Request): Promise<NextResponse> {
+  try {
+    const token = await verifyBearerToken(request);
+    const email = requireGoogleIdentity(token);
+    if (!/^[A-Za-z0-9_-]{1,128}$/.test(token.uid)) throw new ApiError(401, "Authentication required.");
+    const body = await readJsonObject(request);
+    const campaignId = typeof body.campaignId === "string" ? body.campaignId.trim() : "";
+    const committeeId = typeof body.committeeId === "string" ? body.committeeId.trim() : "";
+    const rubricVersion = body.rubricVersion;
+    if (!safeId(campaignId) || !safeId(committeeId) || !isInteger(rubricVersion) || body.reviewAcknowledged !== true) {
+      badRequest();
+    }
+
+    const db = getAdminDb();
+    const campaignRef = db.doc(`campaigns/${campaignId}`);
+    const profileRef = db.doc(`users/${token.uid}`);
+    const committeeRef = db.doc(`committees/${committeeId}`);
+    const ballotRef = db.doc(`campaigns/${campaignId}/ballots/${token.uid}`);
+    const draftRef = db.doc(`campaigns/${campaignId}/drafts/${token.uid}`);
+
+    const result = await db.runTransaction(async (transaction) => {
+      const campaignSnapshot = await transaction.get(campaignRef);
+      const profileSnapshot = await transaction.get(profileRef);
+      const committeeSnapshot = await transaction.get(committeeRef);
+      const ballotSnapshot = await transaction.get(ballotRef);
+      const draftSnapshot = await transaction.get(draftRef);
+      if (!campaignSnapshot.exists) notFound();
+      // Deterministic idempotence is intentionally checked before eligibility
+      // so a retried response remains successful after a transient token state.
+      if (ballotSnapshot.exists) return { alreadySubmitted: true as const };
+      if (!profileSnapshot.exists || profileSnapshot.data()?.role !== "member") {
+        throw new ApiError(403, "Only eligible members can submit.");
+      }
+      const profile = profileSnapshot.data() ?? {};
+      if (!committeeSnapshot.exists || committeeSnapshot.data()?.active !== true) {
+        throw new ApiError(403, "Only eligible members can submit.");
+      }
+      if (profile.committeeId !== committeeId || profile.authProvider !== "google.com" ||
+          profile.email !== email || profile.joinCodeId == null) {
+        throw new ApiError(403, "Only eligible members can submit.");
+      }
+      const campaign = campaignSnapshot.data() ?? {};
+      if (!(["draft", "scheduled", "open", "paused", "closed", "archived"] as unknown[]).includes(campaign.status)) {
+        conflict();
+      }
+      if (!Array.isArray(campaign.eligibleCommitteeIds) || !campaign.eligibleCommitteeIds.includes(profile.committeeId)) {
+        throw new ApiError(403, "Only eligible members can submit.");
+      }
+      if (campaign.rubricVersion !== rubricVersion) {
+        conflict();
+      }
+      if (effectiveCampaignStatus(campaign as never, new Date()) !== "open") {
+        conflict();
+      }
+
+      const membershipRef = db.doc(`committees/${committeeId}/members/${token.uid}`);
+      const joinCodeRef = db.doc(`joinCodes/${profile.joinCodeId}`);
+      const membershipSnapshot = await transaction.get(membershipRef);
+      const joinCodeSnapshot = await transaction.get(joinCodeRef);
+      const membership = membershipSnapshot.data() ?? {};
+      const joinCode = joinCodeSnapshot.data() ?? {};
+      if (!membershipSnapshot.exists || membership.active !== true || membership.joinedByCodeId !== profile.joinCodeId ||
+          !joinCodeSnapshot.exists || !isActiveJoinCode({ ...joinCode, id: profile.joinCodeId }) ||
+          joinCode.committeeId !== profile.committeeId || joinCode.campaignId !== campaignId) {
+        throw new ApiError(403, "Only eligible members can submit.");
+      }
+
+      if (!draftSnapshot.exists) conflict();
+      const draft = draftSnapshot.data() ?? {};
+      if (draft.ownerUid !== token.uid || draft.committeeId !== profile.committeeId || draft.state === "submitted" ||
+          draft.state !== "draft" || draft.rubricVersion !== rubricVersion || !profileAnswers(draft.answers) ||
+          draft.defaultInitializationPolicy !== "explicit-score-10" || draft.defaultInitializationVersion !== "1" ||
+          !draft.defaultInitializedAt || !Array.isArray(draft.touchedScoreKeys)) {
+        conflict();
+      }
+
+      const targetIds = Array.isArray(campaign.targetIds) ? campaign.targetIds : [];
+      const criterionIds = Array.isArray(campaign.criterionIds) ? campaign.criterionIds : [];
+      if (targetIds.length === 0 || criterionIds.length !== 10 ||
+          targetIds.some((id: unknown) => !safeId(id)) || criterionIds.some((id: unknown) => !safeId(id))) {
+        conflict();
+      }
+      const targetRefs = targetIds.map((id: string) => db.doc(`campaigns/${campaignId}/targets/${id}`));
+      const criterionRefs = criterionIds.map((id: string) => db.doc(`campaigns/${campaignId}/criteria/${id}`));
+      const rubricSnapshots = await transaction.getAll(...targetRefs, ...criterionRefs);
+      const targetSnapshots = rubricSnapshots.slice(0, targetRefs.length);
+      const criterionSnapshots = rubricSnapshots.slice(targetRefs.length);
+      if (targetSnapshots.some((snapshot) => !snapshot.exists) || criterionSnapshots.some((snapshot) => !snapshot.exists)) {
+        conflict();
+      }
+      const targets = targetSnapshots.map((snapshot) => ({ id: snapshot.id, ...snapshot.data() }) as CampaignTarget);
+      const criteria = criterionSnapshots.map((snapshot) => ({ id: snapshot.id, ...snapshot.data() }) as RubricCriterion);
+      const activeTargets = activeCampaignTargets(targets);
+      const activeCriteria = activeRubricCriteria(criteria);
+      if (activeTargets.length === 0 || activeCriteria.length !== 10 ||
+          activeTargets.some((target) => !validPosition(target.role)) ||
+          activeCriteria.some((criterion) => criterion.min !== 1 || criterion.max !== 10)) {
+        conflict();
+      }
+      const resolvedTargetIds = activeTargets.map((target) => target.id);
+      const resolvedCriterionIds = activeCriteria.map((criterion) => criterion.id);
+      const scoreKeys = expectedKeys(activeTargets, activeCriteria);
+      if (!sameList(targetIds, resolvedTargetIds) || !sameList(criterionIds, resolvedCriterionIds) ||
+          !sameList(campaign.expectedScoreKeys, scoreKeys) || !sameList(draft.scoreKeys, scoreKeys) ||
+          draft.touchedScoreKeys.length > scoreKeys.length ||
+          draft.touchedScoreKeys.some((key: unknown) => typeof key !== "string" || !scoreKeys.includes(key))) {
+        conflict();
+      }
+      if (!sameAnswersShape(draft.answers, activeTargets, activeCriteria)) conflict();
+      const normalizedAnswers = validateBallot(activeTargets, activeCriteria, draft.answers as Partial<BallotAnswers>).normalizedAnswers;
+      if (!normalizedAnswers) conflict();
+
+      transaction.create(ballotRef, {
+        ownerUid: token.uid,
+        committeeId: profile.committeeId,
+        state: "submitted",
+        answers: normalizedAnswers,
+        rubricVersion,
+        scoreCount: scoreKeys.length,
+        scoreKeys,
+        touchedScoreKeys: [...new Set(draft.touchedScoreKeys as string[])],
+        reviewAcknowledgedAt: FieldValue.serverTimestamp(),
+        createdAt: FieldValue.serverTimestamp(),
+        submittedAt: FieldValue.serverTimestamp(),
+      });
+      transaction.update(draftRef, {
+        state: "submitted",
+        submittedAt: FieldValue.serverTimestamp(),
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+      return { submitted: true as const, scoreCount: scoreKeys.length };
+    });
+
+    return NextResponse.json(result, { status: 200 });
+  } catch (error) {
+    return sendError(error, "ballot submit route");
+  }
+}

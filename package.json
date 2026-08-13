@@ -12,10 +12,12 @@
     "test": "npm run build && node --experimental-strip-types --test \"tests/*.test.mjs\"",
     "lint": "eslint . --ignore-pattern dist --ignore-pattern .next",
     "firebase:seed": "node scripts/seed-campaign.mjs",
-    "firebase:deploy": "npx -y firebase-tools@latest deploy --only auth,firestore,functions --project icpep-evaluation-2026"
+    "firebase:deploy": "npx -y firebase-tools@latest deploy --only auth,firestore --project icpep-evaluation-2026"
   },
   "dependencies": {
+    "@opentelemetry/api": "^1.9.1",
     "firebase": "^12.17.1",
+    "firebase-admin": "^14.2.0",
     "next": "16.3.0",
     "react": "19.2.6",
     "react-dom": "19.2.6"
@@ -31,7 +33,6 @@
     "eslint-plugin-jsx-a11y": "6.10.2",
     "eslint-plugin-react": "7.37.5",
     "eslint-plugin-react-hooks": "7.1.1",
-    "firebase-admin": "^14.2.0",
     "globals": "16.4.0",
     "tailwindcss": "4.2.1",
     "typescript": "5.9.3",

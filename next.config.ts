@@ -1,7 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
+  // Keep framework-generated agent instruction files out of the public repo.
+  agentRules: false,
 };
 
 export default nextConfig;

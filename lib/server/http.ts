@@ -1,0 +1,78 @@
+import { NextResponse } from "next/server";
+import type { DecodedIdToken } from "firebase-admin/auth";
+import { getAdminAuth } from "./admin";
+
+export class ApiError extends Error {
+  readonly status: number;
+
+  constructor(status: number, message = "Request cannot be completed.") {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+  }
+}
+
+export function badRequest(): never {
+  throw new ApiError(400, "Invalid request.");
+}
+
+export function notFound(): never {
+  throw new ApiError(404, "Resource not found.");
+}
+
+export function conflict(): never {
+  throw new ApiError(409, "Request cannot be completed.");
+}
+
+export function requireBearerToken(request: Request): string {
+  const value = request.headers.get("authorization") ?? "";
+  const match = /^Bearer\s+([^\s]+)$/i.exec(value.trim());
+  if (!match) throw new ApiError(401, "Authentication required.");
+  return match[1];
+}
+
+export async function verifyBearerToken(request: Request): Promise<DecodedIdToken> {
+  const token = requireBearerToken(request);
+  try {
+    return await getAdminAuth().verifyIdToken(token);
+  } catch {
+    throw new ApiError(401, "Authentication required.");
+  }
+}
+
+/** Google is the only supported identity provider for member routes. */
+export function requireGoogleIdentity(token: DecodedIdToken): string {
+  const provider = token.firebase?.sign_in_provider;
+  if (provider !== "google.com" || typeof token.email !== "string" ||
+      token.email.length === 0 || token.email_verified !== true) {
+    throw new ApiError(403, "A verified Google account is required.");
+  }
+  return token.email.trim().toLowerCase();
+}
+
+export function requireAdminClaim(token: DecodedIdToken): void {
+  if (token.role !== "admin" && token.admin !== true) {
+    throw new ApiError(403, "Administrator access is required.");
+  }
+}
+
+export function sendError(error: unknown, context = "API route"): NextResponse {
+  if (error instanceof ApiError) {
+    return NextResponse.json({ error: error.message }, { status: error.status });
+  }
+  // Deliberately do not include error details, request bodies, tokens, or
+  // identity values. The server log only records a stable route label.
+  console.error(`${context} failed`);
+  return NextResponse.json({ error: "Request failed." }, { status: 500 });
+}
+
+export async function readJsonObject(request: Request): Promise<Record<string, unknown>> {
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    badRequest();
+  }
+  if (!body || typeof body !== "object" || Array.isArray(body)) badRequest();
+  return body as Record<string, unknown>;
+}

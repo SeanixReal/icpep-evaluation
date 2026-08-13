@@ -2,6 +2,31 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
+    // ===============================================================
+    // Assumed data model (Standard Firestore)
+    // ===============================================================
+    //
+    // users/{uid}: private profile with displayName, email, role=member,
+    // committeeId, joinCodeId, optional photoURL/authProvider=google.com, and
+    // server timestamps. Client writes are denied; the onboard API uses Admin.
+    //
+    // joinCodes/{codeId}: Teams-style bearer code containing exactly one
+    // committeeId and campaignId, active, optional expiresAt, and audit fields.
+    //
+    // committees/{committeeId}: group metadata. Its members/{uid} subcollection
+    // is a PII-free roster containing displayName, position (member|president|
+    // execom), active, joinedAt, and joinedByCodeId. Client roster writes are
+    // denied; onboarding/open APIs use Admin.
+    //
+    // campaigns/{campaignId}: campaign state and rubric metadata. Opening a
+    // campaign freezes rosterCommitteeId/rosterFrozenAt/rosterVersion and
+    // materialises active roster entries as targets/{targetId}; after opening
+    // target and criterion IDs are immutable.
+    //
+    // campaigns/{campaignId}/drafts/{uid}: self-owned, mutable while open;
+    // campaigns/{campaignId}/ballots/{uid}: confidential final ballot, server
+    // Admin SDK only (all client reads and writes denied).
+    // ===============================================================
     /*
      * Firebase Admin SDK writes (provisioning and aggregation) bypass these
      * rules and must run only in a trusted server/CI environment. Browser
@@ -38,6 +63,10 @@ service cloud.firestore {
       return /databases/$(database)/documents/committees/$(committeeId);
     }
 
+    function memberRosterPath(committeeId, uid) {
+      return /databases/$(database)/documents/committees/$(committeeId)/members/$(uid);
+    }
+
     function campaign(campaignId) {
       return get(campaignPath(campaignId));
     }
@@ -46,12 +75,24 @@ service cloud.firestore {
       return get(userPath(uid));
     }
 
+    function activeEnrolledMember(committeeId, uid) {
+      return signedIn() && exists(userPath(uid)) &&
+        memberProfile(uid).data.role == 'member' &&
+        memberProfile(uid).data.committeeId == committeeId &&
+        exists(committeePath(committeeId)) &&
+        get(committeePath(committeeId)).data.active == true &&
+        exists(memberRosterPath(committeeId, uid)) &&
+        get(memberRosterPath(committeeId, uid)).data.active == true &&
+        usableJoinCode(memberProfile(uid).data.joinCodeId) &&
+        get(joinCodePath(memberProfile(uid).data.joinCodeId)).data.committeeId == committeeId;
+    }
+
     function memberOfCampaign(campaignId, uid) {
-      return signedIn() && memberProfile(uid).data.role == 'member' &&
+      return signedIn() && exists(userPath(uid)) && memberProfile(uid).data.role == 'member' &&
+        activeEnrolledMember(memberProfile(uid).data.committeeId, uid) &&
         exists(committeePath(memberProfile(uid).data.committeeId)) &&
         get(committeePath(memberProfile(uid).data.committeeId)).data.active == true &&
-        usableJoinCode(memberProfile(uid).data.joinCodeId) &&
-        get(joinCodePath(memberProfile(uid).data.joinCodeId)).data.committeeId == memberProfile(uid).data.committeeId &&
+        get(joinCodePath(memberProfile(uid).data.joinCodeId)).data.campaignId == campaignId &&
         campaign(campaignId).data.eligibleCommitteeIds.hasAny([
           memberProfile(uid).data.committeeId
         ]);
@@ -68,36 +109,6 @@ service cloud.firestore {
          request.time < get(joinCodePath(codeId)).data.expiresAt);
     }
 
-    function validMemberProfile(data) {
-      return data.keys().hasOnly([
-          'displayName', 'email', 'role', 'committeeId', 'joinCodeId',
-          'photoURL', 'authProvider', 'createdAt', 'updatedAt'
-        ]) &&
-        data.role == 'member' &&
-        data.displayName is string &&
-        data.displayName.size() >= 2 &&
-        data.displayName.size() <= 120 &&
-        data.email is string && data.email.size() > 3 && data.email.size() <= 254 &&
-        data.committeeId is string && data.committeeId.size() > 0 && data.committeeId.size() <= 128 &&
-        data.joinCodeId is string && data.joinCodeId.size() >= 8 && data.joinCodeId.size() <= 64 &&
-        data.authProvider in ['password', 'google.com'] &&
-        (!('photoURL' in data) || data.photoURL == null ||
-          (data.photoURL is string && data.photoURL.size() <= 2048 && data.photoURL.matches('^https://.*')));
-    }
-
-    function validProfileCreate(uid) {
-      return self(uid) && validMemberProfile(request.resource.data) &&
-        request.auth.token.email is string &&
-        request.resource.data.email == request.auth.token.email.lower() &&
-        usableJoinCode(request.resource.data.joinCodeId) &&
-        get(joinCodePath(request.resource.data.joinCodeId)).data.committeeId ==
-          request.resource.data.committeeId &&
-        exists(committeePath(request.resource.data.committeeId)) &&
-        get(committeePath(request.resource.data.committeeId)).data.active == true &&
-        request.resource.data.createdAt == request.time &&
-        request.resource.data.updatedAt == request.time;
-    }
-
     function validCampaignState(status) {
       return status in ['draft', 'scheduled', 'open', 'paused', 'closed', 'archived'];
     }
@@ -107,11 +118,13 @@ service cloud.firestore {
           'title', 'description', 'eligibleCommitteeIds', 'targetIds',
           'criterionIds', 'expectedScoreKeys', 'rubricVersion', 'minRespondents',
           'status', 'manualOverride', 'startsAt', 'endsAt', 'createdBy',
-          'createdAt', 'updatedAt'
+          'createdAt', 'updatedAt', 'rosterCommitteeId', 'rosterFrozenAt',
+          'rosterVersion'
         ]) &&
         data.title is string && data.title.size() > 0 && data.title.size() <= 200 &&
         data.eligibleCommitteeIds is list && data.eligibleCommitteeIds.size() > 0 &&
-        data.targetIds is list && data.targetIds.size() > 0 &&
+        data.targetIds is list && data.targetIds.size() <= 1000 &&
+        (data.status == 'draft' || data.targetIds.size() > 0) &&
         data.criterionIds is list && data.criterionIds.size() == 10 &&
         data.expectedScoreKeys is list &&
         data.expectedScoreKeys.size() == data.targetIds.size() * data.criterionIds.size() &&
@@ -124,7 +137,23 @@ service cloud.firestore {
         (data.get('startsAt', null) == null || data.startsAt is timestamp) &&
         (data.get('endsAt', null) == null || data.endsAt is timestamp) &&
         (data.get('startsAt', null) == null || data.get('endsAt', null) == null ||
-          data.endsAt > data.startsAt);
+          data.endsAt > data.startsAt) &&
+        (!('rosterCommitteeId' in data) ||
+          (data.rosterCommitteeId is string && data.rosterCommitteeId.size() > 0 && data.rosterCommitteeId.size() <= 128)) &&
+        (!('rosterFrozenAt' in data) || data.rosterFrozenAt is timestamp) &&
+        (!('rosterVersion' in data) || (data.rosterVersion is int && data.rosterVersion > 0));
+    }
+
+    function validJoinCodePayload(data) {
+      return data.keys().hasOnly([
+          'committeeId', 'campaignId', 'label', 'active', 'expiresAt',
+          'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.committeeId is string && data.committeeId.size() > 0 && data.committeeId.size() <= 128 &&
+        data.campaignId is string && data.campaignId.size() > 0 && data.campaignId.size() <= 128 &&
+        (!('label' in data) || (data.label is string && data.label.size() <= 200)) &&
+        data.active is bool &&
+        (!('expiresAt' in data) || data.expiresAt is timestamp);
     }
 
     function openCampaign(campaignId) {
@@ -172,38 +201,34 @@ service cloud.firestore {
     match /users/{uid} {
       allow get: if self(uid) || admin();
       allow list: if admin();
-      allow create: if validProfileCreate(uid);
-      allow update: if admin() || (self(uid) &&
-        validMemberProfile(request.resource.data) &&
-        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-          'displayName', 'photoURL', 'updatedAt'
-        ]) &&
-        request.resource.data.keys().hasOnly([
-          'displayName', 'email', 'role', 'committeeId', 'joinCodeId',
-          'photoURL', 'authProvider', 'createdAt', 'updatedAt'
-        ]) &&
-        request.resource.data.role == resource.data.role &&
-        request.resource.data.committeeId == resource.data.committeeId &&
-        request.resource.data.joinCodeId == resource.data.joinCodeId &&
-        request.resource.data.email == resource.data.email &&
-        request.resource.data.authProvider == resource.data.authProvider &&
-        request.resource.data.createdAt == resource.data.createdAt &&
-        request.resource.data.updatedAt == request.time);
-      allow delete: if admin();
+      // Profile creation/update/deletion is server-only. This prevents a
+      // client from self-assigning a committee, role, email, or provider.
+      allow create, update, delete: if false;
     }
 
     match /committees/{committeeId} {
       allow get: if admin() || (signedIn() &&
         memberProfile(request.auth.uid).data.committeeId == committeeId);
       allow list, create, update, delete: if admin();
+
+      match /members/{uid} {
+        // Roster documents are PII-free but still reveal group membership.
+        // Only an active enrolled member of this same committee or an admin
+        // may read them. All writes are performed by trusted APIs/Admin SDK.
+        allow get, list: if admin() || (signedIn() && activeEnrolledMember(committeeId, request.auth.uid));
+        allow create, update, delete: if false;
+      }
     }
 
     match /joinCodes/{codeId} {
-      /* A caller must already possess a code to validate it. List is admin-only. */
-      allow get: if admin() ||
-        (resource.data.active == true &&
-          (resource.data.get('expiresAt', null) == null || request.time < resource.data.expiresAt));
-      allow list, create, update, delete: if admin();
+      /* Member code validation is handled by the authenticated onboard API.
+       * Browsers cannot read or enumerate code metadata. */
+      allow get, list: if admin();
+      allow create: if admin() && validJoinCodePayload(request.resource.data);
+      allow update: if admin() && validJoinCodePayload(request.resource.data) &&
+        request.resource.data.committeeId == resource.data.committeeId &&
+        request.resource.data.campaignId == resource.data.campaignId;
+      allow delete: if admin();
     }
 
     match /campaigns/{campaignId} {
@@ -222,7 +247,10 @@ service cloud.firestore {
            request.resource.data.criterionIds == resource.data.criterionIds &&
            request.resource.data.expectedScoreKeys == resource.data.expectedScoreKeys &&
            request.resource.data.rubricVersion == resource.data.rubricVersion &&
-           request.resource.data.eligibleCommitteeIds == resource.data.eligibleCommitteeIds)) &&
+           request.resource.data.eligibleCommitteeIds == resource.data.eligibleCommitteeIds &&
+           request.resource.data.get('rosterCommitteeId', null) == resource.data.get('rosterCommitteeId', null) &&
+           request.resource.data.get('rosterFrozenAt', null) == resource.data.get('rosterFrozenAt', null) &&
+           request.resource.data.get('rosterVersion', null) == resource.data.get('rosterVersion', null))) &&
         request.resource.data.updatedAt == request.time;
       allow delete: if admin() && resource.data.status == 'draft';
 
@@ -234,7 +262,7 @@ service cloud.firestore {
           ]) &&
           request.resource.data.displayName is string &&
           request.resource.data.displayName.size() >= 2 &&
-          request.resource.data.role in ['president', 'execom'] &&
+          request.resource.data.role in ['member', 'president', 'execom'] &&
           request.resource.data.order is int && request.resource.data.order >= 0 &&
           request.resource.data.active is bool;
         allow delete: if admin() && campaign(campaignId).data.status == 'draft';
@@ -277,20 +305,20 @@ service cloud.firestore {
         allow delete: if false;
 
         /* Parent `answers` is a draft convenience map. It is range-checked by
-         * the trusted submitBallot callable before becoming a final ballot. */
+         * the trusted ballot API route before becoming a final ballot. */
       }
 
       match /ballots/{uid} {
         /* Ballot parent is deterministic by Auth UID and is immutable after create. */
         allow get, list: if false;
-        /* Final ballots are written only by the trusted submitBallot callable.
+        /* Final ballots are written only by the trusted ballot API route.
          * Client users cannot forge or enumerate confidential response rows. */
         allow create, update, delete: if false;
       }
 
       match /aggregates/{aggregateId} {
         /* Reserved for a future trusted materialization job. The MVP returns
-         * privacy-safe results only through the admin callable. */
+         * privacy-safe results only through the admin API route. */
         allow read, write: if false;
       }
     }

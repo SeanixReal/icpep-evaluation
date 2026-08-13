@@ -1,108 +1,23 @@
-%% Frontend: native Next.js 16 on Vercel project icpep-evaluation.
-%% Backend: Firebase project icpep-evaluation-2026; Firestore Standard
-%% asia-southeast1 with delete protection; callable Functions source is pinned
-%% there and deploys after the required Blaze-plan upgrade.
+%% Logical model for Firebase Spark + trusted Vercel route runtime.
 erDiagram
-  USER {
-    string uid PK
-    string displayName
-    string email
-    string role "member"
-    string authProvider
-    string committeeId FK
-    string joinCodeId FK
-    timestamp createdAt
-    timestamp updatedAt
-  }
-  COMMITTEE {
-    string id PK
-    string name
-    boolean active
-    timestamp createdAt
-  }
-  JOIN_CODE {
-    string id PK "normalized bearer code"
-    string label
-    string committeeId FK
-    boolean active
-    timestamp expiresAt
-    string createdBy FK
-  }
-  CAMPAIGN {
-    string id PK
-    string title
-    string status
-    json eligibleCommitteeIds
-    json targetIds
-    json criterionIds
-    json expectedScoreKeys
-    int rubricVersion
-    timestamp startsAt
-    timestamp endsAt
-    string manualOverride
-    int minRespondents
-    string createdBy FK
-  }
-  TARGET {
-    string id PK
-    string campaignId FK
-    string displayName
-    string role "president or execom"
-    int order
-    boolean active
-  }
-  CRITERION {
-    string id PK
-    string campaignId FK
-    string label
-    string prompt
-    int order
-    int min "1"
-    int max "10"
-    boolean active
-  }
-  DRAFT {
-    string voterUid PK
-    string campaignId FK
-    string state "draft or submitted"
-    json answers "target to criterion to 1..10"
-    json scoreKeys
-    json touchedScoreKeys
-    string defaultInitializationPolicy
-    timestamp defaultInitializedAt
-    timestamp updatedAt
-  }
-  BALLOT {
-    string voterUid PK
-    string campaignId FK
-    string committeeId FK
-    string state "submitted"
-    json answers "complete target and criterion map"
-    json scoreKeys
-    json touchedScoreKeys
-    timestamp reviewAcknowledgedAt
-    timestamp submittedAt
-  }
-  AGGREGATE_VIEW {
-    string campaignId FK
-    string targetId FK
-    string criterionId FK
-    int respondentCount "null when suppressed"
-    float mean "null when suppressed"
-    json distribution "null when suppressed"
-    boolean suppressed
-  }
+  AUTH_USER ||--o| USER_PROFILE : "private"
+  GROUP ||--o{ GROUP_MEMBER : contains
+  GROUP ||--o{ JOIN_CODE : shares
+  CAMPAIGN ||--o{ CAMPAIGN_TARGET : freezes
+  CAMPAIGN ||--o{ DRAFT : owns
+  CAMPAIGN ||--o{ BALLOT : owns
+  CAMPAIGN ||--o{ AGGREGATE : reports
+  AUTH_USER ||--o{ DRAFT : writes
+  AUTH_USER ||--o{ BALLOT : submits
+  GROUP_MEMBER ||--o| CAMPAIGN_TARGET : "copied on open"
 
-  COMMITTEE ||--o{ USER : has_members
-  COMMITTEE ||--o{ JOIN_CODE : enrolls
-  JOIN_CODE ||--o{ USER : validates
-  CAMPAIGN }o--o{ COMMITTEE : eligible_for
-  CAMPAIGN ||--|{ TARGET : snapshots
-  CAMPAIGN ||--|{ CRITERION : owns_exactly_ten
-  CAMPAIGN ||--o{ DRAFT : saves
-  CAMPAIGN ||--o{ BALLOT : receives_once
-  USER ||--o{ DRAFT : owns_private
-  USER ||--o{ BALLOT : owns_confidential
-  CAMPAIGN ||--o{ AGGREGATE_VIEW : computes_privately
-  TARGET ||--o{ AGGREGATE_VIEW : summarizes
-  CRITERION ||--o{ AGGREGATE_VIEW : summarizes
+  AUTH_USER { string uid PK }
+  USER_PROFILE { string uid PK string email string groupId string joinCodeId }
+  GROUP { string id PK string name boolean active }
+  GROUP_MEMBER { string uid PK string displayName string position boolean active string joinedAt string joinedByCodeId }
+  JOIN_CODE { string id PK string campaignId string groupId boolean active string expiresAt }
+  CAMPAIGN { string id PK string status string groupId string rosterFrozenAt int rosterVersion int rubricVersion int minRespondents }
+  CAMPAIGN_TARGET { string id PK string displayName string position int order boolean active }
+  DRAFT { string uid PK string campaignId string state json answers json touchedScoreKeys }
+  BALLOT { string uid PK string campaignId string rubricVersion json answers string submittedAt }
+  AGGREGATE { string targetId string criterionId int n float mean boolean suppressed }

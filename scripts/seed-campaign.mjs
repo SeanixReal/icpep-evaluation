@@ -18,14 +18,10 @@
 import { applicationDefault, getApps, initializeApp } from "firebase-admin/app";
 import { FieldValue, Timestamp, getFirestore } from "firebase-admin/firestore";
 
-const DEFAULT_TARGETS = [
-  ["member-1", "Member 1", "president"],
-  ["member-2", "Member 2", "execom"],
-  ["member-3", "Member 3", "execom"],
-  ["member-4", "Member 4", "execom"],
-  ["member-5", "Member 5", "execom"],
-  ["member-6", "Member 6", "execom"],
-];
+// The target roster is intentionally empty at seed time. Opening a campaign
+// snapshots every active member from committees/{committeeId}/members into
+// campaigns/{campaignId}/targets through the trusted server route.
+const DEFAULT_TARGETS = [];
 
 const DEFAULT_CRITERIA = [
   ["attendance", "Attendance", "Attends required activities and is reliably present."],
@@ -64,7 +60,7 @@ function parseJsonEnv(name, fallback) {
 }
 
 const campaignId = flag("--campaign-id", process.env.SEED_CAMPAIGN_ID || "icpep-2026-evaluation");
-const title = flag("--title", process.env.SEED_CAMPAIGN_TITLE || "ICpEP ExeCom member evaluation");
+const title = flag("--title", process.env.SEED_CAMPAIGN_TITLE || "ICpEP member evaluation");
 const committeeId = flag("--committee-id", process.env.SEED_COMMITTEE_ID || "icpep-2026");
 const committeeName = flag("--committee-name", process.env.SEED_COMMITTEE_NAME || "ICpEP 2026");
 // No guessable production join code is committed. The operator must provide
@@ -127,11 +123,11 @@ const criterionRecords = criteria.map((criterion, order) => ({
   min: 1,
   max: 10,
 }));
-if (targetRecords.length === 0 || targetRecords.some((target) =>
+if (targetRecords.some((target) =>
   !/^[A-Za-z0-9_-]{1,128}$/.test(String(target.id)) ||
   typeof target.displayName !== "string" || target.displayName.trim().length < 2 ||
-  !["president", "execom"].includes(target.role))) {
-  console.error("Targets must have unique safe IDs, names, and president/execom roles.");
+  !["member", "president", "execom"].includes(target.role))) {
+  console.error("Targets must have unique safe IDs, names, and member/president/execom roles.");
   process.exit(2);
 }
 if (new Set(targetRecords.map((target) => target.id)).size !== targetRecords.length ||
@@ -155,6 +151,7 @@ const campaign = {
   expectedScoreKeys,
   rubricVersion: 1,
   minRespondents: 5,
+  rosterVersion: 1,
   status,
   manualOverride: null,
   createdBy,
@@ -173,6 +170,7 @@ batch.set(db.doc(`committees/${committeeId}`), {
 }, { merge: true });
 batch.set(db.doc(`joinCodes/${joinCode}`), {
   committeeId,
+  campaignId,
   label: `${committeeName} join code`,
   active: true,
   createdBy,

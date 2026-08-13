@@ -16,22 +16,12 @@ import type {
   TimestampLike,
 } from "./types";
 
-export type RegistrationField = "fullName" | "email" | "joinCode" | "classCode" | "password";
-
-export interface RegistrationInput {
-  fullName: string;
-  email: string;
-  /** `classCode` remains accepted as a migration-friendly alias. */
-  joinCode?: string;
-  classCode?: string;
-  password: string;
-}
+export type RegistrationField = "fullName" | "email" | "joinCode" | "classCode";
 
 export interface NormalizedRegistrationInput {
   fullName: string;
   email: string;
   joinCode: string;
-  password: string;
 }
 
 export interface RegistrationValidationResult {
@@ -53,8 +43,6 @@ export interface RegistrationOnboardingInput {
   fullName: string;
   email: string;
   joinCode: string;
-  /** Google onboarding omits a password; email/password onboarding requires it. */
-  password?: string;
 }
 
 export function toMillis(value: TimestampLike): number | null {
@@ -96,7 +84,6 @@ export function validateOnboarding(input: RegistrationOnboardingInput): Registra
   const fullName = normalizeFullName(input.fullName);
   const email = normalizeEmail(input.email);
   const joinCode = normalizeJoinCode(input.joinCode);
-  const password = input.password ?? "";
   const errors: Partial<Record<RegistrationField, string>> = {};
 
   if (fullName.length < 2) errors.fullName = "Enter your full name.";
@@ -105,24 +92,9 @@ export function validateOnboarding(input: RegistrationOnboardingInput): Registra
     errors.email = "Enter a valid email address.";
   }
   if (joinCode.length < 3 || joinCode.length > 64) errors.joinCode = "Enter a valid join code.";
-  if (input.password !== undefined) {
-    // Firebase's email/password MVP policy is intentionally just six chars.
-    if (password.length < 6) errors.password = "Password must be at least 6 characters.";
-    else if (password.length > 128) errors.password = "Password must be 128 characters or fewer.";
-  }
-
   return Object.keys(errors).length > 0
     ? { ok: false, errors }
-    : { ok: true, errors, value: { fullName, email, joinCode, password } };
-}
-
-export function validateRegistration(input: RegistrationInput): RegistrationValidationResult {
-  return validateOnboarding({
-    fullName: input.fullName,
-    email: input.email,
-    joinCode: input.joinCode ?? input.classCode ?? "",
-    password: input.password,
-  });
+    : { ok: true, errors, value: { fullName, email, joinCode } };
 }
 
 export function isJoinCodeUsable(
@@ -204,19 +176,24 @@ export function validateCampaignTarget(target: Partial<CampaignTarget>): Validat
   const errors: string[] = [];
   if (typeof target.id !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(target.id)) errors.push("target id is invalid.");
   if (typeof target.displayName !== "string" || target.displayName.trim().length < 2) errors.push("target name is required.");
-  if (target.role !== "president" && target.role !== "execom") errors.push("target role must be president or execom.");
+  if (target.role !== "member" && target.role !== "president" && target.role !== "execom") {
+    errors.push("target role must be member, president, or execom.");
+  }
   if (!Number.isInteger(target.order) || (target.order as number) < 0) errors.push("target order must be non-negative.");
   if (typeof target.active !== "boolean") errors.push("target active must be boolean.");
   return { ok: errors.length === 0, errors };
 }
 
 /** Validate the active campaign target roster used by the final ballot. */
-export function validateCampaignTargets(targets: readonly Partial<CampaignTarget>[]): ValidationResult {
+export function validateCampaignTargets(
+  targets: readonly Partial<CampaignTarget>[],
+  options: { allowEmptyTargets?: boolean } = {},
+): ValidationResult {
   const errors: string[] = [];
   const ids = new Set<string>();
   const orders = new Set<number>();
   const activeTargets = targets.filter((target) => target.active === true);
-  if (activeTargets.length === 0) errors.push("A campaign must contain at least one active target.");
+  if (activeTargets.length === 0 && !options.allowEmptyTargets) errors.push("A campaign must contain at least one active target.");
   for (const [index, target] of targets.entries()) {
     if (target.active !== true) continue;
     const result = validateCampaignTarget(target);
@@ -277,8 +254,9 @@ export function expectedScoreKeysForRubric(
 export function validateCampaignRubric(
   targets: readonly Partial<CampaignTarget>[],
   criteria: readonly Partial<RubricCriterion>[],
+  options: { allowEmptyTargets?: boolean } = {},
 ): ValidationResult {
-  const targetResult = validateCampaignTargets(targets);
+  const targetResult = validateCampaignTargets(targets, options);
   const criterionResult = validateRubricCriteria(criteria);
   return {
     ok: targetResult.ok && criterionResult.ok,

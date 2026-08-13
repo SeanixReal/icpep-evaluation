@@ -1,29 +1,18 @@
 stateDiagram-v2
   [*] --> Draft
-  Draft --> Scheduled: admin sets UTC start/end, targets, criteria, committees
+  Draft: group code + live roster
+  Draft --> Scheduled: schedule saved
+  Scheduled: read-only; freeze explanation
+  Scheduled --> Open: POST state open
   Draft --> Open: admin opens early
-  Scheduled --> Open: schedule reached or admin opens
-  Scheduled --> Draft: admin edits before release
-  Open --> Paused: admin pauses / incident
-  Paused --> Open: admin reopens with audit reason
-  Open --> Closed: manual close or end time
-  Paused --> Closed: admin closes
-  Closed --> Archived: retention/archive action
-  Closed --> Open: explicit approved reopen
-  Archived --> [*]
-
+  Open: copy active group members + freeze roster
+  Open --> Paused: POST state paused
+  Paused: no new score writes; frozen list unchanged
+  Paused --> Open: policy-approved reopen
+  Open --> Closed: POST state closed / end time
+  Paused --> Closed: close
+  Closed --> Archived: retention policy
   note right of Open
-    Eligible committees see every target
-    in the horizontal member strip.
-    Sheets show ten criteria rows;
-    drafts initialize scores to integer 10.
-  end note
-
-  note right of Closed
-    New target-progress or final-ballot
-    writes are denied at Rules/trusted
-    write time; stale tabs must refresh.
-    Firestore runs in asia-southeast1;
-    Functions deploy there after Blaze.
-    Vercel serves the UI.
+    rosterFrozenAt, rosterCommitteeId,
+    rosterVersion, targetIds and expectedScoreKeys
   end note

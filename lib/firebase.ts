@@ -3,19 +3,14 @@ import {
   browserLocalPersistence,
   browserSessionPersistence,
   connectAuthEmulator,
-  createUserWithEmailAndPassword,
   getAuth,
-  getRedirectResult,
   onAuthStateChanged,
   setPersistence,
-  signInWithEmailAndPassword,
   signInWithPopup,
-  signInWithRedirect,
   signOut,
   type Auth,
   type User,
 } from "firebase/auth";
-import { connectFunctionsEmulator, getFunctions, httpsCallable, type Functions } from "firebase/functions";
 import { getApp, getApps, initializeApp, type FirebaseApp } from "firebase/app";
 import {
   connectFirestoreEmulator,
@@ -28,8 +23,7 @@ import {
   query,
   runTransaction,
   serverTimestamp,
-  setDoc,
-  updateDoc,
+  where,
   type Firestore,
 } from "firebase/firestore";
 import {
@@ -38,9 +32,7 @@ import {
   deterministicBallotId,
   createDefaultBallotAnswers,
   expectedScoreKeysForRubric,
-  isJoinCodeUsable,
   normalizeEmail,
-  normalizeJoinCode,
   validateCampaignRubric,
   validateBallot,
   validateOnboarding,
@@ -52,6 +44,8 @@ import type {
   CampaignRecord,
   CampaignTarget,
   CampaignMetrics,
+  CommitteeMemberRecord,
+  CommitteeMemberWithId,
   CommitteeRecord,
   JoinCodeRecord,
   MemberProfile,
@@ -72,20 +66,12 @@ export interface FirebaseServices {
   app: FirebaseApp;
   auth: Auth;
   db: Firestore;
-  functions: Functions;
 }
 
 export class FirebaseConfigurationError extends Error {
   constructor(message = "Firebase is not configured. Copy .env.example to .env.local and fill the public web config.") {
     super(message);
     this.name = "FirebaseConfigurationError";
-  }
-}
-
-export class JoinCodeValidationError extends Error {
-  constructor(message = "That join code is invalid, inactive, or expired.") {
-    super(message);
-    this.name = "JoinCodeValidationError";
   }
 }
 
@@ -106,6 +92,7 @@ export class AlreadySubmittedError extends Error {
 export const firebasePaths = {
   users: "users",
   committees: "committees",
+  members: "members",
   joinCodes: "joinCodes",
   campaigns: "campaigns",
   targets: "targets",
@@ -156,8 +143,6 @@ export function getFirebaseServices(): FirebaseServices {
   const app = getApps().length > 0 ? getApp() : initializeApp(config);
   const auth = getAuth(app);
   const db = getFirestore(app);
-  const functionsRegion = cleanEnv(process.env.NEXT_PUBLIC_FIREBASE_FUNCTIONS_REGION) || "asia-southeast1";
-  const functions = getFunctions(app, functionsRegion);
 
   if (shouldUseEmulators() && !emulatorConnections) {
     const host = cleanEnv(process.env.NEXT_PUBLIC_FIREBASE_EMULATOR_HOST) || "127.0.0.1";
@@ -165,12 +150,10 @@ export function getFirebaseServices(): FirebaseServices {
     const firestorePort = Number(cleanEnv(process.env.NEXT_PUBLIC_FIREBASE_FIRESTORE_EMULATOR_PORT) || 8080);
     connectAuthEmulator(auth, `http://${host}:${authPort}`, { disableWarnings: true });
     connectFirestoreEmulator(db, host, firestorePort);
-    const functionsPort = Number(cleanEnv(process.env.NEXT_PUBLIC_FIREBASE_FUNCTIONS_EMULATOR_PORT) || 5001);
-    connectFunctionsEmulator(functions, host, functionsPort);
     emulatorConnections = true;
   }
 
-  services = { app, auth, db, functions };
+  services = { app, auth, db };
   return services;
 }
 
@@ -196,107 +179,69 @@ function requireCurrentUser(): User {
   return user;
 }
 
-function userProvider(user: User): MemberProfile["authProvider"] {
-  const provider = user.providerData[0]?.providerId;
-  return provider === "google.com" ? "google.com" : "password";
-}
-
-function userProfilePayload(user: User, input: { displayName: string; email: string; joinCode: JoinCodeRecord }): Omit<MemberProfile, "createdAt" | "updatedAt"> {
-  return {
-    displayName: input.displayName,
-    // Auth is the source of truth for the email stored in the member profile.
-    // In particular, Google onboarding must not let a form field overwrite it.
-    email: normalizeEmail(user.email || ""),
-    role: "member",
-    committeeId: input.joinCode.committeeId,
-    joinCodeId: input.joinCode.id,
-    photoURL: user.photoURL ?? null,
-    authProvider: userProvider(user),
-  };
-}
-
-export async function getJoinCode(joinCode: string): Promise<JoinCodeRecord> {
-  const { db } = getFirebaseServices();
-  const id = normalizeJoinCode(joinCode);
-  const snapshot = await getDoc(doc(db, firebasePaths.joinCodes, id));
-  if (!snapshot.exists()) throw new JoinCodeValidationError();
-  const record = { id: snapshot.id, ...snapshot.data() } as JoinCodeRecord;
-  if (!isJoinCodeUsable(record)) throw new JoinCodeValidationError();
-  return record;
+/**
+ * Call a same-origin Vercel route with the current Firebase ID token.
+ *
+ * The browser never sends a profile, roster, or ballot write directly to
+ * Firestore. The route verifies this short-lived bearer token and performs
+ * trusted Admin SDK work instead.
+ */
+async function authenticatedJsonRequest<T>(
+  path: string,
+  body?: Record<string, unknown>,
+  options: { method?: "POST" | "GET" } = {},
+): Promise<T> {
+  const user = requireCurrentUser();
+  const token = await user.getIdToken();
+  const headers = new Headers({ Authorization: `Bearer ${token}` });
+  if (body !== undefined) headers.set("Content-Type", "application/json");
+  const response = await fetch(path, {
+    method: options.method ?? (body === undefined ? "GET" : "POST"),
+    headers,
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const text = await response.text();
+  let payload: unknown = null;
+  if (text) {
+    try {
+      payload = JSON.parse(text) as unknown;
+    } catch {
+      payload = text;
+    }
+  }
+  if (!response.ok) {
+    const message = payload && typeof payload === "object" && "error" in payload && typeof payload.error === "string"
+      ? payload.error
+      : payload && typeof payload === "object" && "error" in payload && payload.error && typeof payload.error === "object" &&
+          "message" in payload.error && typeof payload.error.message === "string"
+        ? payload.error.message
+        : payload && typeof payload === "object" && "message" in payload && typeof payload.message === "string"
+          ? payload.message
+          : `Request failed (${response.status}).`;
+    throw new Error(message);
+  }
+  return payload as T;
 }
 
 export async function completeMemberOnboarding(input: RegistrationOnboardingInput): Promise<User> {
   const user = requireCurrentUser();
-  // Ignore any stale/mismatched form email and validate against the current
-  // Firebase Auth identity. Firestore Rules enforce the same invariant.
+  // Ignore any stale/mismatched form email. The API derives private email and
+  // Auth provider data from the verified Firebase ID token.
   const result = validateOnboarding({ ...input, email: normalizeEmail(user.email || "") });
   if (!result.ok || !result.value) throw new Error(Object.values(result.errors).join(" "));
-  const joinCode = await getJoinCode(result.value.joinCode);
-  const { db } = getFirebaseServices();
-  const profile = userProfilePayload(user, {
+  await authenticatedJsonRequest<{ profile: MemberProfile; membership: CommitteeMemberRecord }>("/api/onboard", {
     displayName: result.value.fullName,
-    email: normalizeEmail(user.email || ""),
-    joinCode,
+    joinCode: result.value.joinCode,
   });
-  await setDoc(
-    doc(db, firebasePaths.users, user.uid),
-    { ...profile, createdAt: serverTimestamp(), updatedAt: serverTimestamp() },
-    { merge: false },
-  );
   return user;
 }
 
-export async function registerWithEmail(input: RegistrationOnboardingInput): Promise<User> {
-  if (input.password === undefined) throw new Error("A password is required for email registration.");
-  const result = validateOnboarding(input);
-  if (!result.ok || !result.value) throw new Error(Object.values(result.errors).join(" "));
-  // Validate the bearer code before creating Auth state, so a typo cannot leave
-  // an orphan account that the user cannot complete.
-  const joinCode = await getJoinCode(result.value.joinCode);
-  const { auth } = getFirebaseServices();
-  const credential = await createUserWithEmailAndPassword(auth, result.value.email, result.value.password);
-  const profile = userProfilePayload(credential.user, {
-    displayName: result.value.fullName,
-    email: result.value.email,
-    joinCode,
-  });
-  try {
-    const { db } = getFirebaseServices();
-    await setDoc(
-      doc(db, firebasePaths.users, credential.user.uid),
-      { ...profile, createdAt: serverTimestamp(), updatedAt: serverTimestamp() },
-      { merge: false },
-    );
-  } catch (error) {
-    // Do not silently create another Auth account on retry. The UI should offer
-    // a profile-write retry or support repair using this already signed-in UID.
-    throw new Error(`Account created but member profile could not be saved: ${error instanceof Error ? error.message : "unknown error"}`);
-  }
-  return credential.user;
-}
-
-export async function signInWithEmail(email: string, password: string): Promise<User> {
-  const { auth } = getFirebaseServices();
-  const credential = await signInWithEmailAndPassword(auth, normalizeEmail(email), password);
-  return credential.user;
-}
-
-export async function signInWithGoogle(options: { redirect?: boolean } = {}): Promise<User | null> {
+export async function signInWithGoogle(): Promise<User> {
   const { auth } = getFirebaseServices();
   const provider = new GoogleAuthProvider();
   provider.setCustomParameters({ prompt: "select_account" });
-  if (options.redirect) {
-    await signInWithRedirect(auth, provider);
-    return null;
-  }
   const credential = await signInWithPopup(auth, provider);
   return credential.user;
-}
-
-export async function resolveGoogleRedirect(): Promise<User | null> {
-  const { auth } = getFirebaseServices();
-  const result = await getRedirectResult(auth);
-  return result?.user ?? null;
 }
 
 export function observeAuth(callback: (user: User | null) => void): () => void {
@@ -313,6 +258,41 @@ export async function getCurrentMemberProfile(): Promise<MemberProfile | null> {
   const { db } = getFirebaseServices();
   const snapshot = await getDoc(doc(db, firebasePaths.users, user.uid));
   return snapshot.exists() ? (snapshot.data() as MemberProfile) : null;
+}
+
+/**
+ * Read the authenticated member's PII-free group roster. Firestore Rules
+ * require the caller's own active membership and matching committee; no email
+ * or private profile fields are returned by this helper.
+ */
+export async function listMyGroupMembers(): Promise<CommitteeMemberWithId[]> {
+  const profile = await getCurrentMemberProfile();
+  if (!profile || profile.role !== "member") return [];
+  const { db } = getFirebaseServices();
+  const snapshot = await getDocs(query(
+    collection(db, firebasePaths.committees, profile.committeeId, firebasePaths.members),
+    where("active", "==", true),
+    orderBy("displayName", "asc"),
+  ));
+  return snapshot.docs
+    .map((item) => ({ uid: item.id, ...item.data() }) as CommitteeMemberWithId)
+    .sort((left, right) => left.displayName.localeCompare(right.displayName));
+}
+
+/** Admin-only roster lookup used by the pre-open campaign console. */
+export async function listGroupMembers(committeeId: string): Promise<CommitteeMemberWithId[]> {
+  const user = requireCurrentUser();
+  if (!(await isAdminClaim(user))) throw new Error("Administrator access is required.");
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(committeeId)) throw new Error("A valid committee ID is required.");
+  const { db } = getFirebaseServices();
+  const snapshot = await getDocs(query(
+    collection(db, firebasePaths.committees, committeeId, firebasePaths.members),
+    where("active", "==", true),
+    orderBy("displayName", "asc"),
+  ));
+  return snapshot.docs
+    .map((item) => ({ uid: item.id, ...item.data() }) as CommitteeMemberWithId)
+    .sort((left, right) => left.displayName.localeCompare(right.displayName));
 }
 
 export interface CampaignWorkspace {
@@ -352,7 +332,13 @@ export async function loadCampaignWorkspace(campaignId: string): Promise<Campaig
     .map((snapshot) => ({ id: snapshot.id, ...snapshot.data() }) as RubricCriterion)
     .filter((criterion) => criterion.active === true);
 
-  const rubric = validateCampaignRubric(targets, criteria);
+  // A freshly seeded draft intentionally has no targets: the trusted open
+  // transition snapshots active group members into this campaign. Keep that
+  // state loadable for admins, while still rejecting an opened campaign whose
+  // roster was never frozen.
+  const rubric = validateCampaignRubric(targets, criteria, {
+    allowEmptyTargets: campaign.status === "draft" || campaign.status === "scheduled",
+  });
   if (!rubric.ok) throw new Error(rubric.errors.join(" "));
   const activeTargetIds = activeCampaignTargets(targets).map((target) => target.id);
   const activeCriterionIds = activeRubricCriteria(criteria).map((criterion) => criterion.id);
@@ -485,26 +471,19 @@ export interface SubmitBallotInput extends DraftInput {
 }
 
 export async function submitCampaignBallot(input: SubmitBallotInput): Promise<void> {
-  requireCurrentUser();
   const validation = validateBallot(input.targets, input.criteria, input.answers);
   if (!validation.ok || !validation.normalizedAnswers) throw new Error(validation.errors.join(" "));
   // Persist the complete explicit score map first. This also creates a fresh
   // draft containing default-10 cells when the voter never changed a score.
-  // A lost callable response can leave both ballot and submitted draft in
-  // Firestore. In that case, skip the draft rewrite and let the callable's
+  // A lost API response can leave both ballot and submitted draft in
+  // Firestore. In that case, skip the draft rewrite and let the route's
   // deterministic ballot lookup return its idempotent already-submitted result.
   try {
     await saveCampaignDraft(input);
   } catch (error) {
     if (!(error instanceof AlreadySubmittedError)) throw error;
   }
-  const callable = httpsCallable<{
-    campaignId: string;
-    rubricVersion: number;
-    committeeId: string;
-    reviewAcknowledged: boolean;
-  }, { alreadySubmitted?: boolean }>(getFirebaseServices().functions, "submitBallot");
-  await callable({
+  await authenticatedJsonRequest<{ submitted?: boolean; alreadySubmitted?: boolean; scoreCount?: number }>("/api/ballots/submit", {
     campaignId: input.campaignId,
     rubricVersion: input.rubricVersion,
     committeeId: input.committeeId,
@@ -525,15 +504,12 @@ export async function isAdminClaim(
 
 export type CampaignAdminState = "open" | "paused" | "closed";
 
-/** Update the campaign window using an ID-token admin claim and server time. */
+/** Update the campaign window through the bearer-authenticated server route. */
 export async function updateCampaignState(campaignId: string, state: CampaignAdminState): Promise<void> {
   const user = requireCurrentUser();
   if (!(await isAdminClaim(user))) throw new Error("Administrator access is required.");
-  const { db } = getFirebaseServices();
-  await updateDoc(doc(db, firebasePaths.campaigns, campaignId), {
-    status: state,
-    manualOverride: state,
-    updatedAt: serverTimestamp(),
+  await authenticatedJsonRequest<{ campaign: CampaignRecord; frozenTargetCount?: number }>(`/api/campaigns/${encodeURIComponent(campaignId)}/state`, {
+    state,
   });
 }
 
@@ -563,14 +539,21 @@ export interface CampaignResults extends CampaignMetrics {
   campaignId: string;
 }
 
-/** Fetch privacy-safe aggregate results through the admin-only callable. */
+/** Fetch privacy-safe aggregate results through the bearer-authenticated API. */
 export async function getCampaignResults(campaignId: string): Promise<CampaignResults> {
   const user = requireCurrentUser();
   if (!(await isAdminClaim(user))) throw new Error("Administrator access is required.");
-  const callable = httpsCallable<{ campaignId: string }, CampaignResults>(getFirebaseServices().functions, "getCampaignResults");
-  const result = await callable({ campaignId });
-  return result.data;
+  return authenticatedJsonRequest<CampaignResults>(`/api/campaigns/${encodeURIComponent(campaignId)}/results`);
 }
 
 export type { Auth, FirebaseApp, Firestore, User };
-export type { CommitteeRecord, JoinCodeRecord, MemberProfile, CampaignRecord, CampaignTarget, RubricCriterion };
+export type {
+  CommitteeMemberRecord,
+  CommitteeMemberWithId,
+  CommitteeRecord,
+  JoinCodeRecord,
+  MemberProfile,
+  CampaignRecord,
+  CampaignTarget,
+  RubricCriterion,
+};
