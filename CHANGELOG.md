@@ -29,6 +29,9 @@ verified in the running app.
   placeholder members and the ten confirmed criteria.
 - Created the Vercel project and verified the public production alias
   `https://icpep-evaluation.vercel.app` returns the Email/Password entry UI.
+- Published the credential-checked source as the public GitHub repository
+  `SeanixReal/icpep-evaluation` from a clean root history and connected it to
+  the Vercel project for future `main` deployments.
 - Kept the seeded campaign in `draft`: callable Functions and aggregate results
   are intentionally unavailable until the owner enables Blaze and redeploys.
 

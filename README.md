@@ -10,7 +10,9 @@ members/deliverables/activities. It is not a course or faculty evaluation.
 
 The frontend is a native **Next.js 16 App Router** application (React and
 TypeScript) deployed to the Vercel project **`icpep-evaluation`** at
-**`icpep-evaluation.vercel.app`**. Firebase provides the backend:
+**`icpep-evaluation.vercel.app`**. The public source is
+[`SeanixReal/icpep-evaluation`](https://github.com/SeanixReal/icpep-evaluation),
+connected to Vercel for deployments. Firebase provides the backend:
 
 - Firebase project: **`icpep-evaluation-2026`**.
 - A Firebase **Web app is registered** for the project; its public web config is
