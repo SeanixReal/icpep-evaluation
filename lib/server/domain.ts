@@ -115,6 +115,11 @@ export function opaqueTargetId(campaignId: string, uid: string): string {
   return createHash("sha256").update(`${campaignId}:${uid}`, "utf8").digest("hex").slice(0, 32);
 }
 
+/** Exactly one stable campaign per event + group pair. */
+export function eventCampaignId(eventId: string, groupId: string): string {
+  return `evt-${createHash("sha256").update(`${eventId}:${groupId}`, "utf8").digest("hex").slice(0, 28)}`;
+}
+
 export function validPosition(value: unknown): value is CommitteeMemberRecord["position"] {
   return typeof value === "string" && VALID_POSITIONS.has(value as CommitteeMemberRecord["position"]);
 }

@@ -24,7 +24,6 @@ import {
   query,
   runTransaction,
   serverTimestamp,
-  setDoc,
   updateDoc,
   where,
   type Firestore,
@@ -51,6 +50,8 @@ import type {
   CommitteeMemberRecord,
   CommitteeMemberWithId,
   CommitteeRecord,
+  EventRecord,
+  EventResults,
   GlobalTargetRecord,
   GlobalTargetWithId,
   GroupMembershipRecord,
@@ -271,9 +272,20 @@ export async function listMyGroups(): Promise<GroupMembershipWithId[]> {
   if (!user) return [];
   const { db } = getFirebaseServices();
   const snapshot = await getDocs(collection(db, firebasePaths.users, user.uid, firebasePaths.memberships));
-  return snapshot.docs
+  const memberships = snapshot.docs
     .map((item) => ({ ...item.data(), groupId: item.id }) as GroupMembershipWithId)
-    .filter((membership) => membership.active !== false)
+    .filter((membership) => membership.active !== false);
+  const groupSnapshots = await Promise.all(memberships.map((membership) =>
+    getDoc(doc(db, firebasePaths.committees, membership.groupId))));
+  return memberships
+    .map((membership, index) => {
+      const group = groupSnapshots[index]?.data() as Partial<CommitteeRecord> | undefined;
+      return {
+        ...membership,
+        groupName: typeof group?.name === "string" ? group.name : membership.groupName,
+        campaignId: typeof group?.campaignId === "string" ? group.campaignId : membership.campaignId,
+      };
+    })
     .sort((left, right) => left.groupName.localeCompare(right.groupName));
 }
 
@@ -546,11 +558,56 @@ export type CampaignAdminState = "open" | "paused" | "closed";
  * Update the campaign window through the bearer-authenticated server route.
  * The route allows the group's leader as well as an administrator.
  */
-export async function updateCampaignState(campaignId: string, state: CampaignAdminState): Promise<void> {
+export async function updateCampaignState(
+  campaignId: string,
+  state: CampaignAdminState,
+  options: { rosterMemberIds?: readonly string[] } = {},
+): Promise<void> {
   requireCurrentUser();
   await authenticatedJsonRequest<{ campaign: CampaignRecord; frozenTargetCount?: number }>(`/api/campaigns/${encodeURIComponent(campaignId)}/state`, {
     state,
+    ...(options.rosterMemberIds ? {
+      rosterConfirmed: true,
+      rosterMemberIds: [...options.rosterMemberIds],
+    } : {}),
   });
+}
+
+export async function renameCurrentProfile(displayName: string): Promise<{ displayName: string }> {
+  const user = requireCurrentUser();
+  const validation = validateOnboarding({
+    fullName: displayName,
+    email: normalizeEmail(user.email || ""),
+    joinCode: "PROFILE",
+  });
+  if (!validation.ok || !validation.value) {
+    throw new Error(validation.errors.fullName ?? "Enter your first and last name.");
+  }
+  return authenticatedJsonRequest<{ displayName: string }>("/api/profile", {
+    displayName: validation.value.fullName,
+  });
+}
+
+export async function renameGroup(groupId: string, name: string): Promise<{ id: string; name: string }> {
+  requireCurrentUser();
+  const normalized = name.trim().replace(/\s+/g, " ");
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(groupId) || normalized.length < 2 || normalized.length > 120) {
+    throw new Error("Enter a valid group name.");
+  }
+  return authenticatedJsonRequest<{ id: string; name: string }>(
+    `/api/groups/${encodeURIComponent(groupId)}`,
+    { name: normalized },
+  );
+}
+
+/** Fetch the leader/admin-only invite that is active and not expired now. */
+export async function getGroupInviteCode(groupId: string): Promise<string> {
+  requireCurrentUser();
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(groupId)) throw new Error("A valid group ID is required.");
+  const result = await authenticatedJsonRequest<{ joinCode: string }>(
+    `/api/groups/${encodeURIComponent(groupId)}/invite`,
+  );
+  return result.joinCode;
 }
 
 /** List join codes for the admin console; Rules enforce the admin boundary. */
@@ -604,6 +661,39 @@ export async function createGroup(input: {
   });
 }
 
+export async function listEvents(): Promise<EventRecord[]> {
+  requireCurrentUser();
+  const { db } = getFirebaseServices();
+  const snapshot = await getDocs(collection(db, "events"));
+  return snapshot.docs
+    .map((item) => ({ id: item.id, ...item.data() }) as EventRecord)
+    .sort((left, right) => left.title.localeCompare(right.title));
+}
+
+export async function createEvent(title: string): Promise<EventRecord> {
+  requireCurrentUser();
+  const normalized = title.trim().replace(/\s+/g, " ");
+  if (normalized.length < 2 || normalized.length > 120) throw new Error("Enter an event name.");
+  return authenticatedJsonRequest<EventRecord>("/api/events", { title: normalized });
+}
+
+export async function selectGroupEvent(groupId: string, eventId: string): Promise<{ campaignId: string }> {
+  requireCurrentUser();
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(groupId) || !/^[A-Za-z0-9_-]{1,128}$/.test(eventId)) {
+    throw new Error("Choose a valid group and event.");
+  }
+  return authenticatedJsonRequest<{ campaignId: string }>(
+    `/api/groups/${encodeURIComponent(groupId)}/events/${encodeURIComponent(eventId)}`,
+    {},
+  );
+}
+
+export async function getEventResults(eventId: string): Promise<EventResults> {
+  requireCurrentUser();
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(eventId)) throw new Error("Choose a valid event.");
+  return authenticatedJsonRequest<EventResults>(`/api/events/${encodeURIComponent(eventId)}/results`);
+}
+
 /**
  * Club-wide people who are evaluated in every group. Admin-only by Rules;
  * members meet them as ordinary campaign targets once a facilitator opens.
@@ -621,26 +711,19 @@ export async function listGlobalTargets(): Promise<GlobalTargetWithId[]> {
 
 export async function addGlobalTarget(input: {
   displayName: string;
-  position: GlobalTargetRecord["position"];
-  order?: number;
+  title: string;
+  email?: string;
 }): Promise<GlobalTargetWithId> {
-  const user = requireCurrentUser();
-  if (!(await isAdminClaim(user))) throw new Error("Administrator access is required.");
+  requireCurrentUser();
   const displayName = input.displayName.trim().replace(/\s+/g, " ");
   if (displayName.length < 2 || displayName.length > 120) throw new Error("Enter the person's full name.");
-  if (input.position !== "president" && input.position !== "execom") throw new Error("Choose a position.");
-  const { db } = getFirebaseServices();
-  const order = Number.isInteger(input.order) ? Number(input.order) : 0;
-  const record: GlobalTargetRecord = {
+  const title = input.title.trim().replace(/\s+/g, " ");
+  if (title.length < 2 || title.length > 120) throw new Error("Enter the person's title.");
+  return authenticatedJsonRequest<GlobalTargetWithId>("/api/global-targets", {
     displayName,
-    position: input.position,
-    active: true,
-    order: Math.max(0, Math.min(1000, order)),
-    createdBy: user.uid,
-  };
-  const reference = doc(collection(db, firebasePaths.globalTargets));
-  await setDoc(reference, { ...record, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
-  return { ...record, id: reference.id };
+    title,
+    ...(input.email?.trim() ? { email: input.email.trim() } : {}),
+  });
 }
 
 /** Toggle a club-wide person without losing their place in the order. */
@@ -678,6 +761,7 @@ export async function getCampaignResults(campaignId: string): Promise<CampaignRe
 export type { Auth, FirebaseApp, Firestore, User };
 export type {
   CommitteeMemberRecord,
+  EventRecord,
   CommitteeMemberWithId,
   CommitteeRecord,
   GlobalTargetRecord,

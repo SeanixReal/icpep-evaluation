@@ -124,7 +124,7 @@ export function Sidebar({
               aria-current={view === "group" && group.groupId === activeGroupId ? "page" : undefined}
               onClick={() => onSelectGroup(group.groupId)}
             >
-              <Icon name="chevron-right" size={15} />
+              <Icon name="group" size={15} />
               <span className="rail-item-label">{group.groupName}</span>
             </button>
           ))}

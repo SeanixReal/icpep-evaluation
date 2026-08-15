@@ -108,8 +108,7 @@ service cloud.firestore {
     function memberOfCampaign(campaignId, uid) {
       return signedIn() &&
         campaign(campaignId).data.eligibleCommitteeIds.hasAny([campaignCommittee(campaignId)]) &&
-        activeEnrolledMember(campaignCommittee(campaignId), uid) &&
-        get(membershipPath(uid, campaignCommittee(campaignId))).data.campaignId == campaignId;
+        activeEnrolledMember(campaignCommittee(campaignId), uid);
     }
 
     function currentMemberOfCampaign(campaignId) {
@@ -132,7 +131,8 @@ service cloud.firestore {
           'criterionIds', 'expectedScoreKeys', 'rubricVersion', 'minRespondents',
           'status', 'manualOverride', 'startsAt', 'endsAt', 'createdBy',
           'createdAt', 'updatedAt', 'rosterCommitteeId', 'rosterFrozenAt',
-          'rosterVersion'
+          'rosterVersion', 'rosterConfirmedByRole', 'rosterConfirmedAt',
+          'eligibleVoterCount', 'eventId'
         ]) &&
         data.title is string && data.title.size() > 0 && data.title.size() <= 200 &&
         data.eligibleCommitteeIds is list && data.eligibleCommitteeIds.size() > 0 &&
@@ -143,6 +143,8 @@ service cloud.firestore {
         data.expectedScoreKeys.size() == data.targetIds.size() * data.criterionIds.size() &&
         data.rubricVersion is int && data.rubricVersion > 0 &&
         data.minRespondents is int && data.minRespondents >= 5 &&
+        (!('eventId' in data) ||
+          (data.eventId is string && data.eventId.size() > 0 && data.eventId.size() <= 128)) &&
         validCampaignState(data.status) &&
         data.get('manualOverride', null) in [null, 'open', 'paused', 'closed'] &&
         (data.status != 'archived' || data.get('manualOverride', null) == null) &&
@@ -154,7 +156,11 @@ service cloud.firestore {
         (!('rosterCommitteeId' in data) ||
           (data.rosterCommitteeId is string && data.rosterCommitteeId.size() > 0 && data.rosterCommitteeId.size() <= 128)) &&
         (!('rosterFrozenAt' in data) || data.rosterFrozenAt is timestamp) &&
-        (!('rosterVersion' in data) || (data.rosterVersion is int && data.rosterVersion > 0));
+        (!('rosterVersion' in data) || (data.rosterVersion is int && data.rosterVersion > 0)) &&
+        (!('eligibleVoterCount' in data) ||
+          (data.eligibleVoterCount is int && data.eligibleVoterCount > 0 && data.eligibleVoterCount <= 1000)) &&
+        ((!('rosterConfirmedByRole' in data) && !('rosterConfirmedAt' in data)) ||
+          (data.rosterConfirmedByRole in ['leader', 'admin'] && data.rosterConfirmedAt is timestamp));
     }
 
     function validJoinCodePayload(data) {
@@ -179,9 +185,9 @@ service cloud.firestore {
         (override == 'open' ||
           (start != null && request.time >= start) ||
           (data.status == 'open' && start == null)) &&
-        /* A manual open is an explicit operator override, including past the
-         * scheduled end. A manual close remains the only way to close early. */
-        (override == 'open' || end == null || request.time < end);
+        /* Manual open can start early, but the configured end is always an
+         * authoritative write deadline. */
+        (end == null || request.time < end);
     }
 
     function draftParentKeys(data) {
@@ -195,13 +201,22 @@ service cloud.firestore {
 
     function validGlobalTargetPayload(data) {
       return data.keys().hasOnly([
-          'displayName', 'position', 'active', 'order',
-          'createdBy', 'createdAt', 'updatedAt'
+          'displayName', 'title', 'position', 'active', 'order',
+          'linkedEmail', 'linkedUid', 'createdBy', 'createdAt', 'updatedAt'
         ]) &&
         data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 120 &&
+        (!('title' in data) || (data.title is string && data.title.size() >= 2 && data.title.size() <= 120)) &&
         data.position in ['president', 'execom'] &&
         data.active is bool &&
-        data.order is int && data.order >= 0 && data.order <= 1000;
+        data.order is int && data.order >= 0 && data.order <= 1000 &&
+        (!('linkedEmail' in data) || data.linkedEmail is string) &&
+        (!('linkedUid' in data) || data.linkedUid is string);
+    }
+
+    function validEventPayload(data) {
+      return data.keys().hasOnly(['title', 'active', 'createdBy', 'createdAt', 'updatedAt']) &&
+        data.title is string && data.title.size() >= 2 && data.title.size() <= 120 &&
+        data.active is bool;
     }
 
     function validDraftData(campaignId, data) {
@@ -245,6 +260,12 @@ service cloud.firestore {
       allow delete: if admin();
     }
 
+    match /events/{eventId} {
+      allow get, list: if signedIn();
+      allow create, update: if admin() && validEventPayload(request.resource.data);
+      allow delete: if admin();
+    }
+
     match /committees/{committeeId} {
       // The group's leader (ownerUid) always reads their own group; members
       // read the group they belong to. Writes stay with admins and the
@@ -285,6 +306,7 @@ service cloud.firestore {
         resource.data.status != 'archived' &&
         request.resource.data.createdBy == resource.data.createdBy &&
         request.resource.data.createdAt == resource.data.createdAt &&
+        request.resource.data.get('eventId', null) == resource.data.get('eventId', null) &&
         (resource.data.status == 'draft' ||
           (request.resource.data.targetIds == resource.data.targetIds &&
            request.resource.data.criterionIds == resource.data.criterionIds &&
@@ -293,7 +315,8 @@ service cloud.firestore {
            request.resource.data.eligibleCommitteeIds == resource.data.eligibleCommitteeIds &&
            request.resource.data.get('rosterCommitteeId', null) == resource.data.get('rosterCommitteeId', null) &&
            request.resource.data.get('rosterFrozenAt', null) == resource.data.get('rosterFrozenAt', null) &&
-           request.resource.data.get('rosterVersion', null) == resource.data.get('rosterVersion', null))) &&
+           request.resource.data.get('rosterVersion', null) == resource.data.get('rosterVersion', null) &&
+           request.resource.data.get('eligibleVoterCount', null) == resource.data.get('eligibleVoterCount', null))) &&
         request.resource.data.updatedAt == request.time;
       allow delete: if admin() && resource.data.status == 'draft';
 

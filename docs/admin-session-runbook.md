@@ -1,6 +1,6 @@
 # Group Evaluation Admin Runbook
 
-This runbook operates one campaign-scoped group code and its shared roster.
+This runbook operates reusable groups across admin-created event evaluations.
 The facilitator owns the human communication; trusted Vercel routes own state,
 authorization, and roster freezing.
 
@@ -10,11 +10,13 @@ authorization, and roster freezing.
    Spark billing guardrail. Email/Password and anonymous auth must be disabled.
 2. Confirm the server-only `FIREBASE_ADMIN_CREDENTIALS` secret and Vercel Hobby
    quota owner. Never paste it into a browser or ticket.
-3. Seed/verify the campaign, ten rubric rows, eligible group, active code,
-   schedule, timezone, and privacy threshold (`k=5`). Do not put the real code
-   in docs or screenshots.
+3. Create the event in Admin Console, verify the reusable group's ten rubric
+   rows and active code, then have its leader select the event. Do not put the
+   real code in docs or screenshots.
 4. Open the member-facing preview and verify the empty/live roster state. The
    group code is a free Teams-like join key, not a password or admin credential.
+   Prefer the leader/admin **Copy invite link** action; manual code entry is the
+   fallback. The `#join=` fragment is not sent with page requests.
 
 ## Roster check before open
 
@@ -24,16 +26,21 @@ authorization, and roster freezing.
    are no unexpected people.
 3. Keep the campaign in draft/scheduled while correcting membership. The UI
    must tell members that opening freezes this list.
-4. Record a roster review timestamp and operator ID without exporting email or
-   raw profile data.
+4. The leader/admin must check the explicit roster-complete confirmation. The
+   client sends the exact displayed member IDs; the route records confirmation
+   role and timestamp without storing the confirmer UID. If the roster changed,
+   the request fails and the refreshed list must be reviewed again.
 
 ## Open and freeze
 
 1. Call `POST /api/campaigns/<campaignId>/state` with
-   `{ "state": "open" }` using a trusted admin bearer token.
+   `{ "state": "open", "rosterConfirmed": true, "rosterMemberIds": ["<uid>"] }`
+   using a trusted bearer token. Include every active member UID exactly once;
+   the app UI constructs this list from the roster being confirmed.
 2. Verify the response and campaign document include `rosterFrozenAt`,
    `rosterCommitteeId`, `rosterVersion`, frozen `targetIds`, and expected score
-   keys. The target snapshot is now immutable for this campaign.
+   keys, `eligibleVoterCount`, and `eventId`. The target snapshot is now
+   immutable for this event.
 3. Announce the open window and expected completion time. Members should see
    the frozen roster and the same people in their horizontal rail.
 
@@ -44,15 +51,22 @@ authorization, and roster freezing.
 - `open` accepts draft writes and one final submission. `paused` blocks new
   writes while preserving drafts. Use `POST .../state` for both transitions.
 - A scheduled tab may display a roster but cannot write until the server says
-  open. A stale tab must receive a recoverable state message.
+  open. A stale tab for an event the group has switched away from must receive
+  a recoverable reload message and cannot reopen that superseded campaign.
 
 ## Close and results
 
 1. Call the state route with `{ "state": "closed" }` after the announced end.
-2. Fetch `GET /api/campaigns/<campaignId>/results` with an admin bearer token.
-3. Confirm aggregates are target/criterion only, groups/slices below `k=5` are
-   suppressed, and no names, emails, UIDs, roster rows, or raw score arrays are
-   present.
+2. Fetch group results from `GET /api/campaigns/<campaignId>/results`. For club-
+   wide officers, select the event in Admin Console or fetch
+   `GET /api/events/<eventId>/results`.
+3. Confirm aggregates are target/criterion only, groups/slices below `k=5` submitted ballots are
+   suppressed. Event officer results count one ballot per Firebase UID across
+   groups, suppress every criterion independently by its own respondent count,
+   and return no email, UID, roster row, or raw score array.
+   A reusable group switching to another event must not remove this campaign's
+   history; participation comes from its frozen eligible count, drafts, and
+   ballots rather than the group's current campaign pointer.
 4. Store only approved aggregate exports under the retention policy. Do not
    export or screenshot the live roster.
 

@@ -3,7 +3,7 @@
 <!-- impeccable:product-schema 1 -->
 
 **Status:** MVP target and shared product contract (living document)  
-**Last reviewed:** 2026-08-13
+**Last reviewed:** 2026-08-15
 
 ## Platform and cost
 
@@ -27,7 +27,7 @@ not current requirements.
 - **Club-wide person:** an officer in `globalTargets` who is evaluated by every
   group. Facilitators manage this list once; open appends it to each roster.
 - **Group leader:** the member who created a group, recorded as
-  `committees/{groupId}.ownerUid`. They share that group's code, watch the
+  `committees/{groupId}.ownerUid`. They share that group's invite link or code, watch the
   roster fill, and open/pause/close that group's evaluation themselves. Their
   authority covers their own groups only.
 - **Facilitator/admin:** trusted account with the same powers over every group,
@@ -41,8 +41,11 @@ network.
 
 1. Access starts with **Continue with Google**. Email/password, anonymous auth,
    and an in-app registration form are not supported.
-2. After Google auth, a member without a profile manually enters a full name +
-   group code. The field starts blank instead of copying the Google display
+2. A leader normally shares a client-side invite link in the form
+   `/#join=CODE`. Its fragment is not sent in HTTP requests or referrers. After
+   Google auth, the join dialog uses that code automatically; manual code entry
+   remains available. A member without a profile also enters a full name. The
+   name field starts blank instead of copying the Google display
    name, and shared client/server validation requires first and last name parts.
    The trusted `POST /api/groups/join` route validates the bearer token and
    active code, writes the private profile on the first join, and adds both
@@ -76,6 +79,8 @@ network.
 
 - Campaign states are `draft`, `scheduled`, `open`, `paused`, `closed`, and
   `archived`. Store UTC; display Asia/Manila with an explicit timezone.
+- An explicit open can supersede a future start, but never a configured end.
+  The browser and Firestore Rules both stop scoring at that deadline.
 - Every open eligible member evaluates every frozen target. The horizontal
   member rail is an enhancement; explicit navigation remains available.
 - The default rubric has ten supplied criteria, each an integer 1–10 score:
@@ -94,7 +99,11 @@ network.
   `reviewAcknowledged: true`; `campaignId + uid` is the immutable idempotency
   key.
 - `GET /api/campaigns/[campaignId]/results` returns aggregate target/criterion
-  metrics only. Suppress population and committee/group slices below `k=5`. A
+  metrics only. Suppress population and committee/group slices below `k=5`.
+  This means five distinct members must submit ballots; it does not mean five
+  people must appear in the roster being evaluated. Groups with fewer than five
+  eligible respondents can run and submit, but their score aggregates remain
+  hidden under the current privacy policy. A
   separate `progress` block returns eligible/started/submitted counts
   unsuppressed, because a leader must know whether the group has finished
   before closing; it carries no score and never names a respondent.

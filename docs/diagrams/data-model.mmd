@@ -3,6 +3,9 @@ erDiagram
   AUTH_USER ||--o| USER_PROFILE : "private"
   GROUP ||--o{ GROUP_MEMBER : contains
   GROUP ||--o{ JOIN_CODE : shares
+  EVENT ||--o{ CAMPAIGN : scopes
+  GROUP ||--o{ CAMPAIGN : reuses
+  GLOBAL_TARGET ||--o{ CAMPAIGN_TARGET : "snapshots on open"
   CAMPAIGN ||--o{ CAMPAIGN_TARGET : freezes
   CAMPAIGN ||--o{ DRAFT : owns
   CAMPAIGN ||--o{ BALLOT : owns
@@ -12,12 +15,14 @@ erDiagram
   GROUP_MEMBER ||--o| CAMPAIGN_TARGET : "copied on open"
 
   AUTH_USER { string uid PK }
-  USER_PROFILE { string uid PK string email string groupId string joinCodeId }
-  GROUP { string id PK string name boolean active }
+  USER_PROFILE { string uid PK string email string displayName }
+  GROUP { string id PK string name boolean active string currentEventId }
+  EVENT { string id PK string title boolean active }
+  GLOBAL_TARGET { string id PK string displayName string title string linkedUid boolean active }
   GROUP_MEMBER { string uid PK string displayName string position boolean active string joinedAt string joinedByCodeId }
   JOIN_CODE { string id PK string campaignId string groupId boolean active string expiresAt }
-  CAMPAIGN { string id PK string status string groupId string rosterFrozenAt int rosterVersion int rubricVersion int minRespondents }
-  CAMPAIGN_TARGET { string id PK string displayName string position int order boolean active }
+  CAMPAIGN { string id PK string status string groupId string eventId string endsAt string rosterFrozenAt int rosterVersion int rubricVersion int minRespondents }
+  CAMPAIGN_TARGET { string id PK string displayName string position string customTitle int order boolean active }
   DRAFT { string uid PK string campaignId string state json answers json touchedScoreKeys }
   BALLOT { string uid PK string campaignId string rubricVersion json answers string submittedAt }
   AGGREGATE { string targetId string criterionId int n float mean boolean suppressed }

@@ -4,6 +4,122 @@ This changelog records product/documentation decisions and implementation
 milestones. It is intentionally honest about what is a target versus what is
 verified in the running app.
 
+## 2026-08-15 — PR #3 review follow-up
+
+### Fixed
+
+- Invite fragments are observed after initial page load, and leaders now share
+  only the group's current active, unexpired code through an authenticated
+  leader/admin route rather than historical membership metadata.
+- Every campaign lifecycle obeys its configured deadline. Closed campaigns are
+  final even when an old draft lacks freeze metadata, and the state route rejects
+  an open request after the deadline before it can freeze or update the roster.
+- Legacy seeded groups can recover their campaign pointer from their join code;
+  new seeds write the pointer to the committee document as well. ADC operator
+  credentials now require and resolve an explicit Firebase resource project.
+- The mobile score scroller selects the number physically centered in its
+  viewport, including at responsive widths, and admin event selection is scoped
+  to the currently managed group.
+- Profile rename reuses first-and-last-name validation, linked officer UIDs no
+  longer fall back to a same-name member in another group, and only an exact
+  singleton President title receives the president classification.
+- PostHog's pre-send privacy filter removes all URL, path, host, referrer, and
+  hash properties, protecting invite fragments on explicit analytics events.
+- Opening now binds the leader/admin confirmation to the exact active member
+  UID set shown in the dialog. If anybody joins or leaves before the request is
+  committed, the route rejects it and refreshes the roster for confirmation.
+- Reusable-group event selection rejects archived campaigns and keeps its core
+  campaign switch transactional while moving membership/code pointer fan-out
+  to retryable bulk writes, avoiding Firestore's transaction write ceiling.
+- Historical event results now derive eligibility from the frozen campaign and
+  its drafts/ballots instead of the group's current campaign pointer. Switching
+  the reusable group to a later event no longer hides or duplicates old ratings.
+- Group and event lists refresh when a leader opens a group, invite fragments
+  remount the join dialog reliably, and joins resolve the group's current event
+  campaign rather than treating an older invite pointer as authoritative.
+- Group renames now commit the authoritative name first and update membership
+  and invite labels through retryable bulk writes, so large supported rosters do
+  not exceed Firestore's transaction limit.
+- Global-officer event results apply the five-respondent privacy threshold to
+  every criterion independently, including when groups use different rubric
+  IDs. Event campaigns inherit a configured closing deadline only while it is
+  still in the future, so an expired event cannot disable the next one.
+- Legacy officer-name deduplication now links only an exact unique roster match.
+  If two members share an unlinked officer's name, the officer remains a
+  separate frozen target instead of being assigned to an arbitrary account.
+- Opening now rechecks the reusable group's current campaign pointer inside the
+  state transaction, so a stale tab cannot reopen a superseded event. Campaign
+  `eventId` is immutable from creation in Firestore Rules, protecting historical
+  ballots from being moved between event aggregates.
+- Profile rename commits the authoritative private name first, then updates
+  existing roster copies through bounded reads and retryable bulk writes. An
+  account with hundreds of group memberships no longer exceeds the transaction
+  write ceiling.
+
+### Verified
+
+- Production build, TypeScript, lint, and 33 tests pass.
+
+## 2026-08-15 — Event evaluations, reusable groups, inline scoring, and private analytics
+
+### Added
+
+- Admin-created events and deterministic one-campaign-per-group/event selection
+  let a group reuse its invite, members, and ten criteria without mixing ratings
+  between events.
+- Opening a new event requires an explicit leader/admin roster confirmation,
+  recorded without a user identifier. A closed event campaign cannot reopen.
+- Global officers now accept free-form titles and an optional verified Google
+  account link. Event results show every criterion average and one overall
+  average, count a Google UID once per event across groups, and remain hidden
+  below five unique respondents.
+- Group leaders/admins can rename a reusable group. Signed-in members can rename
+  their full name for future event snapshots.
+- Group creation now immediately presents its invite link and fallback code.
+- PostHog product analytics is configured for US Cloud in local, Preview, and
+  Production environments with fixed lifecycle events only. Autocapture, URLs,
+  replay, exceptions, text, attributes, scores, names, emails, IDs, and codes
+  are excluded.
+
+### Changed
+
+- The score popup is replaced by a horizontal snap scroller on each criterion.
+  It centers the selected score, reveals only the nearest numbers at each side,
+  and keeps the live value visible at the right; keyboard arrows/Home/End remain available.
+- Sidebar group rows now use a stable group icon instead of a disclosure chevron.
+- “Research and Development Committee” replaces the publicity placeholder.
+- The redundant “Are you an admin?” access-page disclosure is removed because
+  every role uses the same Google sign-in and claims decide the destination.
+
+## 2026-08-15 — Shareable group invites and post-merge PR #2 fixes
+
+### Added
+
+- Leaders and admins can copy a `/#join=CODE` invite link. The URL fragment
+  stays client-side, survives Google sign-in, and pre-fills the join dialog;
+  manual code entry remains available.
+- Product, architecture, role-flow, and accessibility documentation now define
+  invite-link handling and clarify that the five-person privacy threshold means
+  five submitted ballots, not five evaluation targets.
+- Create-group examples now use “Research and Development Committee” in both
+  member and admin forms.
+
+### Fixed
+
+- Standard well-known Application Default Credentials from
+  `gcloud auth application-default login` are no longer rejected merely because
+  no project environment variable is set.
+- Explicit opening retains the configured closing deadline, and Rules reject
+  writes after it even for legacy manual-open overrides.
+- A member waiting on a legacy scheduled campaign automatically transitions
+  from the roster to scoring when its start time passes.
+
+### Verified
+
+- Production build, TypeScript, lint, 27 tests, the Impeccable detector, and
+  desktop/390px browser checks pass with no runtime overlay, console errors, or
+  horizontal overflow.
+
 ## 2026-08-15 — PR #2 review follow-up
 
 ### Fixed

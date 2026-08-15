@@ -3,8 +3,8 @@ stateDiagram-v2
   Draft: group code + live roster
   Draft --> Scheduled: schedule saved
   Scheduled: read-only; freeze explanation
-  Scheduled --> Open: POST state open
-  Draft --> Open: admin opens early
+  Scheduled --> Open: POST state open + current campaign check
+  Draft --> Open: leader/admin confirms current event
   Open: copy active group members + freeze roster
   Open --> Paused: POST state paused
   Paused: no new score writes; frozen list unchanged
@@ -13,6 +13,8 @@ stateDiagram-v2
   Paused --> Closed: close
   Closed --> Archived: retention policy
   note right of Open
+    exact rosterMemberIds rechecked before freeze
     rosterFrozenAt, rosterCommitteeId,
-    rosterVersion, targetIds and expectedScoreKeys
+    rosterVersion, eligibleVoterCount,
+    targetIds and expectedScoreKeys
   end note

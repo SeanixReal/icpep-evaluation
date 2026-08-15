@@ -13,7 +13,6 @@ export function AccessView({
   busy: boolean;
   error: string;
 }) {
-  const [adminNote, setAdminNote] = useState(false);
   return (
     <main className="access" id="main-content">
       <div className="access-card">
@@ -31,16 +30,6 @@ export function AccessView({
           <Image src="/brand/google-g-logo.png" alt="" width={18} height={18} />
           {busy ? "Opening Google…" : "Continue with Google"}
         </button>
-        <div className="access-foot">
-          <button className="link-quiet" type="button" onClick={() => setAdminNote((open) => !open)}>
-            Are you an admin?
-          </button>
-        </div>
-        {adminNote ? (
-          <p className="notice notice--info" style={{ marginTop: 12 }} role="status">
-            Sign in the same way. The console appears in your sidebar.
-          </p>
-        ) : null}
       </div>
     </main>
   );
@@ -52,6 +41,7 @@ export function AccessView({
  */
 export function JoinGroupDialog({
   needsName,
+  initialJoinCode = "",
   busy,
   error,
   onClose,
@@ -59,6 +49,7 @@ export function JoinGroupDialog({
   onCreate,
 }: {
   needsName: boolean;
+  initialJoinCode?: string;
   busy: boolean;
   error: string;
   onClose: () => void;
@@ -67,14 +58,19 @@ export function JoinGroupDialog({
 }) {
   const [mode, setMode] = useState<"join" | "create">("join");
   const [fullName, setFullName] = useState("");
-  const [joinCode, setJoinCode] = useState("");
+  const [joinCode, setJoinCode] = useState(initialJoinCode);
+  const [usingInvite, setUsingInvite] = useState(Boolean(initialJoinCode));
   const [groupName, setGroupName] = useState("");
   const firstFieldRef = useRef<HTMLInputElement>(null);
+  const joinCodeRef = useRef<HTMLInputElement>(null);
+  const primaryActionRef = useRef<HTMLButtonElement>(null);
   const creating = mode === "create";
+  const inviteReady = !creating && usingInvite;
 
   useEffect(() => {
-    firstFieldRef.current?.focus();
-  }, [mode]);
+    if (inviteReady && !needsName) primaryActionRef.current?.focus();
+    else firstFieldRef.current?.focus();
+  }, [inviteReady, mode, needsName]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -134,14 +130,36 @@ export function JoinGroupDialog({
                   maxLength={120}
                   value={groupName}
                   onChange={(event) => setGroupName(event.target.value)}
-                  placeholder="Publicity Committee"
+                  placeholder="Research and Development Committee"
                 />
               </label>
+            ) : inviteReady ? (
+              <div className="invite-ready" role="status">
+                <span className="invite-ready-mark" aria-hidden="true"><Icon name="link" size={18} /></span>
+                <span>
+                  <strong>Invite link ready</strong>
+                  <small>No code to type.</small>
+                </span>
+                <button
+                  className="link-quiet"
+                  type="button"
+                  onClick={() => {
+                    setUsingInvite(false);
+                    setJoinCode("");
+                    window.requestAnimationFrame(() => joinCodeRef.current?.focus());
+                  }}
+                >
+                  Use a different code
+                </button>
+              </div>
             ) : (
               <label className="field">
                 <span>Group code</span>
                 <input
-                  ref={needsName ? undefined : firstFieldRef}
+                  ref={(element) => {
+                    joinCodeRef.current = element;
+                    if (!needsName) firstFieldRef.current = element;
+                  }}
                   className="input input--code"
                   required
                   autoComplete="off"
@@ -163,11 +181,77 @@ export function JoinGroupDialog({
           </div>
           <div className="dialog-foot">
             <button className="btn" type="button" onClick={onClose}>Cancel</button>
-            <button className="btn btn--primary" type="submit" disabled={busy}>
+            <button ref={primaryActionRef} className="btn btn--primary" type="submit" disabled={busy}>
               {busy ? (creating ? "Creating…" : "Joining…") : creating ? "Create group" : "Join group"}
             </button>
           </div>
         </form>
+      </div>
+    </div>
+  );
+}
+
+export function ShareInviteDialog({
+  groupName,
+  joinCode,
+  inviteUrl,
+  onClose,
+}: {
+  groupName: string;
+  joinCode: string;
+  inviteUrl: string;
+  onClose: () => void;
+}) {
+  const [copied, setCopied] = useState<"link" | "code" | "">("");
+  const closeRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    closeRef.current?.focus();
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  const copy = async (value: string, kind: "link" | "code") => {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopied(kind);
+    } catch {
+      setCopied("");
+    }
+  };
+
+  return (
+    <div className="dialog-backdrop" role="presentation" onMouseDown={(event) => {
+      if (event.target === event.currentTarget) onClose();
+    }}>
+      <div className="dialog" role="dialog" aria-modal="true" aria-labelledby="share-invite-title">
+        <div className="dialog-head">
+          <div>
+            <h2 id="share-invite-title">{groupName} is ready</h2>
+            <p>Share the link with members. The code remains available as a fallback.</p>
+          </div>
+        </div>
+        <div className="dialog-body">
+          <label className="field">
+            <span>Invite link</span>
+            <input className="input" value={inviteUrl} readOnly onFocus={(event) => event.currentTarget.select()} />
+          </label>
+          <button className="btn btn--primary btn--block" type="button" onClick={() => void copy(inviteUrl, "link")}>
+            <Icon name="link" size={16} />{copied === "link" ? "Invite link copied" : "Copy invite link"}
+          </button>
+          <div className="code-row">
+            <code className="code">{joinCode}</code>
+            <button className="btn" type="button" onClick={() => void copy(joinCode, "code")}>
+              <Icon name="copy" size={14} />{copied === "code" ? "Code copied" : "Copy code"}
+            </button>
+          </div>
+        </div>
+        <div className="dialog-foot">
+          <button ref={closeRef} className="btn btn--primary" type="button" onClick={onClose}>Open group</button>
+        </div>
       </div>
     </div>
   );

@@ -147,17 +147,19 @@ export function effectiveCampaignStatus(
 ): CampaignStatus {
   if (window.status === "archived") return "archived";
   if (window.manualOverride === "closed") return "closed";
+  const current = toMillis(now);
+  const start = toMillis(window.startsAt);
+  const end = toMillis(window.endsAt);
+  // Every non-archived lifecycle state obeys the response deadline. This also
+  // repairs legacy paused/draft records that were left behind after closing.
+  if (current != null && end != null && current >= end) return "closed";
   if (window.manualOverride === "paused") return "paused";
   if (window.manualOverride === "open") return "open";
   if (window.status === "draft") return "draft";
   if (window.status === "paused") return "paused";
   if (window.status === "closed") return "closed";
 
-  const current = toMillis(now);
-  const start = toMillis(window.startsAt);
-  const end = toMillis(window.endsAt);
   if (current != null && start != null && current < start) return "scheduled";
-  if (current != null && end != null && current >= end) return "closed";
   if (window.status === "scheduled") {
     return start == null || current == null || current >= start ? "open" : "scheduled";
   }
