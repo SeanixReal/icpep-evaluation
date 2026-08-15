@@ -723,16 +723,6 @@ export default function Home() {
         onSignOut={handleSignOut}
       />
 
-      <BottomNav
-        view={view}
-        canAdmin={adminClaim}
-        hasActiveGroup={Boolean(activeGroupId)}
-        onGroups={() => setView("dashboard")}
-        onScoring={() => { if (activeGroupId) void openGroup(activeGroupId); }}
-        onAdmin={() => { setView("admin"); void loadAdmin(); }}
-        onMore={() => setMenuOpen(true)}
-      />
-
       <div className="main">
         <TopBar onMenu={() => setMenuOpen(true)} />
         <main className="page" id="main-content">
@@ -927,6 +917,19 @@ export default function Home() {
             </>
           )}
         </main>
+
+        {/* Inside the content column, never a child of the .app grid: a third
+            grid item would claim the content cell and push .main to row two
+            whenever the bar is not display:none. */}
+        <BottomNav
+          view={view}
+          canAdmin={adminClaim}
+          hasActiveGroup={Boolean(activeGroupId)}
+          onGroups={() => setView("dashboard")}
+          onScoring={() => { if (activeGroupId) void openGroup(activeGroupId); }}
+          onAdmin={() => { setView("admin"); void loadAdmin(); }}
+          onMore={() => setMenuOpen(true)}
+        />
       </div>
 
       {joinOpen ? (
