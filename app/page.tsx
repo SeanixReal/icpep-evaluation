@@ -48,6 +48,7 @@ import {
   saveCampaignDraft,
   selectGroupEvent,
   setGlobalTargetActive,
+  setGroupArchived,
   setGroupInviteActive,
   type GroupInvite,
   signInWithGoogle,
@@ -822,6 +823,8 @@ export default function Home() {
               })}
               onSetUserMembership={(uid, groupId, active) => void adminAction(() =>
                 setUserGroupMembership(uid, groupId, active))}
+              onArchiveGroup={(groupId, archived) => void adminAction(() =>
+                setGroupArchived(groupId, archived))}
               onLinkOfficer={(uid, targetId) => void adminAction(async () => {
                 // Moving a link is two writes: one account may only back one
                 // officer record, so the old seat is cleared before the new one

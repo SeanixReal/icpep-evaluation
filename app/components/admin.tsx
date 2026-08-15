@@ -204,6 +204,7 @@ function PeopleDirectory({
                       <span className="chip chip--ok">{user.globalTargetTitle ?? "Club-wide"}</span>
                     ) : null}
                     {!user.signedInEver && !degraded ? <span className="chip chip--warn">No account</span> : null}
+                    {user.signedInEver && !user.onboarded ? <span className="chip chip--warn">Not joined</span> : null}
                     {!user.admin && !user.globalTargetId && user.signedInEver && !degraded ? <span className="chip">Member</span> : null}
                   </span>
                 </td>
@@ -297,6 +298,7 @@ export function AdminConsole({
   onSetUserAdmin,
   onSetUserMembership,
   onLinkOfficer,
+  onArchiveGroup,
 }: {
   groups: readonly CommitteeRecord[];
   joinCodes: readonly JoinCodeRecord[];
@@ -329,6 +331,7 @@ export function AdminConsole({
   onSetUserAdmin: (uid: string, admin: boolean) => void;
   onSetUserMembership: (uid: string, groupId: string, active: boolean) => void;
   onLinkOfficer: (uid: string, targetId: string | null) => void;
+  onArchiveGroup: (groupId: string, archived: boolean) => void;
 }) {
   const [groupName, setGroupName] = useState("");
   const [personName, setPersonName] = useState("");
@@ -502,16 +505,26 @@ export function AdminConsole({
                         </span>
                       ) : <span className="chip chip--warn">No code</span>}
                     </td>
-                    <td>{group.active ? "Active" : "Inactive"}</td>
+                    <td>{group.active ? "Active" : <span className="chip chip--warn">Archived</span>}</td>
                     <td className="num">
-                      <button
-                        className="btn btn--sm"
-                        type="button"
-                        onClick={() => onSelectGroup(group.id)}
-                        aria-pressed={group.id === selectedGroupId}
-                      >
-                        {group.id === selectedGroupId ? "Selected" : "Manage"}
-                      </button>
+                      <span className="user-actions">
+                        <button
+                          className="btn btn--sm"
+                          type="button"
+                          onClick={() => onSelectGroup(group.id)}
+                          aria-pressed={group.id === selectedGroupId}
+                        >
+                          {group.id === selectedGroupId ? "Selected" : "Manage"}
+                        </button>
+                        <button
+                          className={group.active ? "btn btn--danger btn--sm" : "btn btn--sm"}
+                          type="button"
+                          disabled={busy}
+                          onClick={() => onArchiveGroup(group.id, group.active !== false)}
+                        >
+                          {group.active ? "Archive" : "Restore"}
+                        </button>
+                      </span>
                     </td>
                   </tr>
                 );

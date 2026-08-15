@@ -291,3 +291,37 @@ test("the score picker is a frosted track with a lit selection", async () => {
     assert.ok(declarations.length >= 3, `${token} needs a light and a dark value`);
   }
 });
+
+test("the people directory is built from Auth, not from who finished joining", async () => {
+  const users = await source("app/api/users/route.ts");
+  const admin = await source("app/components/admin.tsx");
+
+  // A profile document is only written at join time, so listing profiles
+  // hides everyone who signed in and stopped there.
+  assert.match(users, /listUsers\(AUTH_PAGE_SIZE, pageToken\)/);
+  assert.match(users, /\[\.\.\.new Set\(\[\.\.\.authById\.keys\(\), \.\.\.profileById\.keys\(\)\]\)\]/);
+  // Falling back to profiles keeps the directory populated when Auth is
+  // unreadable, instead of returning an empty list that reads as "nobody".
+  assert.match(users, /accessUnavailable\s*\?\s*\[\.\.\.profileById\.keys\(\)\]/);
+  assert.match(users, /onboarded: profileById\.has\(uid\)/);
+  assert.match(admin, /Not joined/);
+});
+
+test("archiving a group deactivates it and never deletes its results", async () => {
+  const archive = await source("app/api/groups/[groupId]/archive/route.ts");
+  assert.match(archive, /requireAdminClaim\(token\)/);
+  assert.match(archive, /groupRef\.update\(\{ active, updatedAt/);
+  // Deleting would orphan campaigns whose results are still readable.
+  assert.doesNotMatch(archive, /\.delete\(\)/);
+  // A group nobody can score is not a group anybody should still be joining.
+  assert.match(archive, /where\("committeeId", "==", groupId\)/);
+});
+
+test("the avatar keeps its own layout inside the sidebar user block", async () => {
+  const css = await source("app/globals.css");
+  // `.rail-user span` is one class plus one element, which outranks `.avatar`
+  // and forced the initials block-level, quietly disabling their centring.
+  assert.doesNotMatch(css, /^\.rail-user span \{/m);
+  assert.match(css, /\.rail-user div span \{[\s\S]*?display: block/);
+  assert.match(css, /\.avatar \{[\s\S]*?display: grid; place-items: center/);
+});

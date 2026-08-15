@@ -168,7 +168,10 @@ p { margin: 0; }
 }
 .rail-user div { min-width: 0; }
 .rail-user strong { display: block; font-size: 0.8125rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rail-user span { display: block; color: var(--muted); font-size: 0.75rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Scoped to the name block. A bare `.rail-user span` also matched the avatar,
+   and at one class plus one element it outranked `.avatar`, forcing it to
+   display:block — which silently disabled its centring. */
+.rail-user div span { display: block; color: var(--muted); font-size: 0.75rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .topbar { display: none; }
 
