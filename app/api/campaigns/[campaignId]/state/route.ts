@@ -175,7 +175,11 @@ export async function POST(request: Request, context: RouteContext): Promise<Nex
         // someone with the same name already joined this group so nobody is
         // listed twice.
         const globalSnapshot = await transaction.get(db.collection("globalTargets").where("active", "==", true));
-        const memberByName = new Map(members.map((member) => [member.displayName.toLowerCase(), member.uid]));
+        const memberUidsByName = new Map<string, string[]>();
+        for (const member of members) {
+          const key = member.displayName.toLowerCase();
+          memberUidsByName.set(key, [...(memberUidsByName.get(key) ?? []), member.uid]);
+        }
         const memberUids = new Set(members.map((member) => member.uid));
         const matchedMemberUids = new Set<string>();
         const globalPeople: { id: string; displayName: string; title: string; position: "president" | "execom"; order: number; memberUid?: string }[] = [];
@@ -189,9 +193,10 @@ export async function POST(request: Request, context: RouteContext): Promise<Nex
           // not in this group. Name matching is only a legacy fallback for
           // global records that have never been linked to a Google account.
           const hasLinkedUid = typeof data.linkedUid === "string" && data.linkedUid.length > 0;
+          const legacyNameMatches = memberUidsByName.get(displayName.toLowerCase()) ?? [];
           const linkedMemberUid = hasLinkedUid
             ? memberUids.has(data.linkedUid) ? data.linkedUid : undefined
-            : memberByName.get(displayName.toLowerCase());
+            : legacyNameMatches.length === 1 ? legacyNameMatches[0] : undefined;
           const memberUid = linkedMemberUid && !matchedMemberUids.has(linkedMemberUid) ? linkedMemberUid : undefined;
           if (memberUid) matchedMemberUids.add(memberUid);
           globalPeople.push({

@@ -82,7 +82,8 @@ test("events isolate reusable group campaigns and deduplicate officer ballots by
   assert.match(state, /Select an event before opening this evaluation/);
   assert.match(state, /positionTitle/);
   assert.match(selection, /codeCampaignId/);
-  assert.match(selection, /timestampMillis\(rubricSource\.endsAt\)/);
+  assert.match(selection, /const sourceEndsAt = timestampMillis\(rubricSource\.endsAt\)/);
+  assert.match(selection, /sourceEndsAt !== null && sourceEndsAt > Date\.now\(\)/);
 });
 
 test("rename routes update reusable records without rewriting frozen targets", async () => {
@@ -147,6 +148,8 @@ test("event reuse binds roster confirmation and preserves scalable historical el
   assert.match(page, /loadCampaignWorkspace\(membership\.campaignId\),\s*listEvents\(\)/);
   assert.match(state, /frozenMemberIds[\s\S]*confirmedMemberIds/);
   assert.match(state, /eligibleVoterCount: members\.length/);
+  assert.match(state, /legacyNameMatches\.length === 1 \? legacyNameMatches\[0\] : undefined/);
+  assert.doesNotMatch(state, /memberByName\.get/);
   assert.match(selection, /status === "archived"/);
   assert.match(selection, /db\.bulkWriter\(\)/);
   assert.match(joining, /safeId\(committee\.campaignId\)/);

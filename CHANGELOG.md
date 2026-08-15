@@ -42,8 +42,11 @@ verified in the running app.
   not exceed Firestore's transaction limit.
 - Global-officer event results apply the five-respondent privacy threshold to
   every criterion independently, including when groups use different rubric
-  IDs. Event campaigns also inherit a valid configured closing deadline from
-  their source campaign.
+  IDs. Event campaigns inherit a configured closing deadline only while it is
+  still in the future, so an expired event cannot disable the next one.
+- Legacy officer-name deduplication now links only an exact unique roster match.
+  If two members share an unlinked officer's name, the officer remains a
+  separate frozen target instead of being assigned to an arbitrary account.
 
 ### Verified
 

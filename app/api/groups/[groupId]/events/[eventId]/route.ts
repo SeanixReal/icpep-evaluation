@@ -99,6 +99,7 @@ export async function POST(request: Request, context: RouteContext): Promise<Nex
       );
       if (!selectedCampaignSnapshot.exists &&
           (criteria.length !== 10 || !criterionIds.every((id, index) => criteria[index]?.id === id))) conflict();
+      const sourceEndsAt = timestampMillis(rubricSource.endsAt);
 
       if (!selectedCampaignSnapshot.exists) {
         transaction.create(campaignRef, {
@@ -114,7 +115,7 @@ export async function POST(request: Request, context: RouteContext): Promise<Nex
           minRespondents: Number.isInteger(rubricSource.minRespondents) && Number(rubricSource.minRespondents) >= 5
             ? rubricSource.minRespondents
             : 5,
-          ...(timestampMillis(rubricSource.endsAt) == null ? {} : { endsAt: rubricSource.endsAt }),
+          ...(sourceEndsAt !== null && sourceEndsAt > Date.now() ? { endsAt: rubricSource.endsAt } : {}),
           rosterVersion: 1,
           status: "draft",
           manualOverride: null,

@@ -36,7 +36,9 @@ results route check `ownerUid` server-side; the client only carries the token.
 **Club-wide people** are officers with free-form titles such as President,
 Ex-President, or VP for Research. An admin may link an officer to a Google
 account after it signs in once. Linked officers appear only once if they also
-belong to a group. Admin Console → Events shows their per-criterion and overall
+belong to a group. For older unlinked officer records, automatic name matching
+is used only when exactly one group member has that name; ambiguous matches stay
+separate. Admin Console → Events shows their per-criterion and overall
 average for one event; one Google UID contributes at most once to those global
 results even if it belongs to several groups.
 
@@ -64,7 +66,7 @@ Firebase supplies identity and data:
 | `GET /api/groups/[groupId]/invite` | that group's leader, or admin | Returns the current active, unexpired invite code for sharing. |
 | `POST /api/profile` | signed-in account | Renames the private profile and future-event roster copies. |
 | `POST /api/events` | admin | Creates an event. |
-| `POST /api/groups/[groupId]/events/[eventId]` | that group's leader, or admin | Selects or creates the one isolated campaign for the group/event pair, preserving its configured deadline; archived campaigns cannot be selected. |
+| `POST /api/groups/[groupId]/events/[eventId]` | that group's leader, or admin | Selects or creates the one isolated campaign for the group/event pair, preserving a still-future configured deadline; archived campaigns cannot be selected. |
 | `GET /api/events/[eventId]/results` | admin | Global-officer criterion and overall averages, deduplicated by UID; every criterion is independently suppressed below `k=5`. |
 | `POST /api/global-targets` | admin | Adds an officer with a free-form title and optional verified Google-account link. |
 | `POST /api/campaigns/[campaignId]/state` | that group's leader, or admin | `open` / `paused` / `closed`. First open sends the exact confirmed member IDs and freezes that roster. |

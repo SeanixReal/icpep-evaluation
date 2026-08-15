@@ -35,7 +35,8 @@ Vercel Function usage is metered separately.
   transactionally; retryable BulkWriter fan-out then refreshes current-view
   hints for any roster size without consuming the transaction write ceiling.
   A valid source-campaign `endsAt` is inherited by a newly created event
-  campaign, so selecting an event cannot silently remove its closing deadline.
+  campaign only while it is still in the future; an expired deadline is not
+  allowed to make the next event impossible to open.
 - `POST /api/groups/[groupId]` — leader/admin rename; updates membership and
   code labels without rewriting frozen targets. The authoritative group name
   commits first, followed by idempotent BulkWriter label fan-out.
@@ -83,6 +84,9 @@ Vercel Function usage is metered separately.
   reusable group points at a later event.
 - **Frozen target:** campaign snapshot of a group member. Edits after open create
   a new campaign/version; they do not reinterpret ballots.
+- **Global officer identity:** a private linked UID is authoritative. Legacy
+  name fallback deduplicates only one exact roster match; zero or multiple
+  matches keep an independent officer target so attribution is deterministic.
 - **Draft:** one private resumable score map per member/campaign.
 - **Ballot:** one immutable confidential record keyed by campaign + Firebase UID.
 - **Aggregate:** target/criterion mean/distribution with `k=5` suppression; no
