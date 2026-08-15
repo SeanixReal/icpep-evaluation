@@ -43,6 +43,7 @@ import {
   removeGlobalTarget,
   setUserAdmin,
   setUserGroupMembership,
+  transferGroupLeadership,
   renameCurrentProfile,
   renameGroup,
   saveCampaignDraft,
@@ -575,6 +576,41 @@ export default function Home() {
     }
   };
 
+  const handleRemoveMember = async (uid: string, displayName: string) => {
+    if (!activeGroupId) return;
+    if (!window.confirm(`Remove ${displayName} from this group? They stop being able to score.`)) return;
+    setLeaderBusy(true);
+    setGroupError("");
+    try {
+      await setUserGroupMembership(uid, activeGroupId, false);
+      captureAnalytics("member_removed");
+      await openGroup(activeGroupId);
+    } catch (error) {
+      setGroupError(friendlyError(error, "That person wasn't removed."));
+    } finally {
+      setLeaderBusy(false);
+    }
+  };
+
+  const handleTransferLeadership = async (uid: string, displayName: string) => {
+    if (!activeGroupId) return;
+    // Handing over is one-way for the person doing it: afterwards they are an
+    // ordinary member and cannot take it back themselves.
+    if (!window.confirm(`Make ${displayName} the leader of this group? You will become a regular member.`)) return;
+    setLeaderBusy(true);
+    setGroupError("");
+    try {
+      await transferGroupLeadership(activeGroupId, uid);
+      captureAnalytics("leadership_transferred");
+      setMemberships(await listMyGroups());
+      await openGroup(activeGroupId);
+    } catch (error) {
+      setGroupError(friendlyError(error, "Leadership wasn't transferred."));
+    } finally {
+      setLeaderBusy(false);
+    }
+  };
+
   const handleToggleJoinCode = async (active: boolean) => {
     if (!activeGroupId) return;
     setLeaderBusy(true);
@@ -971,7 +1007,15 @@ export default function Home() {
                       : campaignState === "archived" ? "This evaluation is no longer available."
                       : "Scoring hasn't started yet."}
                   </p>
-                  <RosterPanel members={members} frozen={Boolean(campaign?.rosterFrozenAt)} />
+                  <RosterPanel
+                    members={members}
+                    frozen={Boolean(campaign?.rosterFrozenAt)}
+                    ownerUid={groupOwnerUid}
+                    manageable={leadsActiveGroup}
+                    busy={leaderBusy}
+                    onRemove={(uid, name) => void handleRemoveMember(uid, name)}
+                    onTransfer={(uid, name) => void handleTransferLeadership(uid, name)}
+                  />
                 </>
               )}
             </>
