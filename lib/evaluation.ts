@@ -150,9 +150,9 @@ export function effectiveCampaignStatus(
   const current = toMillis(now);
   const start = toMillis(window.startsAt);
   const end = toMillis(window.endsAt);
-  // A manual open may bypass a future start, but it must never bypass the
-  // privacy/response deadline. This also repairs legacy open overrides.
-  if (window.manualOverride === "open" && current != null && end != null && current >= end) return "closed";
+  // Every non-archived lifecycle state obeys the response deadline. This also
+  // repairs legacy paused/draft records that were left behind after closing.
+  if (current != null && end != null && current >= end) return "closed";
   if (window.manualOverride === "paused") return "paused";
   if (window.manualOverride === "open") return "open";
   if (window.status === "draft") return "draft";
@@ -160,7 +160,6 @@ export function effectiveCampaignStatus(
   if (window.status === "closed") return "closed";
 
   if (current != null && start != null && current < start) return "scheduled";
-  if (current != null && end != null && current >= end) return "closed";
   if (window.status === "scheduled") {
     return start == null || current == null || current >= start ? "open" : "scheduled";
   }

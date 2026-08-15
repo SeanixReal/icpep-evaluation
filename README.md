@@ -60,6 +60,7 @@ Firebase supplies identity and data:
 | `POST /api/groups/join` | any signed-in member | Joins a group by code. Creates the profile on the first join. |
 | `POST /api/groups` | any signed-in member | Creates a group with its evaluation, rubric, and code. Caller becomes its leader. |
 | `POST /api/groups/[groupId]` | that group's leader, or admin | Renames a reusable group and its membership/code labels. |
+| `GET /api/groups/[groupId]/invite` | that group's leader, or admin | Returns the current active, unexpired invite code for sharing. |
 | `POST /api/profile` | signed-in account | Renames the private profile and future-event roster copies. |
 | `POST /api/events` | admin | Creates an event. |
 | `POST /api/groups/[groupId]/events/[eventId]` | that group's leader, or admin | Selects or creates the one isolated campaign for the group/event pair. |
@@ -189,8 +190,10 @@ only after its roster is ready, because opening is what freezes that roster.
 issue, or given the `NEXT_PUBLIC_` prefix. In CI,
 `GOOGLE_APPLICATION_CREDENTIALS` pointing at the file works too. For a local
 operator account, the standard `gcloud auth application-default login` flow is
-also discovered automatically; an extra project environment variable is not
-required when ADC supplies it.
+also discovered automatically. Application Default Credentials still need a
+resource project ID; the helper uses `FIREBASE_PROJECT_ID`, the standard Google
+project variables, the public Firebase project ID, or the default project in
+`.firebaserc` (in that order).
 
 ## Is it safe to put this in the README?
 

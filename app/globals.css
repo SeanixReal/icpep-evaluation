@@ -327,7 +327,7 @@ p { margin: 0; }
 .score-table td:first-child, .score-table th:first-child { width: 46px; color: var(--muted); }
 .score-scroller { display: grid; grid-template-columns: minmax(156px, 200px) 42px; justify-content: end; align-items: center; gap: 10px; min-height: 48px; }
 .score-scroller-window {
-  display: flex; gap: 8px; width: 100%; overflow-x: auto; padding-inline: 74px;
+  display: flex; gap: 8px; width: 100%; overflow-x: auto; padding-inline: calc(50% - 22px);
   scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-inline: contain;
   touch-action: pan-x; border-radius: 9px;
   -webkit-mask-image: linear-gradient(to right, transparent, #000 18%, #000 82%, transparent);

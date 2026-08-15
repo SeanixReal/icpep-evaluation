@@ -3,6 +3,7 @@
 import { useState, type FormEvent } from "react";
 import { Icon } from "./icons";
 import { InlineRename, positionLabel, RosterConfirmationDialog, statusChip, targetTitle } from "./evaluate";
+import { isJoinCodeUsable } from "../../lib/evaluation";
 import { buildGroupInviteUrl } from "../../lib/invites";
 import type {
   CampaignRecord,
@@ -87,14 +88,17 @@ export function AdminConsole({
   const [personTitle, setPersonTitle] = useState("");
   const [personEmail, setPersonEmail] = useState("");
   const [eventTitle, setEventTitle] = useState("");
-  const [selectedEvent, setSelectedEvent] = useState("");
+  const [eventChoice, setEventChoice] = useState<{ groupId: string; eventId: string } | null>(null);
   const [resultsEvent, setResultsEvent] = useState("");
   const [copied, setCopied] = useState("");
   const [confirmingRoster, setConfirmingRoster] = useState(false);
 
   const selectedGroup = groups.find((group) => group.id === selectedGroupId) ?? null;
-  const selectedCode = joinCodes.find((code) => code.committeeId === selectedGroupId && code.active)
-    ?? joinCodes.find((code) => code.committeeId === selectedGroupId);
+  const selectedEvent = selectedGroup
+    ? eventChoice?.groupId === selectedGroup.id ? eventChoice.eventId : selectedGroup.currentEventId ?? ""
+    : "";
+  const selectedCode = joinCodes.find((code) =>
+    code.committeeId === selectedGroupId && isJoinCodeUsable(code));
   const status = statusChip(campaignState);
   const activeGlobals = globalTargets.filter((person) => person.active).length;
 
@@ -304,7 +308,12 @@ export function AdminConsole({
               <form className="inline-form" onSubmit={(event) => { event.preventDefault(); if (selectedEvent) onSelectEvent(selectedEvent); }}>
                 <label className="field">
                   <span>Evaluation event</span>
-                  <select className="select" value={selectedEvent || selectedGroup.currentEventId || ""} onChange={(event) => setSelectedEvent(event.target.value)} required>
+                  <select
+                    className="select"
+                    value={selectedEvent}
+                    onChange={(event) => setEventChoice({ groupId: selectedGroup.id, eventId: event.target.value })}
+                    required
+                  >
                     <option value="">Select an event</option>
                     {events.filter((event) => event.active).map((event) => <option key={event.id} value={event.id}>{event.title}</option>)}
                   </select>

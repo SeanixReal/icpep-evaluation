@@ -8,6 +8,7 @@ import {
   opaqueTargetId,
   safeId,
   sortRoster,
+  timestampMillis,
   validPosition,
 } from "../../../../../lib/server/domain";
 import {
@@ -79,9 +80,12 @@ export async function POST(request: Request, context: RouteContext): Promise<Nex
       if (!campaignSnapshot.exists) notFound();
       const campaign = campaignSnapshot.data() ?? {};
       if (campaign.status === "archived") conflict();
-      if (state === "open" && campaign.rosterFrozenAt &&
-          (campaign.status === "closed" || campaign.manualOverride === "closed")) {
+      if (state === "open" && (campaign.status === "closed" || campaign.manualOverride === "closed")) {
         throw new ApiError(409, "Select a new event instead of reopening a closed evaluation.");
+      }
+      const endsAt = timestampMillis(campaign.endsAt);
+      if (state === "open" && endsAt != null && Date.now() >= endsAt) {
+        throw new ApiError(409, "This evaluation's deadline has passed. Select a new event instead.");
       }
 
       let frozenTargetCount: number | undefined;
@@ -167,8 +171,12 @@ export async function POST(request: Request, context: RouteContext): Promise<Nex
           const title = normaliseDisplayName(data.title) ?? (data.position === "president" ? "President" : "ExeCom");
           const position = data.position;
           if (!displayName || (position !== "president" && position !== "execom")) continue;
-          const linkedMemberUid = typeof data.linkedUid === "string" && memberUids.has(data.linkedUid)
-            ? data.linkedUid
+          // A configured link is authoritative, including when that account is
+          // not in this group. Name matching is only a legacy fallback for
+          // global records that have never been linked to a Google account.
+          const hasLinkedUid = typeof data.linkedUid === "string" && data.linkedUid.length > 0;
+          const linkedMemberUid = hasLinkedUid
+            ? memberUids.has(data.linkedUid) ? data.linkedUid : undefined
             : memberByName.get(displayName.toLowerCase());
           const memberUid = linkedMemberUid && !matchedMemberUids.has(linkedMemberUid) ? linkedMemberUid : undefined;
           if (memberUid) matchedMemberUids.add(memberUid);

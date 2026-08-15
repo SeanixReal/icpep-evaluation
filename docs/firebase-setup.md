@@ -67,6 +67,12 @@ Teams-like join key, not a password. Keep group member documents PII-free
 (`displayName`, `position`, `active`, `joinedAt`, `joinedByCodeId`). Do not
 publish a real code in docs, screenshots, fixtures, or commit history.
 
+Operator scripts may instead use Application Default Credentials. ADC supplies
+authentication but still needs the Firestore resource project. The shared
+helper resolves it from `FIREBASE_PROJECT_ID`, Google project variables,
+`NEXT_PUBLIC_FIREBASE_PROJECT_ID`, or `.firebaserc`'s default project, and fails
+with a clear setup error if none is available.
+
 Before open, confirm the live group roster in the admin/member UI. The state
 route `POST /api/campaigns/[campaignId]/state` with `{state:"open"}` copies
 active members to campaign targets and writes `rosterFrozenAt`,

@@ -167,6 +167,7 @@ const batch = db.batch();
 batch.set(db.doc(`committees/${committeeId}`), {
   name: committeeName,
   active: true,
+  campaignId,
   createdBy,
   updatedAt: FieldValue.serverTimestamp(),
 }, { merge: true });

@@ -23,10 +23,12 @@ test("every operator entry point uses the shared Admin SDK credential helper", a
   assert.doesNotMatch(seed, /applicationDefault|initializeApp|getApps/);
 });
 
-test("the shared credential helper permits well-known Application Default Credentials", async () => {
+test("the shared credential helper pairs Application Default Credentials with an explicit project", async () => {
   const helper = await source("scripts/lib/admin-credential.mjs");
   assert.match(helper, /credential: applicationDefault\(\)/);
-  assert.doesNotMatch(helper, /!process\.env\.GOOGLE_APPLICATION_CREDENTIALS && !projectId/);
+  assert.match(helper, /projects\?\.default/);
+  assert.match(helper, /if \(!projectId\)/);
+  assert.match(helper, /Application Default Credentials require a Firebase project ID/);
 });
 
 test("opening a campaign clears the override and preserves the closing deadline", async () => {
@@ -62,6 +64,7 @@ test("seeded evaluations wait for an explicit roster-freezing open action", asyn
   const seed = await source("scripts/seed-campaign.mjs");
   assert.match(seed, /--starts-at is no longer supported/);
   assert.match(seed, /status: "draft"/);
+  assert.match(seed, /committees\/\$\{committeeId\}`\), \{[\s\S]*campaignId,/);
   assert.doesNotMatch(seed, /status:\s*"scheduled"|status\s*=\s*startsAt/);
 });
 
@@ -76,6 +79,7 @@ test("events isolate reusable group campaigns and deduplicate officer ballots by
   assert.match(results, /minimumRespondents/);
   assert.match(state, /Select an event before opening this evaluation/);
   assert.match(state, /positionTitle/);
+  assert.match(selection, /codeCampaignId/);
 });
 
 test("rename routes update reusable records without rewriting frozen targets", async () => {
@@ -96,8 +100,31 @@ test("PostHog is limited to explicit privacy-safe lifecycle events", async () =>
   assert.match(instrumentation, /capture_pageview: false/);
   assert.match(instrumentation, /disable_session_recording: true/);
   assert.match(instrumentation, /mask_all_text: true/);
+  assert.match(instrumentation, /before_send/);
+  assert.match(instrumentation, /stripLocationProperties/);
   assert.match(analytics, /posthog\.identify\(uid\)/);
   assert.match(analytics, /posthog\.capture\(event\)/);
   assert.doesNotMatch(analytics, /posthog\.capture\(event,\s*\{/);
   assert.doesNotMatch(analytics, /posthog\.identify\(uid,/);
+});
+
+test("PR review invariants remain enforced across invites, lifecycle, identity, and responsive UI", async () => {
+  const page = await source("app/page.tsx");
+  const invite = await source("app/api/groups/[groupId]/invite/route.ts");
+  const state = await source("app/api/campaigns/[campaignId]/state/route.ts");
+  const profile = await source("app/api/profile/route.ts");
+  const globals = await source("app/api/global-targets/route.ts");
+  const admin = await source("app/components/admin.tsx");
+  const evaluate = await source("app/components/evaluate.tsx");
+
+  assert.match(page, /addEventListener\("hashchange", handleInviteHash\)/);
+  assert.match(page, /joinCode=\{leaderJoinCode\}/);
+  assert.match(invite, /isActiveJoinCode/);
+  assert.match(state, /campaign\.status === "closed" \|\| campaign\.manualOverride === "closed"/);
+  assert.match(state, /Date\.now\(\) >= endsAt/);
+  assert.match(state, /const hasLinkedUid/);
+  assert.match(profile, /validateOnboarding/);
+  assert.match(globals, /\^\(\?:\(\?:icpep\|chapter\)/);
+  assert.match(admin, /eventChoice\?\.groupId === selectedGroup\.id/);
+  assert.match(evaluate, /item\.offsetLeft \+ item\.offsetWidth \/ 2 - viewportCenter/);
 });

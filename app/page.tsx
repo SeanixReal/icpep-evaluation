@@ -26,6 +26,7 @@ import {
   getEventResults,
   getCurrentMemberProfile,
   getGroup,
+  getGroupInviteCode,
   isAdminClaim,
   joinAnotherGroup,
   joinGroupWithCode,
@@ -148,6 +149,7 @@ export default function Home() {
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
   const [leaderProgress, setLeaderProgress] = useState<{ eligible: number; started: number; submitted: number } | null>(null);
+  const [leaderJoinCode, setLeaderJoinCode] = useState<string | null>(null);
   const [groupOwnerUid, setGroupOwnerUid] = useState<string | null>(null);
   // A campaign can open or close purely because time passed. Re-render on a
   // slow tick so a page left open does not keep showing a stale window.
@@ -202,6 +204,20 @@ export default function Home() {
     : activeMembership?.role === "leader";
 
   /* ---------- session ---------- */
+
+  useEffect(() => {
+    const handleInviteHash = () => {
+      const code = inviteCodeFromHash(window.location.hash);
+      inviteCodeRef.current = code;
+      setInviteCode(code);
+      if (code && authUser) {
+        setJoinError("");
+        setJoinOpen(true);
+      }
+    };
+    window.addEventListener("hashchange", handleInviteHash);
+    return () => window.removeEventListener("hashchange", handleInviteHash);
+  }, [authUser]);
 
   useEffect(() => {
     if (!configured) return;
@@ -314,6 +330,7 @@ export default function Home() {
     setAcknowledged(false);
     setSubmitError("");
     setGroupOwnerUid(null);
+    setLeaderJoinCode(null);
     setCodeCopied(false);
     setInviteCopied(false);
     try {
@@ -371,6 +388,12 @@ export default function Home() {
       // before the roster is frozen, when there is nothing to count yet.
       setLeaderProgress(null);
       if (group?.ownerUid && group.ownerUid === uid) {
+        try {
+          const code = await getGroupInviteCode(groupId);
+          if (current()) setLeaderJoinCode(code);
+        } catch {
+          if (current()) setLeaderJoinCode(null);
+        }
         try {
           const results = await getCampaignResults(membership.campaignId);
           if (current()) setLeaderProgress(results.progress ?? null);
@@ -766,6 +789,7 @@ export default function Home() {
 
               {leadsActiveGroup ? (
                 <LeaderPanel
+                  key={activeGroupId}
                   groupName={activeMembership?.groupName ?? "Group"}
                   events={events}
                   currentEventId={campaign?.eventId}
@@ -773,11 +797,11 @@ export default function Home() {
                   frozen={Boolean(campaign?.rosterFrozenAt)}
                   joined={members.length}
                   progress={leaderProgress}
-                  joinCode={activeMembership?.joinedByCodeId ?? null}
+                  joinCode={leaderJoinCode}
                   busy={leaderBusy}
                   onStateChange={(next, rosterConfirmed) => void handleLeaderState(next, rosterConfirmed)}
                   onCopyInvite={() => {
-                    const code = activeMembership?.joinedByCodeId;
+                    const code = leaderJoinCode;
                     if (!code) return;
                     const link = buildGroupInviteUrl(window.location.origin, code);
                     void navigator.clipboard.writeText(link).then(
@@ -786,7 +810,7 @@ export default function Home() {
                     );
                   }}
                   onCopyCode={() => {
-                    const code = activeMembership?.joinedByCodeId;
+                    const code = leaderJoinCode;
                     if (!code) return;
                     void navigator.clipboard.writeText(code).then(
                       () => { setCodeCopied(true); setInviteCopied(false); },

@@ -1,7 +1,8 @@
 import { FieldValue } from "firebase-admin/firestore";
 import { NextResponse } from "next/server";
+import { validateOnboarding } from "../../../lib/evaluation";
 import { getAdminDb } from "../../../lib/server/admin";
-import { normaliseDisplayName, safeId } from "../../../lib/server/domain";
+import { safeId } from "../../../lib/server/domain";
 import {
   ApiError,
   badRequest,
@@ -17,10 +18,17 @@ export const runtime = "nodejs";
 export async function POST(request: Request): Promise<NextResponse> {
   try {
     const token = await verifyBearerToken(request);
-    requireGoogleIdentity(token);
+    const email = requireGoogleIdentity(token);
     const body = await readJsonObject(request);
-    const displayName = normaliseDisplayName(body.displayName);
-    if (!displayName) badRequest();
+    const validation = validateOnboarding({
+      fullName: typeof body.displayName === "string" ? body.displayName : "",
+      email,
+      // Profile renaming has no invite input, but shares onboarding's full-name
+      // validation and normalization contract.
+      joinCode: "PROFILE",
+    });
+    if (!validation.ok || !validation.value) badRequest();
+    const displayName = validation.value.fullName;
 
     const db = getAdminDb();
     const profileRef = db.doc(`users/${token.uid}`);

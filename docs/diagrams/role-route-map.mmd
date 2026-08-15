@@ -1,5 +1,6 @@
 flowchart LR
-  LEADER[Group leader] --> INVITE[Copy invite link<br/>/#join=CODE]
+  LEADER[Group leader] --> CURRENT_INVITE[GET /api/groups/:groupId/invite]
+  CURRENT_INVITE --> INVITE[Copy active invite link<br/>/#join=CODE]
   VISITOR[Anonymous visitor] --> ACCESS[Continue with Google]
   INVITE --> ACCESS
   ACCESS --> AUTH[Firebase Google Auth token]
@@ -25,4 +26,5 @@ flowchart LR
   VERCEL[Next/Vercel Hobby route handlers] --> ONBOARD
   VERCEL --> SUBMIT
   VERCEL --> STATE
+  VERCEL --> CURRENT_INVITE
   VERCEL --> RESULTS

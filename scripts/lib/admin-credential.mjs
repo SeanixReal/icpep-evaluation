@@ -90,10 +90,28 @@ function parseServiceAccount(raw) {
   return parsed;
 }
 
+function projectFromFirebaseRc() {
+  try {
+    const config = JSON.parse(readFileSync(".firebaserc", "utf8"));
+    const projectId = config?.projects?.default;
+    return typeof projectId === "string" && projectId.trim() ? projectId.trim() : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function configuredProjectId() {
+  return process.env.FIREBASE_PROJECT_ID?.trim() ||
+    process.env.GOOGLE_CLOUD_PROJECT?.trim() ||
+    process.env.GCLOUD_PROJECT?.trim() ||
+    process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID?.trim() ||
+    projectFromFirebaseRc();
+}
+
 /** Initialise firebase-admin once and return the resolved project ID. */
 export function initAdmin() {
   loadLocalEnv();
-  if (getApps().length > 0) return process.env.FIREBASE_PROJECT_ID ?? "";
+  if (getApps().length > 0) return getApps()[0].options.projectId ?? configuredProjectId() ?? "";
 
   const raw = process.env.FIREBASE_ADMIN_CREDENTIALS?.trim();
   if (raw) {
@@ -102,13 +120,10 @@ export function initAdmin() {
     return serviceAccount.project_id;
   }
 
-  const projectId = process.env.FIREBASE_PROJECT_ID?.trim() ||
-    process.env.GOOGLE_CLOUD_PROJECT?.trim() || undefined;
-  // Do not require a project environment variable here. applicationDefault()
-  // also discovers the well-known credential written by
-  // `gcloud auth application-default login`, including its quota project.
-  // The Admin SDK will report a concrete credential/project error when no ADC
-  // source is available.
+  const projectId = configuredProjectId();
+  if (!projectId) {
+    throw new Error("Application Default Credentials require a Firebase project ID. Set FIREBASE_PROJECT_ID or configure projects.default in .firebaserc.");
+  }
   initializeApp({ credential: applicationDefault(), projectId });
-  return projectId ?? "";
+  return projectId;
 }

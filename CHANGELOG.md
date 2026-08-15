@@ -4,6 +4,32 @@ This changelog records product/documentation decisions and implementation
 milestones. It is intentionally honest about what is a target versus what is
 verified in the running app.
 
+## 2026-08-15 — PR #3 review follow-up
+
+### Fixed
+
+- Invite fragments are observed after initial page load, and leaders now share
+  only the group's current active, unexpired code through an authenticated
+  leader/admin route rather than historical membership metadata.
+- Every campaign lifecycle obeys its configured deadline. Closed campaigns are
+  final even when an old draft lacks freeze metadata, and the state route rejects
+  an open request after the deadline before it can freeze or update the roster.
+- Legacy seeded groups can recover their campaign pointer from their join code;
+  new seeds write the pointer to the committee document as well. ADC operator
+  credentials now require and resolve an explicit Firebase resource project.
+- The mobile score scroller selects the number physically centered in its
+  viewport, including at responsive widths, and admin event selection is scoped
+  to the currently managed group.
+- Profile rename reuses first-and-last-name validation, linked officer UIDs no
+  longer fall back to a same-name member in another group, and only an exact
+  singleton President title receives the president classification.
+- PostHog's pre-send privacy filter removes all URL, path, host, referrer, and
+  hash properties, protecting invite fragments on explicit analytics events.
+
+### Verified
+
+- Production build, TypeScript, lint, and 32 tests pass.
+
 ## 2026-08-15 — Event evaluations, reusable groups, inline scoring, and private analytics
 
 ### Added

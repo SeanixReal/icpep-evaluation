@@ -560,10 +560,18 @@ export async function updateCampaignState(
 }
 
 export async function renameCurrentProfile(displayName: string): Promise<{ displayName: string }> {
-  requireCurrentUser();
-  const normalized = displayName.trim().replace(/\s+/g, " ");
-  if (normalized.length < 2 || normalized.length > 120) throw new Error("Enter your full name.");
-  return authenticatedJsonRequest<{ displayName: string }>("/api/profile", { displayName: normalized });
+  const user = requireCurrentUser();
+  const validation = validateOnboarding({
+    fullName: displayName,
+    email: normalizeEmail(user.email || ""),
+    joinCode: "PROFILE",
+  });
+  if (!validation.ok || !validation.value) {
+    throw new Error(validation.errors.fullName ?? "Enter your first and last name.");
+  }
+  return authenticatedJsonRequest<{ displayName: string }>("/api/profile", {
+    displayName: validation.value.fullName,
+  });
 }
 
 export async function renameGroup(groupId: string, name: string): Promise<{ id: string; name: string }> {
@@ -576,6 +584,16 @@ export async function renameGroup(groupId: string, name: string): Promise<{ id: 
     `/api/groups/${encodeURIComponent(groupId)}`,
     { name: normalized },
   );
+}
+
+/** Fetch the leader/admin-only invite that is active and not expired now. */
+export async function getGroupInviteCode(groupId: string): Promise<string> {
+  requireCurrentUser();
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(groupId)) throw new Error("A valid group ID is required.");
+  const result = await authenticatedJsonRequest<{ joinCode: string }>(
+    `/api/groups/${encodeURIComponent(groupId)}/invite`,
+  );
+  return result.joinCode;
 }
 
 /** List join codes for the admin console; Rules enforce the admin boundary. */

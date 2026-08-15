@@ -33,6 +33,8 @@ Vercel Function usage is metered separately.
   memberships at it. A live event must close before switching.
 - `POST /api/groups/[groupId]` — leader/admin rename; updates membership and
   code labels without rewriting frozen targets.
+- `GET /api/groups/[groupId]/invite` — leader/admin; returns only the currently
+  active, unexpired code so historical membership metadata is never reshared.
 - `POST /api/profile` — self rename; updates the private profile and reusable
   roster copies, not already-frozen targets.
 - `POST /api/global-targets` — admin; adds an officer with a free-form title and
@@ -89,8 +91,9 @@ Vercel Function usage is metered separately.
 4. The group leader or an admin confirms the roster and opens via the state
    route. The server copies active group members to event campaign targets and sets the freeze metadata
    atomically with the open state. Explicit open clears the open override and
-   any future start while retaining `endsAt`; Rules always reject writes at or
-   after that deadline.
+   any future start while retaining `endsAt`; the state route rejects opening
+   at/after that deadline, all non-archived lifecycle states resolve to closed,
+   and Rules reject score writes at/after it.
 5. Eligible members load the frozen roster snapshot, score ten criteria per person,
    and save drafts through Rules-guarded writes while open.
 6. Final review acknowledgement and complete scores go to `/api/ballots/submit`.
@@ -114,7 +117,9 @@ tokens, raw scores, or group rosters.
 
 PostHog uses its US ingestion host through `instrumentation-client.ts`.
 Autocapture, page URLs, page leave, exceptions, session recording, text, and
-attributes are disabled. Explicit events carry no properties. Firebase's opaque
+attributes are disabled. A global pre-send filter also removes browser URL,
+path, host, referrer, and hash properties that the SDK normally adds to explicit
+events. Explicit app events carry no custom properties. Firebase's opaque
 UID is the only analytics identity; names, emails, group/event titles, invite
 codes, criteria, scores, answers, and officer links are excluded.
 

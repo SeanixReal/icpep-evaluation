@@ -509,6 +509,7 @@ export function ScoreSheet({
                   </th>
                   <td>
                     <ScoreScroller
+                      key={`${target.id}-${criterion.id}`}
                       label={criterion.label}
                       value={score}
                       changed={isChanged}
@@ -558,11 +559,13 @@ function ScoreScroller({
   const [draft, setDraft] = useState(value);
   const scrollerRef = useRef<HTMLDivElement>(null);
   const settleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const itemStep = 52;
 
   useEffect(() => {
     const scroller = scrollerRef.current;
-    if (scroller) scroller.scrollLeft = (value - 1) * itemStep;
+    const item = scroller?.querySelector<HTMLButtonElement>(`[data-score="${value}"]`);
+    if (scroller && item) {
+      scroller.scrollLeft = item.offsetLeft - (scroller.clientWidth - item.offsetWidth) / 2;
+    }
     return () => {
       if (settleTimer.current) clearTimeout(settleTimer.current);
     };
@@ -571,15 +574,32 @@ function ScoreScroller({
   const select = (score: number, smooth = true) => {
     const safe = Math.max(1, Math.min(10, score));
     setDraft(safe);
-    scrollerRef.current?.scrollTo({ left: (safe - 1) * itemStep, behavior: smooth ? "smooth" : "auto" });
+    const scroller = scrollerRef.current;
+    const item = scroller?.querySelector<HTMLButtonElement>(`[data-score="${safe}"]`);
+    if (scroller && item) {
+      scroller.scrollTo({
+        left: item.offsetLeft - (scroller.clientWidth - item.offsetWidth) / 2,
+        behavior: smooth ? "smooth" : "auto",
+      });
+    }
     if (safe !== value) onCommit(safe);
   };
 
   const settle = () => {
     const scroller = scrollerRef.current;
     if (!scroller) return;
-    const score = Math.max(1, Math.min(10, Math.round(scroller.scrollLeft / itemStep) + 1));
-    select(score);
+    const viewportCenter = scroller.scrollLeft + scroller.clientWidth / 2;
+    let closestScore = draft;
+    let closestDistance = Number.POSITIVE_INFINITY;
+    for (const item of scroller.querySelectorAll<HTMLButtonElement>("[data-score]")) {
+      const distance = Math.abs(item.offsetLeft + item.offsetWidth / 2 - viewportCenter);
+      const score = Number(item.dataset.score);
+      if (Number.isInteger(score) && distance < closestDistance) {
+        closestScore = score;
+        closestDistance = distance;
+      }
+    }
+    select(closestScore);
   };
 
   return (
@@ -627,6 +647,7 @@ function ScoreScroller({
             tabIndex={-1}
             aria-hidden="true"
             disabled={disabled}
+            data-score={score}
             data-selected={score === draft ? "true" : "false"}
             onClick={() => select(score)}
           >

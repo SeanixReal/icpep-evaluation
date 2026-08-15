@@ -37,7 +37,9 @@ export async function POST(request: Request): Promise<NextResponse> {
       }
     }
 
-    const position = /(^|\s)president(\s|$)/i.test(title) && !/(^|\s)(ex|former|past)[-\s]?president(\s|$)/i.test(title)
+    // Only the singleton President role is grouped as president. Vice,
+    // assistant, co-, ex-, and other custom officer titles are ExeCom.
+    const position = /^(?:(?:icpep|chapter)\s+)?president$/i.test(title)
       ? "president"
       : "execom";
     const reference = getAdminDb().collection("globalTargets").doc();

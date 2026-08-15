@@ -6,6 +6,7 @@ import {
   activeRubricCriteria,
   effectiveCampaignStatus,
   eventCampaignId,
+  isActiveJoinCode,
   safeId,
   validPosition,
 } from "../../../../../../lib/server/domain";
@@ -47,7 +48,18 @@ export async function POST(request: Request, context: RouteContext): Promise<Nex
       if (group.active !== true || event.active !== true || typeof event.title !== "string") conflict();
       requireAdminOrGroupOwner(token, group.ownerUid);
 
-      const currentCampaignId = safeId(group.campaignId) ? group.campaignId : null;
+      // Early seeded groups stored the campaign pointer only on their join
+      // code. Read both sources so those groups can select their first event
+      // without a one-off database repair.
+      const codeSnapshot = await transaction.get(
+        db.collection("joinCodes").where("committeeId", "==", groupId),
+      );
+      const activeCodeSnapshot = codeSnapshot.docs.find((snapshot) =>
+        isActiveJoinCode({ id: snapshot.id, ...snapshot.data() }));
+      const codeCampaignId = [activeCodeSnapshot, ...codeSnapshot.docs]
+        .map((snapshot) => snapshot?.data()?.campaignId)
+        .find((id): id is string => safeId(id)) ?? null;
+      const currentCampaignId = safeId(group.campaignId) ? group.campaignId : codeCampaignId;
       let sourceCampaign: Record<string, unknown> | null = null;
       let sourceCampaignId: string | null = null;
       if (currentCampaignId && currentCampaignId !== campaignId) {
@@ -84,12 +96,8 @@ export async function POST(request: Request, context: RouteContext): Promise<Nex
       if (!selectedCampaignSnapshot.exists &&
           (criteria.length !== 10 || !criterionIds.every((id, index) => criteria[index]?.id === id))) conflict();
 
-      const [memberSnapshot, codeSnapshot] = await Promise.all([
-        transaction.get(db.collection(`committees/${groupId}/members`)),
-        transaction.get(db.collection("joinCodes").where("committeeId", "==", groupId)),
-      ]);
-      const activeCode = codeSnapshot.docs.find((snapshot) => snapshot.data()?.active === true)?.id
-        ?? codeSnapshot.docs[0]?.id;
+      const memberSnapshot = await transaction.get(db.collection(`committees/${groupId}/members`));
+      const activeCode = activeCodeSnapshot?.id ?? codeSnapshot.docs[0]?.id;
       if (!activeCode) conflict();
 
       if (!selectedCampaignSnapshot.exists) {

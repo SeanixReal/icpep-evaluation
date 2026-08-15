@@ -13,6 +13,7 @@ import {
   validateOnboarding,
   validateRubricCriteria,
 } from "../lib/evaluation.ts";
+import { stripLocationProperties } from "../lib/analytics-privacy.ts";
 
 const targets = [
   { id: "president-1", displayName: "President", role: "president", order: 0, active: true },
@@ -104,7 +105,23 @@ test("effective campaign state respects manual overrides and schedule boundaries
   assert.equal(effectiveCampaignStatus({ ...scheduled, manualOverride: "paused" }, afterStart), "paused");
   assert.equal(effectiveCampaignStatus({ ...scheduled, manualOverride: "open" }, before), "open");
   assert.equal(effectiveCampaignStatus({ ...scheduled, manualOverride: "open" }, afterEnd), "closed");
+  assert.equal(effectiveCampaignStatus({ ...scheduled, status: "draft" }, afterEnd), "closed");
+  assert.equal(effectiveCampaignStatus({ ...scheduled, manualOverride: "paused" }, afterEnd), "closed");
   assert.equal(effectiveCampaignStatus({ ...scheduled, manualOverride: "closed" }, afterStart), "closed");
+});
+
+test("analytics strips every browser-location property before sending", () => {
+  const event = stripLocationProperties({
+    event: "group_joined",
+    properties: {
+      distinct_id: "opaque-uid",
+      $current_url: "https://example.test/#join=SECRET",
+      $pathname: "/",
+      $referrer: "https://example.test/#join=SECRET",
+      $host: "example.test",
+    },
+  });
+  assert.deepEqual(event.properties, { distinct_id: "opaque-uid" });
 });
 
 test("score aggregates exclude missing/N/A values and suppress below k", () => {
