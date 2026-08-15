@@ -323,15 +323,19 @@ p { margin: 0; }
 .sheet { animation: sheet-in 180ms cubic-bezier(0.16, 1, 0.3, 1); }
 @keyframes sheet-in { from { opacity: 0.4; transform: translateX(var(--sheet-from, 8px)); } to { opacity: 1; transform: none; } }
 
-.score-table td:last-child, .score-table th:last-child { width: min(300px, 38vw); text-align: right; }
+.score-table td:last-child, .score-table th:last-child { width: min(360px, 42vw); text-align: right; }
 .score-table td:first-child, .score-table th:first-child { width: 46px; color: var(--muted); }
-.score-scroller { display: grid; grid-template-columns: minmax(156px, 200px) 42px; justify-content: end; align-items: center; gap: 10px; min-height: 48px; }
+/* Wide enough for the centred score plus a neighbour and a half on each side,
+   which is what makes it read as a scale rather than a number box. */
+.score-scroller { display: grid; grid-template-columns: minmax(232px, 288px) 42px; justify-content: end; align-items: center; gap: 10px; min-height: 48px; }
 .score-scroller-window {
   display: flex; gap: 8px; width: 100%; overflow-x: auto; padding-inline: calc(50% - 22px);
   scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-inline: contain;
   touch-action: pan-x; border-radius: 9px;
-  -webkit-mask-image: linear-gradient(to right, transparent, #000 18%, #000 82%, transparent);
-  mask-image: linear-gradient(to right, transparent, #000 18%, #000 82%, transparent);
+  /* Fade only the very edge. At 18% the mask ate both neighbours and the
+     control looked like it held two numbers instead of ten. */
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 9%, #000 91%, transparent);
+  mask-image: linear-gradient(to right, transparent, #000 9%, #000 91%, transparent);
 }
 .score-scroller-window::-webkit-scrollbar { display: none; }
 .score-scroller-window:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -453,7 +457,9 @@ p { margin: 0; }
   .score-table td:first-child { display: none; }
   .score-table th[scope="row"] { margin-bottom: 8px; }
   .score-table td:last-child { width: 100%; text-align: left; }
-  .score-scroller { grid-template-columns: minmax(156px, 1fr) 44px; }
+  /* Phones get the whole row: the swipe is the primary way to score here, so
+     the track takes every pixel the readout does not need. */
+  .score-scroller { grid-template-columns: minmax(0, 1fr) 44px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
