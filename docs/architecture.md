@@ -43,7 +43,8 @@ Vercel Function usage is metered separately.
 - `GET /api/groups/[groupId]/invite` — leader/admin; returns only the currently
   active, unexpired code so historical membership metadata is never reshared.
 - `POST /api/profile` — self rename; updates the private profile and reusable
-  roster copies, not already-frozen targets.
+  roster copies, not already-frozen targets. The profile commits in a fixed-size
+  transaction; bounded reads and BulkWriter update only existing roster copies.
 - `POST /api/global-targets` — admin; adds an officer with a free-form title and
   optional verified Google identity link that stays admin-only.
 - `POST /api/ballots/submit` — bearer token; body `{campaignId, committeeId,
@@ -54,6 +55,7 @@ Vercel Function usage is metered separately.
   body `{state: open|paused|closed, rosterConfirmed?, rosterMemberIds?}`. First
   opening requires a selected event and the exact member UID set displayed in
   the confirmation UI. The server re-reads and compares that set before it
+  confirms the group still points to this campaign, then
   copies group members into campaign targets, records `rosterFrozenAt`,
   `rosterCommitteeId`, `rosterVersion`, and `eligibleVoterCount`, and locks the
   snapshot.
@@ -82,6 +84,8 @@ Vercel Function usage is metered separately.
   rubric version, expected score keys, frozen eligible-voter count, and privacy
   threshold. Its drafts and ballots remain the historical authority after the
   reusable group points at a later event.
+  `eventId` is immutable from campaign creation so historical ballots cannot be
+  reclassified into a different event aggregate.
 - **Frozen target:** campaign snapshot of a group member. Edits after open create
   a new campaign/version; they do not reinterpret ballots.
 - **Global officer identity:** a private linked UID is authoritative. Legacy

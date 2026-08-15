@@ -47,6 +47,14 @@ verified in the running app.
 - Legacy officer-name deduplication now links only an exact unique roster match.
   If two members share an unlinked officer's name, the officer remains a
   separate frozen target instead of being assigned to an arbitrary account.
+- Opening now rechecks the reusable group's current campaign pointer inside the
+  state transaction, so a stale tab cannot reopen a superseded event. Campaign
+  `eventId` is immutable from creation in Firestore Rules, protecting historical
+  ballots from being moved between event aggregates.
+- Profile rename commits the authoritative private name first, then updates
+  existing roster copies through bounded reads and retryable bulk writes. An
+  account with hundreds of group memberships no longer exceeds the transaction
+  write ceiling.
 
 ### Verified
 

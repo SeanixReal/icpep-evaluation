@@ -64,12 +64,12 @@ Firebase supplies identity and data:
 | `POST /api/groups` | any signed-in member | Creates a group with its evaluation, rubric, and code. Caller becomes its leader. |
 | `POST /api/groups/[groupId]` | that group's leader, or admin | Renames a reusable group, then updates denormalized membership/code labels with scalable bulk writes. |
 | `GET /api/groups/[groupId]/invite` | that group's leader, or admin | Returns the current active, unexpired invite code for sharing. |
-| `POST /api/profile` | signed-in account | Renames the private profile and future-event roster copies. |
+| `POST /api/profile` | signed-in account | Renames the private profile, then updates future-event roster copies with scalable bulk writes. |
 | `POST /api/events` | admin | Creates an event. |
 | `POST /api/groups/[groupId]/events/[eventId]` | that group's leader, or admin | Selects or creates the one isolated campaign for the group/event pair, preserving a still-future configured deadline; archived campaigns cannot be selected. |
 | `GET /api/events/[eventId]/results` | admin | Global-officer criterion and overall averages, deduplicated by UID; every criterion is independently suppressed below `k=5`. |
 | `POST /api/global-targets` | admin | Adds an officer with a free-form title and optional verified Google-account link. |
-| `POST /api/campaigns/[campaignId]/state` | that group's leader, or admin | `open` / `paused` / `closed`. First open sends the exact confirmed member IDs and freezes that roster. |
+| `POST /api/campaigns/[campaignId]/state` | that group's leader, or admin | `open` / `paused` / `closed`. First open sends the exact confirmed member IDs, verifies this is still the group's current event, and freezes that roster. |
 | `GET /api/campaigns/[campaignId]/results` | that group's leader, or admin | Suppressed aggregates, plus unsuppressed submission counts. |
 | `POST /api/ballots/submit` | member | The one immutable ballot. `campaignId + uid` is the key. |
 
@@ -97,6 +97,9 @@ membership and invite-code campaign IDs are synchronized navigation hints, not
 historical authority. Each campaign keeps its own frozen eligible count, drafts,
 and immutable ballots, so changing the group's current event cannot replace or
 duplicate ratings from an earlier event.
+The campaign's `eventId` is fixed when the campaign is created; neither a stale
+leader tab nor an admin client update can move its historical ballots to a
+different event.
 Invite URLs use `/#join=CODE`, so the join key stays in the browser fragment and
 is not sent with page requests. The authenticated join route still validates
 the code; the link grants no role or access by itself.

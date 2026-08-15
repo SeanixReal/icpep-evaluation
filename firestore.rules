@@ -306,6 +306,7 @@ service cloud.firestore {
         resource.data.status != 'archived' &&
         request.resource.data.createdBy == resource.data.createdBy &&
         request.resource.data.createdAt == resource.data.createdAt &&
+        request.resource.data.get('eventId', null) == resource.data.get('eventId', null) &&
         (resource.data.status == 'draft' ||
           (request.resource.data.targetIds == resource.data.targetIds &&
            request.resource.data.criterionIds == resource.data.criterionIds &&

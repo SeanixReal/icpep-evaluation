@@ -41,6 +41,8 @@ test("opening a campaign clears the override and preserves the closing deadline"
   assert.match(client, /rosterMemberIds: \[\.\.\.options\.rosterMemberIds\]/);
   assert.match(route, /manualOverride: state === "open" \? null : state/);
   assert.match(route, /startsAt: FieldValue\.delete\(\)/);
+  assert.match(route, /committeeSnapshot\.data\(\)\?\.campaignId !== campaignId/);
+  assert.match(rules, /get\('eventId', null\) == resource\.data\.get\('eventId', null\)/);
   assert.match(rules, /end == null \|\| request\.time < end/);
   assert.doesNotMatch(rules, /override == 'open' \|\| end == null/);
 });
@@ -91,6 +93,9 @@ test("rename routes update reusable records without rewriting frozen targets", a
   const group = await source("app/api/groups/[groupId]/route.ts");
   assert.match(profile, /users\/\$\{token\.uid\}/);
   assert.match(profile, /committees\/\$\{groupId\}\/members\/\$\{token\.uid\}/);
+  assert.match(profile, /offset \+= 400/);
+  assert.match(profile, /db\.bulkWriter\(\)/);
+  assert.ok(profile.indexOf("db.bulkWriter()") > profile.indexOf("db.runTransaction"));
   assert.doesNotMatch(profile, /campaigns\//);
   assert.match(group, /requireAdminOrGroupOwner/);
   assert.match(group, /groupName: name/);

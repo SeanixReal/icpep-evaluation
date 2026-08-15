@@ -51,7 +51,8 @@ authorization, and roster freezing.
 - `open` accepts draft writes and one final submission. `paused` blocks new
   writes while preserving drafts. Use `POST .../state` for both transitions.
 - A scheduled tab may display a roster but cannot write until the server says
-  open. A stale tab must receive a recoverable state message.
+  open. A stale tab for an event the group has switched away from must receive
+  a recoverable reload message and cannot reopen that superseded campaign.
 
 ## Close and results
 

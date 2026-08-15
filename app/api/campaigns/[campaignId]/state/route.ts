@@ -88,6 +88,20 @@ export async function POST(request: Request, context: RouteContext): Promise<Nex
       if (!campaignSnapshot.exists) notFound();
       const campaign = campaignSnapshot.data() ?? {};
       if (campaign.status === "archived") conflict();
+      const eligibleCommitteeIds = Array.isArray(campaign.eligibleCommitteeIds)
+        ? campaign.eligibleCommitteeIds.filter((id: unknown): id is string => safeId(id))
+        : [];
+      const committeeId = safeId(campaign.rosterCommitteeId)
+        ? campaign.rosterCommitteeId
+        : eligibleCommitteeIds.length === 1 ? eligibleCommitteeIds[0] : null;
+      if (!committeeId) conflict();
+      const committeeSnapshot = await transaction.get(db.doc(`committees/${committeeId}`));
+      if (!committeeSnapshot.exists) conflict();
+      requireAdminOrGroupOwner(token, committeeSnapshot.data()?.ownerUid);
+      if (state === "open" && committeeSnapshot.data()?.active !== true) conflict();
+      if (state === "open" && committeeSnapshot.data()?.campaignId !== campaignId) {
+        throw new ApiError(409, "This group is using a different event. Reload the group before opening.");
+      }
       if (state === "open" && (campaign.status === "closed" || campaign.manualOverride === "closed")) {
         throw new ApiError(409, "Select a new event instead of reopening a closed evaluation.");
       }
@@ -122,16 +136,6 @@ export async function POST(request: Request, context: RouteContext): Promise<Nex
         const drafts = await transaction.get(db.collection(`campaigns/${campaignId}/drafts`).limit(1));
         const ballots = await transaction.get(db.collection(`campaigns/${campaignId}/ballots`).limit(1));
         if (!drafts.empty || !ballots.empty) conflict();
-
-        const eligibleCommitteeIds = Array.isArray(campaign.eligibleCommitteeIds)
-          ? campaign.eligibleCommitteeIds.filter((id: unknown): id is string => safeId(id))
-          : [];
-        const committeeId = safeId(campaign.rosterCommitteeId)
-          ? campaign.rosterCommitteeId
-          : eligibleCommitteeIds.length === 1 ? eligibleCommitteeIds[0] : null;
-        if (!committeeId) conflict();
-        const committeeSnapshot = await transaction.get(db.doc(`committees/${committeeId}`));
-        if (!committeeSnapshot.exists || committeeSnapshot.data()?.active !== true) conflict();
 
         // The active roster is the authority, not the invite that produced it.
         // A code is only a way in: once someone is an active member, rotating

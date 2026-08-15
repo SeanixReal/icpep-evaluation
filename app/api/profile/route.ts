@@ -33,19 +33,30 @@ export async function POST(request: Request): Promise<NextResponse> {
     const db = getAdminDb();
     const profileRef = db.doc(`users/${token.uid}`);
     await db.runTransaction(async (transaction) => {
-      const membershipSnapshot = await transaction.get(db.collection(`users/${token.uid}/memberships`));
-      const rosterRefs = membershipSnapshot.docs
-        .map((snapshot) => snapshot.id)
-        .filter(safeId)
-        .map((groupId) => db.doc(`committees/${groupId}/members/${token.uid}`));
-      const [profileSnapshot, ...rosterSnapshots] = await transaction.getAll(profileRef, ...rosterRefs);
+      const profileSnapshot = await transaction.get(profileRef);
       if (!profileSnapshot.exists) throw new ApiError(409, "Finish joining or creating a group before renaming your account.");
 
       transaction.update(profileRef, { displayName, updatedAt: FieldValue.serverTimestamp() });
-      rosterSnapshots.forEach((snapshot) => {
-        if (snapshot.exists) transaction.update(snapshot.ref, { displayName });
-      });
     });
+
+    // The private profile is authoritative. Resolve existing roster copies in
+    // bounded read chunks, then update them outside the transaction so an
+    // account in 500+ groups cannot exceed Firestore's transaction write cap.
+    // Missing legacy roster copies are skipped rather than recreated partially.
+    const membershipSnapshot = await db.collection(`users/${token.uid}/memberships`).get();
+    const rosterRefs = membershipSnapshot.docs
+      .map((snapshot) => snapshot.id)
+      .filter(safeId)
+      .map((groupId) => db.doc(`committees/${groupId}/members/${token.uid}`));
+    const existingRosterRefs: typeof rosterRefs = [];
+    for (let offset = 0; offset < rosterRefs.length; offset += 400) {
+      const rosterSnapshots = await db.getAll(...rosterRefs.slice(offset, offset + 400));
+      existingRosterRefs.push(...rosterSnapshots.filter((snapshot) => snapshot.exists).map((snapshot) => snapshot.ref));
+    }
+    const writer = db.bulkWriter();
+    const fanoutWrites = existingRosterRefs.map((reference) => writer.update(reference, { displayName }));
+    await writer.close();
+    await Promise.all(fanoutWrites);
 
     return NextResponse.json({ displayName });
   } catch (error) {
