@@ -344,36 +344,24 @@ p { margin: 0; }
 .score-table td:first-child, .score-table th:first-child { width: 46px; color: var(--muted); }
 /* Wide enough for the centred score plus a neighbour and a half on each side,
    which is what makes it read as a scale rather than a number box. */
-/* Desktop scoring: type the number. The swipe track stays for touch. */
-.score-input { display: flex; align-items: center; justify-content: flex-end; gap: 8px; min-height: 56px; }
-.score-input-field {
-  width: 78px; text-align: center; font-size: 1rem; font-weight: 700;
-  font-variant-numeric: tabular-nums;
-}
-.score-input-scale { color: var(--muted); font-size: 0.8125rem; font-weight: 600; }
-.score-input--changed .score-input-field { border-color: var(--accent); color: var(--accent); }
-
 .score-scroller { display: grid; grid-template-columns: minmax(232px, 288px) 42px; justify-content: end; align-items: center; gap: 10px; min-height: 56px; }
 /* The frosted pill. It carries the blur and the border so the scrolling box
    inside can carry the mask; sharing one box makes backdrop-filter drop out. */
 .score-scroller-track {
-  position: relative; min-width: 0; padding: 6px; border-radius: 24px;
-  border: 1px solid var(--glass-edge);
-  background: linear-gradient(180deg, var(--glass-sheen) 0%, transparent 60%), var(--glass-fill);
-  box-shadow: inset 0 1px 0 var(--glass-sheen), 0 8px 24px rgba(16, 24, 40, 0.10);
-  -webkit-backdrop-filter: blur(16px) saturate(170%);
-  backdrop-filter: blur(16px) saturate(170%);
+  position: relative; min-width: 0; padding: 5px; border-radius: 999px;
+  border: 1px solid var(--glass-edge); background: var(--glass-fill);
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.06);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  backdrop-filter: blur(20px) saturate(180%);
 }
-/* The lit pane is a fixed frame at the centre of the track, not a style on
-   the chosen number. Numbers travel through it, so the target stays lit for
-   the whole swipe instead of only at rest. */
+/* A plain capsule marking the centre. Numbers travel through it, so the
+   target stays marked mid-swipe rather than only once it settles. */
 .score-scroller-track::before {
   content: ""; position: absolute; z-index: 0; top: 50%; left: 50%;
-  width: 52px; height: 52px; transform: translate(-50%, -50%);
-  border-radius: 16px; border: 1px solid var(--glass-edge);
+  width: 46px; height: 46px; transform: translate(-50%, -50%);
+  border-radius: 999px; border: 1px solid var(--glass-edge);
   background: var(--glass-sheen); pointer-events: none;
-  box-shadow: 0 6px 18px rgba(16, 24, 40, 0.16), 0 0 26px var(--glass-glow),
-    inset 0 1px 0 var(--glass-sheen);
+  box-shadow: 0 1px 3px rgba(16, 24, 40, 0.10);
 }
 .score-scroller-window {
   position: relative; z-index: 1; display: flex; gap: 8px; width: 100%; overflow-x: auto; padding-inline: calc(50% - 22px);
@@ -394,20 +382,18 @@ p { margin: 0; }
 }
 /* The selected value is a lit pane standing above the track, which is what
    tells you the row is a scale you move rather than a label you read. */
-/* The frame supplies the glass, so the value only has to read as the one in
-   focus: larger, full-strength text, lit. */
+/* The capsule marks the position; the value only has to read as in focus. */
 .score-scroller-number[data-selected="true"] {
-  color: var(--text); font-size: 1.5rem; font-weight: 700;
-  text-shadow: 0 0 18px var(--glass-glow);
+  color: var(--text); font-size: 1.125rem; font-weight: 700;
 }
 .score-scroller output {
   display: grid; place-items: center; min-width: 42px; min-height: 38px;
-  border: 1px solid var(--glass-edge); border-radius: 12px; background: var(--glass-fill);
-  -webkit-backdrop-filter: blur(10px) saturate(150%);
-  backdrop-filter: blur(10px) saturate(150%);
+  border: 1px solid var(--glass-edge); border-radius: 11px; background: var(--glass-fill);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  backdrop-filter: blur(20px) saturate(180%);
   font-size: 1rem; font-weight: 700; font-variant-numeric: tabular-nums;
 }
-.score-scroller--changed output { border-color: var(--accent); color: var(--accent); box-shadow: 0 0 14px var(--glass-glow); }
+.score-scroller--changed output { border-color: var(--accent); color: var(--accent); }
 .changed-note { display: block; margin-top: 2px; color: var(--accent); font-size: 0.6875rem; font-weight: 650; }
 .sheet-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px; border-top: 1px solid var(--line); }
 .save-state { color: var(--muted); font-size: 0.8125rem; font-weight: 600; }
