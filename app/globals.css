@@ -344,6 +344,15 @@ p { margin: 0; }
 .score-table td:first-child, .score-table th:first-child { width: 46px; color: var(--muted); }
 /* Wide enough for the centred score plus a neighbour and a half on each side,
    which is what makes it read as a scale rather than a number box. */
+/* Desktop scoring: type the number. The swipe track stays for touch. */
+.score-input { display: flex; align-items: center; justify-content: flex-end; gap: 8px; min-height: 56px; }
+.score-input-field {
+  width: 78px; text-align: center; font-size: 1rem; font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.score-input-scale { color: var(--muted); font-size: 0.8125rem; font-weight: 600; }
+.score-input--changed .score-input-field { border-color: var(--accent); color: var(--accent); }
+
 .score-scroller { display: grid; grid-template-columns: minmax(232px, 288px) 42px; justify-content: end; align-items: center; gap: 10px; min-height: 56px; }
 /* The frosted pill. It carries the blur and the border so the scrolling box
    inside can carry the mask; sharing one box makes backdrop-filter drop out. */

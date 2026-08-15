@@ -63,6 +63,29 @@ export function initials(name: string): string {
   return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
 }
 
+const POINTER_QUERY = "(min-width: 901px) and (pointer: fine)";
+
+function subscribePointer(listener: () => void): () => void {
+  const media = window.matchMedia(POINTER_QUERY);
+  media.addEventListener("change", listener);
+  return () => media.removeEventListener("change", listener);
+}
+
+/**
+ * True for a wide screen driven by a mouse.
+ *
+ * A swipe track is a touch idiom. With a pointer it is a horizontal scroll
+ * region you have to drag or nudge, which is slower and less precise than
+ * simply typing the number you already have in mind.
+ */
+export function useFinePointer(): boolean {
+  return useSyncExternalStore(
+    subscribePointer,
+    () => window.matchMedia(POINTER_QUERY).matches,
+    () => false,
+  );
+}
+
 export function Avatar({ name }: { name: string }) {
   return <span className="avatar" aria-hidden="true">{initials(name)}</span>;
 }

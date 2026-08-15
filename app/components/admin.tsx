@@ -108,6 +108,7 @@ function PeopleDirectory({
   users,
   truncated,
   degraded,
+  errorCode,
   currentUid,
   busy,
   onSetAdmin,
@@ -117,6 +118,7 @@ function PeopleDirectory({
   users: readonly AdminUserRecord[];
   truncated: boolean;
   degraded: boolean;
+  errorCode: string;
   currentUid: string;
   busy: boolean;
   onSetAdmin: (uid: string, admin: boolean) => void;
@@ -142,8 +144,9 @@ function PeopleDirectory({
       </div>
       {degraded ? (
         <p className="notice notice--info" style={{ margin: 16 }} role="status">
-          Sign-in details are unavailable, so admin access is not shown and cannot be changed here.
-          The service account needs permission to read Firebase Auth users.
+          Sign-in details are unavailable, so accounts that have not joined a group are missing and
+          admin access cannot be changed here. Grant this deployment&apos;s service account the
+          Firebase Authentication Admin role.{errorCode ? ` (${errorCode})` : ""}
         </p>
       ) : null}
       <div className="panel-body" style={{ borderBottom: "1px solid var(--line)" }}>
@@ -282,6 +285,7 @@ export function AdminConsole({
   users,
   usersTruncated,
   usersDegraded,
+  usersErrorCode,
   currentUid,
   busy,
   error,
@@ -315,6 +319,7 @@ export function AdminConsole({
   users: readonly AdminUserRecord[];
   usersTruncated: boolean;
   usersDegraded: boolean;
+  usersErrorCode: string;
   currentUid: string;
   busy: boolean;
   error: string;
@@ -721,6 +726,7 @@ export function AdminConsole({
         users={users}
         truncated={usersTruncated}
         degraded={usersDegraded}
+        errorCode={usersErrorCode}
         currentUid={currentUid}
         busy={busy}
         onSetAdmin={onSetUserAdmin}

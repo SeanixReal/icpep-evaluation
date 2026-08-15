@@ -181,6 +181,7 @@ export default function Home() {
   const [adminUsers, setAdminUsers] = useState<AdminUserRecord[]>([]);
   const [adminUsersTruncated, setAdminUsersTruncated] = useState(false);
   const [adminUsersDegraded, setAdminUsersDegraded] = useState(false);
+  const [adminUsersError, setAdminUsersError] = useState("");
   const [adminBusy, setAdminBusy] = useState(false);
   const [adminError, setAdminError] = useState("");
 
@@ -210,6 +211,7 @@ export default function Home() {
       setAdminUsers(usersResult.value.users);
       setAdminUsersTruncated(usersResult.value.truncated);
       setAdminUsersDegraded(usersResult.value.accessUnavailable);
+      setAdminUsersError(usersResult.value.accessErrorCode ?? "");
     }
 
     const failures: string[] = [];
@@ -807,6 +809,7 @@ export default function Home() {
               users={adminUsers}
               usersTruncated={adminUsersTruncated}
               usersDegraded={adminUsersDegraded}
+              usersErrorCode={adminUsersError}
               currentUid={authUser.uid}
               busy={adminBusy}
               error={adminError}
