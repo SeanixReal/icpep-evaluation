@@ -268,29 +268,6 @@ test("the mid-scale default keeps older drafts submittable", async () => {
   assert.match(rules, /defaultInitializationPolicy in \['explicit-score-8', 'explicit-score-7', 'explicit-score-10'\]/);
 });
 
-test("the score picker is a frosted track with a lit selection", async () => {
-  const css = await source("app/globals.css");
-  const evaluate = await source("app/components/evaluate.tsx");
-
-  // backdrop-filter and mask-image cancel out on one box, so the frosted pill
-  // and the scrolling box that carries the edge fade are separate elements.
-  assert.match(evaluate, /className="score-scroller-track"/);
-  assert.match(css, /\.score-scroller-track \{[\s\S]*?backdrop-filter: blur/);
-  assert.match(css, /\.score-scroller-window \{[\s\S]*?mask-image: linear-gradient/);
-  assert.match(css, /-webkit-backdrop-filter: blur/);
-
-  // The lit pane is a fixed frame at the centre of the track, so the target
-  // stays lit while a swipe is in flight rather than only once it settles.
-  assert.match(css, /\.score-scroller-track::before \{[\s\S]*?box-shadow:[\s\S]*?var\(--glass-glow\)/);
-  assert.match(css, /\.score-scroller-track::before \{[\s\S]*?left: 50%/);
-  assert.match(css, /\[data-selected="true"\] \{[\s\S]*?text-shadow: 0 0 18px var\(--glass-glow\)/);
-  // Translucent surfaces cannot come from a solid token, and both themes need
-  // their own values or the glass reads as a grey box in one of them.
-  for (const token of ["--glass-fill", "--glass-edge", "--glass-sheen", "--glass-glow"]) {
-    const declarations = css.match(new RegExp(`${token}:`, "g")) ?? [];
-    assert.ok(declarations.length >= 3, `${token} needs a light and a dark value`);
-  }
-});
 
 test("the people directory is built from Auth, not from who finished joining", async () => {
   const users = await source("app/api/users/route.ts");
@@ -345,22 +322,22 @@ test("naming yourself is its own required step, not a side effect of joining", a
   assert.match(access, /required\s*\n\s*minLength=\{3\}/);
 });
 
-test("desktop scoring is typed, touch scoring stays a swipe", async () => {
+test("one swipe track everywhere, drivable by wheel", async () => {
   const evaluate = await source("app/components/evaluate.tsx");
-  const shell = await source("app/components/shell.tsx");
   const css = await source("app/globals.css");
 
-  // A swipe track is a touch idiom; with a mouse it is a scroll region you
-  // have to nudge rather than a number you can just type.
-  assert.match(shell, /\(min-width: 901px\) and \(pointer: fine\)/);
-  assert.match(evaluate, /if \(finePointer\) \{/);
-  assert.match(evaluate, /type="number"/);
-  assert.match(evaluate, /min=\{1\}[\s\S]*?max=\{10\}/);
-  // A half-typed entry must never write a score.
-  assert.match(evaluate, /!Number\.isInteger\(parsed\) \|\| parsed < 1 \|\| parsed > 10/);
-  // The swipe track survives for touch.
+  // A number field split scoring into two controls to maintain; the track is
+  // the one control, and a wheel is the pointer's version of a swipe.
+  assert.doesNotMatch(evaluate, /type="number"/);
+  assert.match(evaluate, /onWheel=\{\(event\) => \{/);
+  // A horizontal track ignores a vertical wheel unless it is translated.
+  assert.match(evaluate, /Math\.abs\(event\.deltaY\) > Math\.abs\(event\.deltaX\) \? -event\.deltaY : event\.deltaX/);
+  assert.match(evaluate, /select\(draft \+ \(delta > 0 \? 1 : -1\)\)/);
   assert.match(evaluate, /className="score-scroller-track"/);
-  assert.match(css, /\.score-input-field \{/);
+
+  // Frosted material, not a coloured halo: blur and a hairline border.
+  assert.match(css, /\.score-scroller-track \{[\s\S]*?backdrop-filter: blur\(20px\) saturate\(180%\)/);
+  assert.doesNotMatch(css, /\.score-scroller-track::before \{[\s\S]*?var\(--glass-glow\)/);
 });
 
 test("a leader runs their own roster without an administrator", async () => {
