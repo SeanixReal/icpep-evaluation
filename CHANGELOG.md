@@ -14,6 +14,8 @@ verified in the running app.
 - Product, architecture, role-flow, and accessibility documentation now define
   invite-link handling and clarify that the five-person privacy threshold means
   five submitted ballots, not five evaluation targets.
+- Create-group examples now use “Research and Development Committee” in both
+  member and admin forms.
 
 ### Fixed
 

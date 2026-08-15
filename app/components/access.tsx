@@ -141,7 +141,7 @@ export function JoinGroupDialog({
                   maxLength={120}
                   value={groupName}
                   onChange={(event) => setGroupName(event.target.value)}
-                  placeholder="Publicity Committee"
+                  placeholder="Research and Development Committee"
                 />
               </label>
             ) : inviteReady ? (

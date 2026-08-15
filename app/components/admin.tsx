@@ -190,7 +190,7 @@ export function AdminConsole({
                 className="input"
                 value={groupName}
                 onChange={(event) => setGroupName(event.target.value)}
-                placeholder="Publicity Committee"
+                placeholder="Research and Development Committee"
                 maxLength={120}
               />
             </label>

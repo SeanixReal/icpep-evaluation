@@ -68,6 +68,8 @@ test("groups, scoring, and admin controls exist in the client surface", async ()
   // group is the exception behind a link, not a step every member is asked for.
   assert.match(source, /You lead this group/i);
   assert.match(source, /No code\? Create a group/i);
+  assert.match(source, /Research and Development Committee/i);
+  assert.doesNotMatch(source, /Publicity Committee/i);
   assert.match(source, /Copy invite link/i);
   assert.match(source, /Invite link ready/i);
   assert.match(source, /Use a different code/i);
