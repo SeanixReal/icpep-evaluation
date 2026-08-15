@@ -1,22 +1,22 @@
 #!/usr/bin/env node
 
 /**
- * Seed the first live ICpEP campaign with Firebase Admin SDK + ADC.
+ * Seed the first live ICpEP campaign with the shared Admin SDK credential.
  *
  *   node scripts/seed-campaign.mjs \
  *     --campaign-id icpep-2026-evaluation \
  *     --committee-id icpep-2026 \
  *     --join-code <private-random-code> \
- *     --starts-at 2026-08-12T00:00:00+08:00 \
  *     --ends-at 2026-08-19T23:59:00+08:00
  *
  * Existing campaigns are left untouched (exit 0) unless --force is supplied.
- * Set GOOGLE_APPLICATION_CREDENTIALS or another ADC source before running.
- * The target/rubric constants below are intentionally reviewable and can be
- * replaced by JSON through SEED_TARGETS_JSON / SEED_CRITERIA_JSON when needed.
+ * Needs the same credential as every other operator script; see
+ * scripts/lib/admin-credential.mjs. The target/rubric constants below are
+ * intentionally reviewable and can be replaced by JSON through
+ * SEED_TARGETS_JSON / SEED_CRITERIA_JSON when needed.
  */
-import { applicationDefault, getApps, initializeApp } from "firebase-admin/app";
 import { FieldValue, Timestamp, getFirestore } from "firebase-admin/firestore";
+import { initAdmin } from "./lib/admin-credential.mjs";
 
 // The target roster is intentionally empty at seed time. Opening a campaign
 // snapshots every active member from committees/{committeeId}/members into
@@ -66,7 +66,6 @@ const committeeName = flag("--committee-name", process.env.SEED_COMMITTEE_NAME |
 // No guessable production join code is committed. The operator must provide
 // one explicitly and share it only with eligible voters.
 const joinCode = (flag("--join-code", process.env.SEED_JOIN_CODE || "") || "").trim().toUpperCase().replace(/\s+/g, "");
-const startsAt = parseTimestamp(flag("--starts-at", process.env.SEED_STARTS_AT), "--starts-at");
 const endsAt = parseTimestamp(flag("--ends-at", process.env.SEED_ENDS_AT), "--ends-at");
 const force = process.argv.includes("--force");
 const createdBy = process.env.FIREBASE_ADMIN_UID || "seed-script";
@@ -77,16 +76,20 @@ if (!campaignId || !committeeId || !joinCode || criteria.length !== 10) {
   console.error("campaign, committee, join code, and exactly 10 criteria are required.");
   process.exit(2);
 }
-if (startsAt && endsAt && endsAt.toMillis() <= startsAt.toMillis()) {
-  console.error("--ends-at must be later than --starts-at.");
+if (process.argv.includes("--starts-at") || process.env.SEED_STARTS_AT) {
+  console.error("--starts-at is no longer supported. Open the evaluation explicitly after the roster is ready.");
+  process.exit(2);
+}
+if (endsAt && endsAt.toMillis() <= Date.now()) {
+  console.error("--ends-at must be in the future.");
   process.exit(2);
 }
 
-if (getApps().length === 0) {
-  initializeApp({
-    credential: applicationDefault(),
-    projectId: process.env.FIREBASE_PROJECT_ID || undefined,
-  });
+try {
+  initAdmin();
+} catch (error) {
+  console.error(error instanceof Error ? error.message : String(error));
+  process.exit(2);
 }
 
 const db = getFirestore();
@@ -140,8 +143,6 @@ if (new Set(targetRecords.map((target) => target.id)).size !== targetRecords.len
 const targetIds = targetRecords.map((target) => target.id);
 const criterionIds = criterionRecords.map((criterion) => criterion.id);
 const expectedScoreKeys = targetIds.flatMap((targetId) => criterionIds.map((criterionId) => `${targetId}__${criterionId}`));
-const status = startsAt ? "scheduled" : "draft";
-
 const campaign = {
   title,
   description: "Confidential ICpEP member peer evaluation.",
@@ -152,13 +153,14 @@ const campaign = {
   rubricVersion: 1,
   minRespondents: 5,
   rosterVersion: 1,
-  status,
+  // Opening is the roster freeze, so a seeded evaluation always waits in
+  // draft for an explicit open action by its leader or an administrator.
+  status: "draft",
   manualOverride: null,
   createdBy,
   createdAt: FieldValue.serverTimestamp(),
   updatedAt: FieldValue.serverTimestamp(),
 };
-if (startsAt) campaign.startsAt = startsAt;
 if (endsAt) campaign.endsAt = endsAt;
 
 const batch = db.batch();

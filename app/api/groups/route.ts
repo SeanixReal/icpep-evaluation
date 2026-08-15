@@ -87,7 +87,14 @@ export async function POST(request: Request): Promise<NextResponse> {
       const [existingGroup, existingCampaign, profileSnapshot, tallySnapshot] =
         await transaction.getAll(groupRef, campaignRef, profileRef, tallyRef);
       if (existingGroup.exists || existingCampaign.exists) conflict();
-      const ownedCount = Number.isInteger(tallySnapshot.data()?.count) ? Number(tallySnapshot.data()?.count) : 0;
+      // A leader whose groups predate the counter has no tally yet. Seed it
+      // from what they already own, inside the transaction, so the cap holds
+      // even if the backfill was never run.
+      const ownedCount = Number.isInteger(tallySnapshot.data()?.count)
+        ? Number(tallySnapshot.data()?.count)
+        : (await transaction.get(db.collection("committees")
+            .where("ownerUid", "==", token.uid)
+            .limit(MAX_GROUPS_PER_LEADER + 1))).size;
       if (!admin && ownedCount >= MAX_GROUPS_PER_LEADER) {
         throw new ApiError(409, "You already lead the maximum number of groups.");
       }

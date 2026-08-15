@@ -62,6 +62,7 @@ Firebase supplies identity and data:
 ```text
 users/{uid}                        private profile (name, email, role)
 users/{uid}/memberships/{groupId}  the member's own list of groups — authoritative
+groupOwners/{uid}                  server-only count for the per-leader group cap
 committees/{groupId}               group metadata, its campaignId, and ownerUid (leader)
 committees/{groupId}/members/{uid} PII-free roster entry (name, position, active)
 joinCodes/{CODE}                   invite code → one group + one campaign
@@ -95,6 +96,7 @@ npm run dev
 | `npm run build` | Production build. |
 | `npm test` | Build, then run the helper and rendered-HTML tests. |
 | `npm run lint` | ESLint. |
+| `npm run firebase:seed` | Seed a draft group/evaluation through the shared Admin SDK credential. |
 | `npm run firebase:deploy` | Deploy Auth config and Firestore rules/indexes. |
 
 ### Upgrading a project that predates multi-group
@@ -114,8 +116,9 @@ Check what it reports, run it again without `--dry-run`, and only then:
 npm run firebase:deploy
 ```
 
-The script is idempotent and needs the credential below. A fresh project with no
-existing members can skip it.
+The script is idempotent, backfills both member records and the server-only
+per-leader ownership tallies, and needs the credential below. A fresh project
+with no existing members or groups can skip it.
 
 Deploying rules needs the Firebase CLI signed in first: `npx firebase-tools login`.
 To sign the CLI out again, run `npx firebase-tools logout`; the credential it
@@ -156,11 +159,14 @@ as `FIREBASE_ADMIN_CREDENTIALS` in `.env.local`:
 FIREBASE_ADMIN_CREDENTIALS={"type":"service_account","project_id":"...", ...}
 ```
 
-That is the same variable the API routes use, so setting it also makes
-`npm run dev` able to join groups and submit ballots locally. `.env.local` is
-gitignored; the key must never be committed, pasted into an issue, or given the
-`NEXT_PUBLIC_` prefix. In CI, `GOOGLE_APPLICATION_CREDENTIALS` pointing at the
-file works too.
+That is the same variable the API routes and every operator script use, including
+`npm run firebase:seed`, `scripts/migrate-memberships.mjs`, and
+`scripts/set-admin.mjs`. Setting it also makes `npm run dev` able to join groups
+and submit ballots locally. Seeded evaluations always start in draft; open one
+only after its roster is ready, because opening is what freezes that roster.
+`.env.local` is gitignored; the key must never be committed, pasted into an
+issue, or given the `NEXT_PUBLIC_` prefix. In CI,
+`GOOGLE_APPLICATION_CREDENTIALS` pointing at the file works too.
 
 ## Is it safe to put this in the README?
 

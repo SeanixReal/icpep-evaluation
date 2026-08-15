@@ -4,6 +4,26 @@ This changelog records product/documentation decisions and implementation
 milestones. It is intentionally honest about what is a target versus what is
 verified in the running app.
 
+## 2026-08-15 — PR #2 review follow-up
+
+### Fixed
+
+- Existing leaders no longer start with an empty per-leader group counter.
+  `scripts/migrate-memberships.mjs` backfills `groupOwners/{uid}` from
+  `committees.ownerUid` in a transaction, and group creation transactionally
+  counts existing owned groups when a tally is still missing.
+- `npm run firebase:seed` now uses the shared Admin SDK credential loader, so
+  `FIREBASE_ADMIN_CREDENTIALS` in `.env.local` works consistently across seed,
+  migration, and admin scripts. The loader also recovers a pretty-printed JSON
+  value for operator scripts without exposing it.
+- Seeded evaluations now always start in draft and reject `--starts-at`, keeping
+  roster freeze behind an explicit open action just like app-created groups.
+
+### Documented
+
+- Added the ownership tally to the data model and documented the seed command,
+  shared credential flow, tally migration, and explicit-open lifecycle.
+
 ## 2026-08-15 — Multiple groups, group leaders, and a new app shell
 
 ### Added

@@ -10,15 +10,70 @@
  * The Firebase CLI login (`firebase login`) does NOT satisfy this: it
  * authenticates the CLI itself, not the Admin SDK.
  */
+import { readFileSync } from "node:fs";
 import { cert, applicationDefault, getApps, initializeApp } from "firebase-admin/app";
 
+const CREDENTIAL_KEY = "FIREBASE_ADMIN_CREDENTIALS";
+
 function loadLocalEnv() {
-  if (typeof process.loadEnvFile !== "function") return;
-  try {
-    process.loadEnvFile(".env.local");
-  } catch {
-    // No .env.local here; ADC or a preset variable can still work.
+  if (typeof process.loadEnvFile === "function") {
+    try {
+      process.loadEnvFile(".env.local");
+    } catch {
+      // No .env.local here; ADC or a preset variable can still work.
+    }
   }
+  if (!process.env[CREDENTIAL_KEY]?.trim().startsWith("{") ||
+      tryParse(process.env[CREDENTIAL_KEY]) === null) {
+    const stitched = readMultilineCredential();
+    if (stitched) process.env[CREDENTIAL_KEY] = stitched;
+  }
+}
+
+function tryParse(raw) {
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * A service-account key downloaded from the console is pretty-printed, and a
+ * dotenv value ends at the newline, so pasting it straight in leaves `{` behind
+ * and everything else adrift. Stitch the object back together by balancing
+ * braces rather than making the operator reformat JSON by hand.
+ */
+function readMultilineCredential() {
+  let text;
+  try {
+    text = readFileSync(".env.local", "utf8");
+  } catch {
+    return null;
+  }
+  const lines = text.split(/\r?\n/);
+  const start = lines.findIndex((line) => line.trimStart().startsWith(`${CREDENTIAL_KEY}=`));
+  if (start < 0) return null;
+  let value = lines[start].slice(lines[start].indexOf("=") + 1).trim();
+  if (!value.startsWith("{")) return null;
+
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  for (let index = start; index < lines.length; index += 1) {
+    const line = index === start ? value : lines[index];
+    if (index > start) value += `\n${line}`;
+    for (const character of line) {
+      if (escaped) { escaped = false; continue; }
+      if (character === "\\") { escaped = true; continue; }
+      if (character === '"') { inString = !inString; continue; }
+      if (inString) continue;
+      if (character === "{") depth += 1;
+      else if (character === "}") depth -= 1;
+    }
+    if (depth === 0) return tryParse(value) ? value : null;
+  }
+  return null;
 }
 
 function parseServiceAccount(raw) {

@@ -12,8 +12,9 @@
  *   node scripts/migrate-memberships.mjs --dry-run
  *   node scripts/migrate-memberships.mjs
  *
- * Set GOOGLE_APPLICATION_CREDENTIALS (or another ADC source) first. The script
- * is idempotent: an existing membership document is left untouched.
+ * Set FIREBASE_ADMIN_CREDENTIALS in .env.local (or configure ADC) first. The
+ * script is idempotent: existing memberships and current ownership tallies are
+ * preserved.
  */
 import { FieldValue, getFirestore } from "firebase-admin/firestore";
 import { initAdmin } from "./lib/admin-credential.mjs";
@@ -96,6 +97,38 @@ for (const user of users.docs) {
   });
 }
 
+// The per-leader group cap counts through groupOwners/{uid}. A leader whose
+// groups predate that counter would otherwise start again from zero and be
+// able to create a second full allowance.
+const ownedByLeader = new Map();
+for (const committee of committees.docs) {
+  const ownerUid = committee.data()?.ownerUid;
+  if (!safeId(ownerUid)) continue;
+  ownedByLeader.set(ownerUid, (ownedByLeader.get(ownerUid) ?? 0) + 1);
+}
+
+let tallied = 0;
+for (const [ownerUid, count] of ownedByLeader) {
+  const tallyRef = db.doc(`groupOwners/${ownerUid}`);
+  if (dryRun) {
+    const existing = await tallyRef.get();
+    if (!Number.isInteger(existing.data()?.count) || Number(existing.data()?.count) < count) {
+      tallied += 1;
+    }
+    continue;
+  }
+  await db.runTransaction(async (transaction) => {
+    const existing = await transaction.get(tallyRef);
+    if (Number.isInteger(existing.data()?.count) && Number(existing.data()?.count) >= count) return;
+    tallied += 1;
+    transaction.set(tallyRef, {
+      count,
+      updatedAt: FieldValue.serverTimestamp(),
+    }, { merge: true });
+  });
+}
+
 console.log(`${dryRun ? "Would create" : "Created"} ${created} membership document(s), ` +
-  `${dryRun ? "would stamp" : "stamped"} ${stamped} group campaign link(s), skipped ${skipped} user(s).`);
+  `${dryRun ? "would stamp" : "stamped"} ${stamped} group campaign link(s), ` +
+  `${dryRun ? "would set" : "set"} ${tallied} ownership tally document(s), skipped ${skipped} user(s).`);
 console.log("Group leaders are not inferred: set committees/{groupId}.ownerUid by hand for existing groups.");

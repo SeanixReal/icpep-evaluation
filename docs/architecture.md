@@ -1,6 +1,6 @@
 # Architecture and Runtime Boundaries
 
-**Status:** Current Google-only, Spark-plan contract. **Date:** 2026-08-13
+**Status:** Current Google-only, Spark-plan contract. **Date:** 2026-08-15
 
 ## 1. Deployment topology
 
@@ -27,16 +27,20 @@ route handlers. It is never a `NEXT_PUBLIC_*` value or browser bundle secret.
   rubricVersion, reviewAcknowledged:true, answers, touchedScoreKeys}`. Rechecks
   group eligibility, frozen target/criterion snapshot, open state, integer 1–10
   values, and deterministic `campaignId + uid` idempotency.
-- `POST /api/campaigns/[campaignId]/state` — trusted admin bearer; body
-  `{state: open|paused|closed}`. Opening copies active group members into
+- `POST /api/campaigns/[campaignId]/state` — that group's leader or an admin;
+  body `{state: open|paused|closed}`. Opening copies active group members into
   campaign targets, records `rosterFrozenAt`, `rosterCommitteeId`, and
   `rosterVersion`, and locks the snapshot.
-- `GET /api/campaigns/[campaignId]/results` — trusted admin bearer; returns
-  threshold-suppressed target/criterion (and optional group) aggregates only.
+- `GET /api/campaigns/[campaignId]/results` — that group's leader or an admin;
+  returns threshold-suppressed target/criterion aggregates and anonymous
+  submission progress only.
 
 ## 3. Domain model
 
 - **Group code:** normalized, campaign-scoped join key; never a password or role.
+- **Ownership tally:** server-only `groupOwners/{uid}` counter used to enforce
+  the per-leader group cap inside the same transaction that creates a group.
+  The migration backfills it from authoritative `committees.ownerUid` values.
 - **Group member:** PII-free display name + position (`member`, `president`, or
   `execom`) under a group subcollection. Email remains in private user profile.
 - **Campaign:** schedule/manual state, group eligibility, frozen target IDs,
@@ -57,14 +61,15 @@ route handlers. It is never a `NEXT_PUBLIC_*` value or browser bundle secret.
    `/api/groups/join` with the verified token. The name is not copied from Google.
 3. The member reads their PII-free group roster. Before open, the UI shows the
    live list or an actionable empty state and explains that open freezes it.
-4. Admin opens via the state route. The server copies active group members to
-   campaign targets and sets the freeze metadata atomically with the open state.
+4. The group leader or an admin opens via the state route. The server copies
+   active group members to campaign targets and sets the freeze metadata
+   atomically with the open state.
 5. Eligible members load the frozen roster snapshot, score ten criteria per person,
    and save drafts through Rules-guarded writes while open.
 6. Final review acknowledgement and complete scores go to `/api/ballots/submit`.
    The route validates server time and snapshot/version and writes once.
-7. Admin results call the results route; suppression is applied before data
-   crosses the trust boundary.
+7. A group leader or admin calls the results route; suppression is applied
+   before score data crosses the trust boundary.
 
 ## 5. Security and privacy
 
