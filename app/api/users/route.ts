@@ -15,8 +15,8 @@ export const dynamic = "force-dynamic";
 
 /** One page of the directory; enough for a chapter, and a bounded fan-out. */
 const USER_LIMIT = 500;
-/** Firebase Auth accepts at most 100 identifiers per lookup. */
-const AUTH_LOOKUP_CHUNK = 100;
+/** Firebase Auth returns at most 1000 accounts per listing page. */
+const AUTH_PAGE_SIZE = 1000;
 
 function isoOrNull(value: string | undefined): string | null {
   if (!value) return null;
@@ -46,10 +46,36 @@ export async function GET(request: Request): Promise<NextResponse> {
       db.collection("globalTargets").get(),
     ]);
 
-    const truncated = userSnapshot.size > USER_LIMIT;
-    const docs = userSnapshot.docs.slice(0, USER_LIMIT).filter((snapshot) => safeId(snapshot.id));
-    const uids = docs.map((snapshot) => snapshot.id);
-    const known = new Set(uids);
+    // Auth is the roll of who exists, not Firestore. A profile document is
+    // only written when somebody joins a group, so listing profiles hides
+    // everyone who signed in and stopped there — exactly the people an
+    // administrator is looking for when they ask why someone is missing.
+    const profileById = new Map(userSnapshot.docs
+      .filter((snapshot) => safeId(snapshot.id))
+      .map((snapshot) => [snapshot.id, snapshot.data() ?? {}]));
+    const authById = new Map<string, UserRecord>();
+    let accessUnavailable = false;
+    try {
+      let pageToken: string | undefined;
+      do {
+        const page = await getAdminAuth().listUsers(AUTH_PAGE_SIZE, pageToken);
+        for (const record of page.users) {
+          if (safeId(record.uid)) authById.set(record.uid, record);
+        }
+        pageToken = page.pageToken;
+      } while (pageToken && authById.size < USER_LIMIT);
+    } catch {
+      // Deliberately no detail in the log: identity values are the thing being
+      // protected. Fall back to profiles so the directory still lists someone.
+      console.error("users route: auth listing unavailable");
+      accessUnavailable = true;
+    }
+
+    const uids = accessUnavailable
+      ? [...profileById.keys()]
+      : [...new Set([...authById.keys(), ...profileById.keys()])];
+    const truncated = uids.length > USER_LIMIT;
+    const known = new Set(uids.slice(0, USER_LIMIT));
 
     // A collection-group read returns every user's memberships at once. Walk
     // each document back to users/{uid} rather than trusting a stored field.
@@ -79,43 +105,26 @@ export async function GET(request: Request): Promise<NextResponse> {
       });
     }
 
-    // Custom claims and sign-in metadata live in Auth, not Firestore, and
-    // reading them needs firebaseauth.users.get on the service account. A
-    // deployment whose credential lacks it should still get the directory
-    // rather than a blank console, so the lookup degrades instead of throwing.
-    const chunks: string[][] = [];
-    for (let index = 0; index < uids.length; index += AUTH_LOOKUP_CHUNK) {
-      chunks.push(uids.slice(index, index + AUTH_LOOKUP_CHUNK));
-    }
-    const authByUid = new Map<string, UserRecord>();
-    let accessUnavailable = false;
-    try {
-      const authResults = await Promise.all(chunks.map((chunk) =>
-        getAdminAuth().getUsers(chunk.map((uid) => ({ uid })))));
-      for (const result of authResults) {
-        for (const record of result.users) authByUid.set(record.uid, record);
-      }
-    } catch {
-      // Deliberately no detail in the log: the identity values are the thing
-      // being protected. The flag tells the console what it cannot show.
-      console.error("users route: auth lookup unavailable");
-      accessUnavailable = true;
-    }
-
-    const users: AdminUserRecord[] = docs.map((snapshot) => {
-      const data = snapshot.data() ?? {};
-      const auth = authByUid.get(snapshot.id);
-      const officer = officerByUid.get(snapshot.id) ?? null;
+    const users: AdminUserRecord[] = [...known].map((uid) => {
+      const profile = profileById.get(uid) ?? {};
+      const auth = authById.get(uid);
+      const officer = officerByUid.get(uid) ?? null;
+      // The Google display name stands in until someone sets their own, so an
+      // account with no profile is still a name rather than a bare UID.
+      const displayName = typeof profile.displayName === "string" && profile.displayName.length > 0
+        ? profile.displayName
+        : auth?.displayName ?? "";
       return {
-        uid: snapshot.id,
-        displayName: typeof data.displayName === "string" ? data.displayName : "Member",
-        email: typeof data.email === "string" ? data.email : auth?.email ?? "",
+        uid,
+        displayName: displayName || auth?.email || "Unknown",
+        email: typeof profile.email === "string" ? profile.email : auth?.email ?? "",
         admin: hasAdminClaims(auth?.customClaims),
-        // A Firestore profile without an Auth record means the account was
-        // deleted from Auth; surface it rather than hiding a dangling row.
         signedInEver: Boolean(auth),
+        // Someone with an account but no profile has signed in and gone no
+        // further; they cannot be scored or score until they finish joining.
+        onboarded: profileById.has(uid),
         lastSignInAt: isoOrNull(auth?.metadata.lastSignInTime),
-        groups: (groupsByUid.get(snapshot.id) ?? []).sort((left, right) =>
+        groups: (groupsByUid.get(uid) ?? []).sort((left, right) =>
           left.groupName.localeCompare(right.groupName)),
         globalTargetId: officer?.id ?? null,
         globalTargetTitle: officer?.title ?? null,

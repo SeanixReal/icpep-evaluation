@@ -615,6 +615,20 @@ export async function getGroupInviteCode(groupId: string): Promise<GroupInvite> 
   return authenticatedJsonRequest<GroupInvite>(`/api/groups/${encodeURIComponent(groupId)}/invite`);
 }
 
+/**
+ * Archive a group or bring it back. Archiving deactivates it: scoring stops
+ * and it leaves members' dashboards, while every ballot and result is kept.
+ */
+export async function setGroupArchived(groupId: string, archived: boolean): Promise<void> {
+  requireCurrentUser();
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(groupId)) throw new Error("A valid group ID is required.");
+  await authenticatedJsonRequest(
+    `/api/groups/${encodeURIComponent(groupId)}/archive`,
+    { active: !archived },
+    { method: "PATCH" },
+  );
+}
+
 /** Stop or resume new joins once the roster is complete. */
 export async function setGroupInviteActive(groupId: string, active: boolean): Promise<GroupInvite> {
   requireCurrentUser();

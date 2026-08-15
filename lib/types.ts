@@ -187,6 +187,11 @@ export interface AdminUserRecord {
   admin: boolean;
   /** False when the Firestore profile has no matching Auth account. */
   signedInEver: boolean;
+  /**
+   * False when the account exists in Auth but has no profile document: they
+   * signed in and stopped, so they cannot join, score, or be scored yet.
+   */
+  onboarded: boolean;
   lastSignInAt: string | null;
   groups: AdminUserGroup[];
   /** Set when this account backs a club-wide officer record. */
