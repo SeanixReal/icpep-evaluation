@@ -24,6 +24,12 @@
   --stop-soft: #fdeaec;
   --shadow: 0 8px 24px rgba(16, 24, 40, 0.08);
   --shadow-lift: 0 16px 40px rgba(16, 24, 40, 0.16);
+  /* Frosted surfaces. Kept as their own tokens because they are translucent
+     over whatever sits behind them, which no solid --surface value can be. */
+  --glass-fill: rgba(255, 255, 255, 0.55);
+  --glass-edge: rgba(255, 255, 255, 0.85);
+  --glass-sheen: rgba(255, 255, 255, 0.9);
+  --glass-glow: rgba(31, 95, 216, 0.28);
   --font-ui: var(--font-archivo), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
 }
 
@@ -49,6 +55,10 @@
     --stop-soft: #351a20;
     --shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
     --shadow-lift: 0 16px 40px rgba(0, 0, 0, 0.55);
+    --glass-fill: rgba(255, 255, 255, 0.05);
+    --glass-edge: rgba(255, 255, 255, 0.13);
+    --glass-sheen: rgba(255, 255, 255, 0.18);
+    --glass-glow: rgba(111, 155, 245, 0.45);
   }
 }
 
@@ -73,6 +83,10 @@
   --stop-soft: #351a20;
   --shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
   --shadow-lift: 0 16px 40px rgba(0, 0, 0, 0.55);
+  --glass-fill: rgba(255, 255, 255, 0.05);
+  --glass-edge: rgba(255, 255, 255, 0.13);
+  --glass-sheen: rgba(255, 255, 255, 0.18);
+  --glass-glow: rgba(111, 155, 245, 0.45);
 }
 
 * { box-sizing: border-box; }
@@ -328,10 +342,19 @@ p { margin: 0; }
 /* Wide enough for the centred score plus a neighbour and a half on each side,
    which is what makes it read as a scale rather than a number box. */
 .score-scroller { display: grid; grid-template-columns: minmax(232px, 288px) 42px; justify-content: end; align-items: center; gap: 10px; min-height: 48px; }
+/* The frosted pill. It carries the blur and the border so the scrolling box
+   inside can carry the mask; sharing one box makes backdrop-filter drop out. */
+.score-scroller-track {
+  position: relative; min-width: 0; padding: 4px; border-radius: 20px;
+  border: 1px solid var(--glass-edge); background: var(--glass-fill);
+  box-shadow: inset 0 1px 0 var(--glass-sheen), 0 4px 16px rgba(16, 24, 40, 0.06);
+  -webkit-backdrop-filter: blur(14px) saturate(160%);
+  backdrop-filter: blur(14px) saturate(160%);
+}
 .score-scroller-window {
   display: flex; gap: 8px; width: 100%; overflow-x: auto; padding-inline: calc(50% - 22px);
   scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-inline: contain;
-  touch-action: pan-x; border-radius: 9px;
+  touch-action: pan-x; border-radius: 16px;
   /* Fade only the very edge. At 18% the mask ate both neighbours and the
      control looked like it held two numbers instead of ten. */
   -webkit-mask-image: linear-gradient(to right, transparent, #000 9%, #000 91%, transparent);
@@ -341,16 +364,27 @@ p { margin: 0; }
 .score-scroller-window:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .score-scroller-number {
   flex: 0 0 44px; width: 44px; height: 44px; scroll-snap-align: center;
-  border-radius: 8px; color: var(--muted); font-size: 0.9375rem;
+  border-radius: 13px; color: var(--muted); font-size: 0.9375rem;
   font-weight: 650; font-variant-numeric: tabular-nums;
+  border: 1px solid transparent;
+  transition: color 140ms ease, transform 140ms ease, background 140ms ease;
 }
-.score-scroller-number[data-selected="true"] { background: var(--accent-soft); color: var(--accent); font-size: 1.125rem; }
+/* The selected value is a lit pane standing above the track, which is what
+   tells you the row is a scale you move rather than a label you read. */
+.score-scroller-number[data-selected="true"] {
+  background: var(--glass-sheen); border-color: var(--glass-edge);
+  color: var(--accent); font-size: 1.375rem; transform: scale(1.04);
+  box-shadow: 0 0 20px var(--glass-glow), inset 0 1px 0 var(--glass-sheen);
+  text-shadow: 0 0 16px var(--glass-glow);
+}
 .score-scroller output {
   display: grid; place-items: center; min-width: 42px; min-height: 38px;
-  border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface);
+  border: 1px solid var(--glass-edge); border-radius: 12px; background: var(--glass-fill);
+  -webkit-backdrop-filter: blur(10px) saturate(150%);
+  backdrop-filter: blur(10px) saturate(150%);
   font-size: 1rem; font-weight: 700; font-variant-numeric: tabular-nums;
 }
-.score-scroller--changed output { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+.score-scroller--changed output { border-color: var(--accent); color: var(--accent); box-shadow: 0 0 14px var(--glass-glow); }
 .changed-note { display: block; margin-top: 2px; color: var(--accent); font-size: 0.6875rem; font-weight: 650; }
 .sheet-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px; border-top: 1px solid var(--line); }
 .save-state { color: var(--muted); font-size: 0.8125rem; font-weight: 600; }

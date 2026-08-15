@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import type { BallotAnswers, CampaignTarget, RubricCriterion } from "../../../../lib/types";
 import { getAdminDb } from "../../../../lib/server/admin";
 import {
+  ACCEPTED_DEFAULT_SCORE_POLICIES,
   activeCampaignTargets,
   activeRubricCriteria,
   effectiveCampaignStatus,
@@ -113,7 +114,11 @@ export async function POST(request: Request): Promise<NextResponse> {
       const draft = draftSnapshot.data() ?? {};
       if (draft.ownerUid !== token.uid || draft.committeeId !== committeeId || draft.state === "submitted" ||
           draft.state !== "draft" || draft.rubricVersion !== rubricVersion || !profileAnswers(draft.answers) ||
-          draft.defaultInitializationPolicy !== "explicit-score-10" || draft.defaultInitializationVersion !== "1" ||
+          // A draft started before the default moved down the scale still
+          // carries the old policy. Rejecting it here would discard work that
+          // is otherwise complete and valid.
+          !ACCEPTED_DEFAULT_SCORE_POLICIES.includes(draft.defaultInitializationPolicy) ||
+          draft.defaultInitializationVersion !== "1" ||
           !draft.defaultInitializedAt || !Array.isArray(draft.touchedScoreKeys)) {
         conflict();
       }

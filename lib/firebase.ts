@@ -33,6 +33,7 @@ import {
   activeRubricCriteria,
   deterministicBallotId,
   createDefaultBallotAnswers,
+  DEFAULT_SCORE_POLICY,
   expectedScoreKeysForRubric,
   normalizeEmail,
   normalizeJoinCode,
@@ -511,7 +512,7 @@ export async function saveCampaignDraft(input: DraftInput): Promise<void> {
     };
     if (!existing.exists()) {
       payload.startedAt = serverTimestamp();
-      payload.defaultInitializationPolicy = "explicit-score-10";
+      payload.defaultInitializationPolicy = DEFAULT_SCORE_POLICY;
       payload.defaultInitializationVersion = "1";
       payload.defaultInitializedAt = serverTimestamp();
     }

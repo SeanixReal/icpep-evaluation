@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   DEFAULT_RUBRIC_CRITERIA,
+  DEFAULT_SCORE,
   aggregateCampaignResults,
   aggregateScores,
   createDefaultBallotAnswers,
@@ -56,12 +57,14 @@ test("group roster positions may target ordinary members and draft campaigns may
   assert.equal(validateCampaignRubric([], DEFAULT_RUBRIC_CRITERIA).ok, false);
 });
 
-test("new drafts explicitly persist score 10 for every active target/criterion", () => {
+test("new drafts explicitly persist the default score for every active target/criterion", () => {
   const answers = createDefaultBallotAnswers(targets, DEFAULT_RUBRIC_CRITERIA);
   assert.equal(Object.keys(answers).length, 2);
   assert.equal(Object.keys(answers["president-1"]).length, 10);
-  assert.equal(answers["president-1"].attendance, 10);
-  assert.equal(answers["execom-1"]["project-knowledge"], 10);
+  // Mid-scale, so the picker has numbers on both sides of the starting value.
+  assert.equal(DEFAULT_SCORE, 7);
+  assert.equal(answers["president-1"].attendance, DEFAULT_SCORE);
+  assert.equal(answers["execom-1"]["project-knowledge"], DEFAULT_SCORE);
   assert.throws(() => createDefaultBallotAnswers(targets, DEFAULT_RUBRIC_CRITERIA, 0), RangeError);
   assert.throws(() => createDefaultBallotAnswers(targets, DEFAULT_RUBRIC_CRITERIA, 11), RangeError);
 });
@@ -141,7 +144,7 @@ test("score aggregates exclude missing/N/A values and suppress below k", () => {
   ];
   const metrics = aggregateCampaignResults(targets, DEFAULT_RUBRIC_CRITERIA, ballots, { minRespondents: 5, includeCommitteeBreakdown: true });
   assert.equal(metrics.aggregates[0].n, 5);
-  assert.equal(metrics.aggregates[0].mean, 10);
+  assert.equal(metrics.aggregates[0].mean, DEFAULT_SCORE);
   assert.equal(metrics.submittedCount, 5);
   assert.equal(metrics.aggregates[0].suppressed, false);
   assert.equal(metrics.committeeAggregates[0].suppressed, false);

@@ -1,5 +1,6 @@
 import { createHash, randomInt } from "node:crypto";
 import {
+  ACCEPTED_DEFAULT_SCORE_POLICIES,
   activeCampaignTargets,
   activeRubricCriteria,
   aggregateCampaignResults,
@@ -22,8 +23,9 @@ import type {
   RubricCriterion,
 } from "../types";
 
-export { aggregateCampaignResults, activeCampaignTargets, activeRubricCriteria, effectiveCampaignStatus,
-  expectedScoreKeysForRubric, isJoinCodeUsable, normalizeJoinCode, validateBallot, validateOnboarding };
+export { ACCEPTED_DEFAULT_SCORE_POLICIES, aggregateCampaignResults, activeCampaignTargets, activeRubricCriteria,
+  effectiveCampaignStatus, expectedScoreKeysForRubric, isJoinCodeUsable, normalizeJoinCode, validateBallot,
+  validateOnboarding };
 
 export const ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
 export const CODE_PATTERN = /^[A-Z0-9_-]{3,64}$/;
