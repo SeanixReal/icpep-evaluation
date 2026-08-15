@@ -629,6 +629,19 @@ export async function setGroupArchived(groupId: string, archived: boolean): Prom
   );
 }
 
+/** Hand a group to another of its members. Leader or admin only. */
+export async function transferGroupLeadership(groupId: string, uid: string): Promise<void> {
+  requireCurrentUser();
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(groupId) || !/^[A-Za-z0-9_-]{1,128}$/.test(uid)) {
+    throw new Error("A valid group and member are required.");
+  }
+  await authenticatedJsonRequest(
+    `/api/groups/${encodeURIComponent(groupId)}/leader`,
+    { uid },
+    { method: "PATCH" },
+  );
+}
+
 /** Stop or resume new joins once the roster is complete. */
 export async function setGroupInviteActive(groupId: string, active: boolean): Promise<GroupInvite> {
   requireCurrentUser();

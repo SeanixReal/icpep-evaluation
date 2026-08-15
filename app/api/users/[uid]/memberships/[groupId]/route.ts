@@ -7,7 +7,7 @@ import {
   badRequest,
   notFound,
   readJsonObject,
-  requireAdminClaim,
+  requireAdminOrGroupOwner,
   sendError,
   verifyBearerToken,
 } from "../../../../../../lib/server/http";
@@ -30,11 +30,14 @@ type RouteContext = {
  * being able to submit, but stays on the target list that was frozen when the
  * evaluation opened, because that list is what everyone else is already
  * scoring against.
+ *
+ * The group's leader may do this to their own roster; an administrator may do
+ * it to any. Neither can remove the leader, which is what keeps a group from
+ * ending up with nobody able to open or close it.
  */
 export async function PATCH(request: Request, context: RouteContext): Promise<NextResponse> {
   try {
     const token = await verifyBearerToken(request);
-    requireAdminClaim(token);
     const { uid, groupId } = await context.params;
     if (!safeId(uid) || !safeId(groupId)) badRequest();
     const body = await readJsonObject(request);
@@ -51,6 +54,8 @@ export async function PATCH(request: Request, context: RouteContext): Promise<Ne
         groupRef, membershipRef, rosterRef,
       );
       if (!groupSnapshot.exists) notFound();
+      // A leader runs their own roster; an administrator runs any of them.
+      requireAdminOrGroupOwner(token, groupSnapshot.data()?.ownerUid);
       if (!membershipSnapshot.exists && !rosterSnapshot.exists) notFound();
 
       // The leader is the group's authority for opening and closing it. Taking

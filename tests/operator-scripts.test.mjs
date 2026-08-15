@@ -192,7 +192,7 @@ test("admin claim and membership changes keep an operator and a leader in place"
   // A stale ID token would keep console access after a revoke.
   assert.match(claim, /revokeRefreshTokens\(uid\)/);
 
-  assert.match(membership, /requireAdminClaim\(token\)/);
+  assert.match(membership, /requireAdminOrGroupOwner\(token, groupSnapshot\.data\(\)\?\.ownerUid\)/);
   assert.match(membership, /ownerUid === uid/);
   assert.match(membership, /leader cannot be removed from their own group/);
   // Rules read both halves; leaving one behind half-removes the account.
@@ -361,4 +361,37 @@ test("desktop scoring is typed, touch scoring stays a swipe", async () => {
   // The swipe track survives for touch.
   assert.match(evaluate, /className="score-scroller-track"/);
   assert.match(css, /\.score-input-field \{/);
+});
+
+test("a leader runs their own roster without an administrator", async () => {
+  const membership = await source("app/api/users/[uid]/memberships/[groupId]/route.ts");
+  const leader = await source("app/api/groups/[groupId]/leader/route.ts");
+  const evaluate = await source("app/components/evaluate.tsx");
+
+  // The leader owns their group's roster; an admin still owns every group.
+  assert.match(membership, /requireAdminOrGroupOwner\(token, groupSnapshot\.data\(\)\?\.ownerUid\)/);
+  assert.doesNotMatch(membership, /requireAdminClaim/);
+  // Neither role may remove the leader, or nobody can open or close the group.
+  assert.match(membership, /leader cannot be removed from their own group/);
+
+  assert.match(leader, /requireAdminOrGroupOwner\(token, group\.ownerUid\)/);
+  // Handing the group to a non-member leaves nobody on the roster able to run it.
+  assert.match(leader, /Choose someone who has joined this group/);
+  // ownerUid is authority and role is the dashboard hint; they move together.
+  assert.match(leader, /transaction\.update\(groupRef, \{ ownerUid: nextOwnerUid/);
+  assert.match(leader, /role: "leader"/);
+  assert.match(leader, /role: "member"/);
+
+  assert.match(evaluate, /Make leader/);
+  // Leadership and position are different fields; the leader is not "Member".
+  assert.match(evaluate, /member\.uid !== ownerUid \|\| member\.position !== "member"/);
+});
+
+test("opening asks for an event before it asks about the roster", async () => {
+  const evaluate = await source("app/components/evaluate.tsx");
+  // The server refuses anyway; asking here means the answer arrives before the
+  // roster is confirmed rather than after.
+  assert.match(evaluate, /if \(control\.id === "open" && !\(selectedEvent \|\| currentEventId\)\)/);
+  assert.match(evaluate, /setNeedsEvent\(true\);\s*\n\s*return;/);
+  assert.match(evaluate, /Choose an evaluation event and press Use event before opening/);
 });

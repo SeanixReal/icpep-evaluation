@@ -95,10 +95,21 @@ export function RosterPanel({
   members,
   frozen,
   title,
+  ownerUid,
+  manageable = false,
+  busy = false,
+  onRemove,
+  onTransfer,
 }: {
   members: readonly CommitteeMemberWithId[];
   frozen: boolean;
   title?: string;
+  ownerUid?: string | null;
+  /** Leader-only controls. Members see the same roster without them. */
+  manageable?: boolean;
+  busy?: boolean;
+  onRemove?: (uid: string, displayName: string) => void;
+  onTransfer?: (uid: string, displayName: string) => void;
 }) {
   return (
     <div className="panel">
@@ -120,7 +131,33 @@ export function RosterPanel({
             <div className="roster-row" key={member.uid}>
               <span className="avatar" aria-hidden="true">{initials(member.displayName)}</span>
               <strong>{member.displayName}</strong>
-              <span className="chip">{positionLabel(member.position)}</span>
+              {/* Leadership and position are different things: `position` is
+                  member/president/execom and is "member" for most leaders, so
+                  showing it unconditionally labelled the leader "Member". */}
+              {member.uid === ownerUid ? <span className="chip chip--accent">Leader</span> : null}
+              {member.uid !== ownerUid || member.position !== "member" ? (
+                <span className="chip">{positionLabel(member.position)}</span>
+              ) : null}
+              {manageable && member.uid !== ownerUid ? (
+                <span className="user-actions">
+                  <button
+                    className="btn btn--sm"
+                    type="button"
+                    disabled={busy}
+                    onClick={() => onTransfer?.(member.uid, member.displayName)}
+                  >
+                    Make leader
+                  </button>
+                  <button
+                    className="btn btn--danger btn--sm"
+                    type="button"
+                    disabled={busy}
+                    onClick={() => onRemove?.(member.uid, member.displayName)}
+                  >
+                    Remove
+                  </button>
+                </span>
+              ) : null}
             </div>
           ))}
         </div>
@@ -318,6 +355,7 @@ export function LeaderPanel({
   onSelectEvent: (eventId: string) => void;
 }) {
   const [confirmingRoster, setConfirmingRoster] = useState(false);
+  const [needsEvent, setNeedsEvent] = useState(false);
   const [selectedEvent, setSelectedEvent] = useState("");
   const joined = memberIds.length;
   const controls = [
@@ -373,13 +411,18 @@ export function LeaderPanel({
         }}>
           <label className="field">
             <span>Evaluation event</span>
-            <select className="select" value={selectedEvent || currentEventId || ""} onChange={(event) => setSelectedEvent(event.target.value)} required disabled={busy}>
+            <select className="select" value={selectedEvent || currentEventId || ""} onChange={(event) => { setSelectedEvent(event.target.value); setNeedsEvent(false); }} required disabled={busy}>
               <option value="">Select an event</option>
               {events.filter((event) => event.active).map((event) => <option key={event.id} value={event.id}>{event.title}</option>)}
             </select>
           </label>
           <button className="btn btn--primary" type="submit" disabled={busy || !(selectedEvent || currentEventId)}>Use event</button>
         </form>
+        {needsEvent ? (
+          <p className="notice notice--error" role="alert" style={{ marginTop: 10 }}>
+            Choose an evaluation event and press Use event before opening.
+          </p>
+        ) : null}
         <p className="field"><small>Pick a new event after closing the current one. This group and its criteria are reused.</small></p>
       </div>
       <div className="admin-grid">
@@ -391,6 +434,13 @@ export function LeaderPanel({
             aria-pressed={status === control.id}
             disabled={busy || status === control.id || (control.id !== "open" && status !== "open" && status !== "paused")}
             onClick={() => {
+              // Opening without an event is refused by the server anyway. Ask
+              // here so the answer arrives before the roster is confirmed,
+              // not after.
+              if (control.id === "open" && !(selectedEvent || currentEventId)) {
+                setNeedsEvent(true);
+                return;
+              }
               if (control.id === "open" && !frozen) setConfirmingRoster(true);
               else onStateChange(control.id);
             }}
