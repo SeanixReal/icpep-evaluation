@@ -198,6 +198,11 @@ export interface AdminUserList {
   users: AdminUserRecord[];
   /** True when more accounts exist than the directory returned. */
   truncated: boolean;
+  /**
+   * True when Auth could not be read, so `admin` and `signedInEver` are
+   * placeholders. The directory itself still comes back.
+   */
+  accessUnavailable: boolean;
 }
 
 export interface AdminProfile {

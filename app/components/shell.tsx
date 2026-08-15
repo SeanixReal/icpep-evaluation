@@ -52,8 +52,19 @@ export function useTheme(): [Theme, () => void] {
   return [theme, toggle];
 }
 
+/**
+ * First and last initial. One letter cannot tell two Seans apart, and a
+ * chapter roster is exactly where that happens.
+ */
+export function initials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "?";
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+}
+
 export function Avatar({ name }: { name: string }) {
-  return <span className="avatar" aria-hidden="true">{name.trim().slice(0, 1).toUpperCase() || "?"}</span>;
+  return <span className="avatar" aria-hidden="true">{initials(name)}</span>;
 }
 
 export function Sidebar({
@@ -165,36 +176,34 @@ export function Sidebar({
 }
 
 /**
- * Phone navigation. The sidebar still holds everything, but the four places
- * people actually move between are one thumb-reach away instead of behind a
- * menu button at the top of the screen.
+ * Phone navigation. The sidebar still holds everything, but the places people
+ * move between are one thumb-reach away instead of behind a menu button at
+ * the top of the screen.
  *
- * Scoring is disabled rather than hidden when no group is open: a tab that
- * appears and disappears as you navigate is harder to aim at than one that
- * stays put.
+ * Scoring is not a tab: it is where you land by opening a group, so a tab for
+ * it was either a duplicate of Groups or a dead target with nothing open.
  */
 export function BottomNav({
   view,
   canAdmin,
-  hasActiveGroup,
   onGroups,
-  onScoring,
   onAdmin,
   onMore,
 }: {
   view: "dashboard" | "group" | "admin";
   canAdmin: boolean;
-  hasActiveGroup: boolean;
   onGroups: () => void;
-  onScoring: () => void;
   onAdmin: () => void;
   onMore: () => void;
 }) {
   const tabs = [
-    { id: "dashboard", label: "Groups", icon: "home" as const, action: onGroups, disabled: false },
-    { id: "group", label: "Scoring", icon: "score" as const, action: onScoring, disabled: !hasActiveGroup },
-    ...(canAdmin ? [{ id: "admin", label: "Admin", icon: "settings" as const, action: onAdmin, disabled: false }] : []),
-    { id: "more", label: "More", icon: "dots" as const, action: onMore, disabled: false },
+    // An open group is still "Groups": the tab stays lit while scoring so the
+    // bar never reads as though you have left the section you are in.
+    { id: "dashboard", label: "Groups", icon: "home" as const, action: onGroups,
+      active: view === "dashboard" || view === "group" },
+    ...(canAdmin ? [{ id: "admin", label: "Admin", icon: "settings" as const, action: onAdmin,
+      active: view === "admin" }] : []),
+    { id: "menu", label: "Menu", icon: "menu" as const, action: onMore, active: false },
   ];
 
   return (
@@ -204,8 +213,7 @@ export function BottomNav({
           key={tab.id}
           className="bottom-nav-item"
           type="button"
-          disabled={tab.disabled}
-          aria-current={tab.id === view ? "page" : undefined}
+          aria-current={tab.active ? "page" : undefined}
           onClick={tab.action}
         >
           <Icon name={tab.icon} size={20} />
@@ -217,17 +225,18 @@ export function BottomNav({
   );
 }
 
-export function TopBar({ onMenu }: { onMenu: () => void }) {
+/**
+ * Brand only. The drawer is reached from the Menu tab in the bottom bar, so a
+ * second control for it at the far top corner was the same door twice — and
+ * the harder one to reach on a phone.
+ */
+export function TopBar() {
   return (
     <div className="topbar">
       <span className="topbar-brand">
         <Image src="/brand/icpeplogo.jpg" alt="" width={28} height={28} />
         ICpEP
       </span>
-      <button className="btn btn--ghost btn--sm" type="button" onClick={onMenu}>
-        <Icon name="menu" size={18} />
-        Menu
-      </button>
     </div>
   );
 }

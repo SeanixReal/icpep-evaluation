@@ -107,6 +107,7 @@ function LinkOfficerDialog({
 function PeopleDirectory({
   users,
   truncated,
+  degraded,
   currentUid,
   busy,
   onSetAdmin,
@@ -115,6 +116,7 @@ function PeopleDirectory({
 }: {
   users: readonly AdminUserRecord[];
   truncated: boolean;
+  degraded: boolean;
   currentUid: string;
   busy: boolean;
   onSetAdmin: (uid: string, admin: boolean) => void;
@@ -138,6 +140,12 @@ function PeopleDirectory({
         </div>
         <span className="chip">{users.length}</span>
       </div>
+      {degraded ? (
+        <p className="notice notice--info" style={{ margin: 16 }} role="status">
+          Sign-in details are unavailable, so admin access is not shown and cannot be changed here.
+          The service account needs permission to read Firebase Auth users.
+        </p>
+      ) : null}
       <div className="panel-body" style={{ borderBottom: "1px solid var(--line)" }}>
         <label className="field">
           <span className="sr-only">Search people</span>
@@ -195,8 +203,8 @@ function PeopleDirectory({
                     {user.globalTargetId ? (
                       <span className="chip chip--ok">{user.globalTargetTitle ?? "Club-wide"}</span>
                     ) : null}
-                    {!user.signedInEver ? <span className="chip chip--warn">No account</span> : null}
-                    {!user.admin && !user.globalTargetId && user.signedInEver ? <span className="chip">Member</span> : null}
+                    {!user.signedInEver && !degraded ? <span className="chip chip--warn">No account</span> : null}
+                    {!user.admin && !user.globalTargetId && user.signedInEver && !degraded ? <span className="chip">Member</span> : null}
                   </span>
                 </td>
                 <td>
@@ -208,7 +216,7 @@ function PeopleDirectory({
                     <button
                       className="btn btn--sm"
                       type="button"
-                      disabled={busy || user.uid === currentUid || !user.signedInEver}
+                      disabled={busy || user.uid === currentUid || !user.signedInEver || degraded}
                       title={user.uid === currentUid ? "You cannot change your own access." : undefined}
                       onClick={() => onSetAdmin(user.uid, !user.admin)}
                     >
@@ -272,6 +280,7 @@ export function AdminConsole({
   eventResults,
   users,
   usersTruncated,
+  usersDegraded,
   currentUid,
   busy,
   error,
@@ -303,6 +312,7 @@ export function AdminConsole({
   eventResults: EventResults | null;
   users: readonly AdminUserRecord[];
   usersTruncated: boolean;
+  usersDegraded: boolean;
   currentUid: string;
   busy: boolean;
   error: string;
@@ -697,6 +707,7 @@ export function AdminConsole({
       <PeopleDirectory
         users={users}
         truncated={usersTruncated}
+        degraded={usersDegraded}
         currentUid={currentUid}
         busy={busy}
         onSetAdmin={onSetUserAdmin}
