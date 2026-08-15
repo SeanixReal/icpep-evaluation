@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomInt } from "node:crypto";
 import {
   activeCampaignTargets,
   activeRubricCriteria,
@@ -47,6 +47,34 @@ export function normaliseCode(value: unknown): string | null {
   if (typeof value !== "string") return null;
   const code = normalizeJoinCode(value);
   return CODE_PATTERN.test(code) ? code : null;
+}
+
+export function normaliseGroupName(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const name = value.trim().replace(/\s+/g, " ");
+  return name.length >= 2 && name.length <= 120 ? name : null;
+}
+
+/** Slug plus random suffix so two groups can share a name without colliding. */
+export function groupIdFromName(name: string): string {
+  const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);
+  return `${slug || "group"}-${randomBase32(6).toLowerCase()}`;
+}
+
+/** Letters and digits that survive being read aloud or copied by hand. */
+const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+function randomBase32(length: number): string {
+  let value = "";
+  for (let index = 0; index < length; index += 1) {
+    value += CODE_ALPHABET[randomInt(CODE_ALPHABET.length)];
+  }
+  return value;
+}
+
+/** A shareable group code. Not a secret, but not guessable either. */
+export function generateJoinCode(): string {
+  return `${randomBase32(4)}-${randomBase32(4)}`;
 }
 
 export function timestampMillis(value: unknown): number | null {

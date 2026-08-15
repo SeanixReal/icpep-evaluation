@@ -4,6 +4,66 @@ This changelog records product/documentation decisions and implementation
 milestones. It is intentionally honest about what is a target versus what is
 verified in the running app.
 
+## 2026-08-15 — Multiple groups, group leaders, and a new app shell
+
+### Added
+
+- **Multiple groups per member.** `users/{uid}/memberships/{groupId}` is now the
+  authoritative record of who belongs where, replacing the single
+  `users/{uid}.committeeId` field. A member joins as many group codes as they
+  like and each group runs its own evaluation.
+- **Group leaders.** Any signed-in member can create a group and becomes its
+  leader (`committees/{groupId}.ownerUid`). Leaders share the code, watch the
+  roster fill, and open/pause/close their own evaluation without waiting for an
+  administrator. `POST /api/campaigns/[id]/state` and the results route now
+  accept the group's leader as well as an admin claim, checked server-side.
+- **Club-wide people.** `globalTargets` holds officers — president and ExeCom —
+  who are appended to every group's roster when it opens, skipping anyone with
+  a matching name already on that roster. Managed in the admin console; editing
+  the list never alters an already-frozen roster.
+- `POST /api/groups` creates a group, its evaluation, the ten criteria, and its
+  join code in one transaction. `POST /api/groups/join` replaces
+  `/api/onboard` and is repeatable for additional groups.
+- Results now include an unsuppressed `progress` block (eligible/started/
+  submitted) so a leader can tell whether the group has finished. Scores remain
+  suppressed below the campaign threshold, and no respondent is ever named.
+- `tests/ballot-integrity.test.mjs` pins the anti-tampering boundary: a draft
+  edited in the browser to hold an out-of-range score, an unknown target, an
+  invented criterion, or a missing cell is rejected by the submit route, which
+  re-reads the draft server-side and stores its own normalised map. Documented
+  in the README so the guarantee is reviewable rather than assumed.
+- `scripts/set-admin.mjs` accepts `--email` as well as `--uid`, since custom
+  claims cannot be granted from the Firebase console and hunting for a UID was
+  the awkward part. README documents the whole grant/revoke flow.
+
+### Changed
+
+- **New app shell.** The three top-level tabs are gone. A signed-out visitor
+  sees only the Google door with a small “Are you an admin?” disclosure; a
+  signed-in member gets a sidebar of their groups, a groups dashboard, and one
+  group at a time. Admin is a sidebar entry gated on the claim.
+- **New visual system.** Replaced the navy hero, glass surfaces, and Inter with
+  a neutral two-theme token set (Archivo, hairline borders, one blue accent).
+  Light and dark are both authored, with a sidebar toggle and the system
+  preference as the default; the theme is applied before first paint.
+- Rewrote member-facing copy to drop explainer sentences that restated the
+  control beside them. The default rubric now lives in one place
+  (`DEFAULT_RUBRIC_CRITERIA`) instead of three diverging copies.
+- Firestore Rules prove membership from the member's own membership document
+  rather than a profile field, and treat a join code as an invite rather than a
+  session: revoking a code stops new joins, while access ends by deactivating a
+  membership.
+- Dropped `NEXT_PUBLIC_FIREBASE_CAMPAIGN_ID`; a campaign is reached through the
+  member's membership. Removed the demo/fixture roster from the client.
+
+### Fixed
+
+- The results route derived eligibility from the retired single-`committeeId`
+  profile field, which would have undercounted members of any group other than
+  their most recent one. It now reads the per-group membership.
+- The sign-in button rendered as a disabled “Opening Google…” on first paint,
+  before anyone clicked.
+
 ## 2026-08-13 — Required full-name onboarding and cleaner member copy
 
 ### Changed

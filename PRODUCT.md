@@ -18,14 +18,20 @@ not current requirements.
 ## Users and purpose
 
 - **Anonymous visitor:** sees the access page and no roster, ballot, or result.
-- **Member:** signs in with Google, joins one group with a group code, sees the
-  group roster, and submits one confidential ballot when the campaign is open.
+- **Member:** signs in with Google, joins one or more groups with group codes,
+  sees each group's roster, and submits one confidential ballot per group
+  evaluation while it is open.
 - **Target member:** a person in the frozen roster with position `member`,
   `president`, or `execom`. Positions provide context; every roster person is a
   peer-evaluation target.
-- **Facilitator/admin:** trusted account that shares the group code, confirms the
-  roster/rubric, opens or freezes the campaign, pauses/closes it, and reads
-  privacy-safe aggregates.
+- **Club-wide person:** an officer in `globalTargets` who is evaluated by every
+  group. Facilitators manage this list once; open appends it to each roster.
+- **Group leader:** the member who created a group, recorded as
+  `committees/{groupId}.ownerUid`. They share that group's code, watch the
+  roster fill, and open/pause/close that group's evaluation themselves. Their
+  authority covers their own groups only.
+- **Facilitator/admin:** trusted account with the same powers over every group,
+  plus the club-wide roster and privacy-safe aggregates.
 
 The product replaces paper/manual collection with a fast phone-first workbook.
 It is not a course/faculty evaluation, grading system, public survey, or social
@@ -38,19 +44,33 @@ network.
 2. After Google auth, a member without a profile manually enters a full name +
    group code. The field starts blank instead of copying the Google display
    name, and shared client/server validation requires first and last name parts.
-   The trusted `POST /api/onboard` route validates the bearer token and active
-   code, writes the private profile, and adds a PII-free entry to
-   `committees/{groupId}/members/{uid}`.
+   The trusted `POST /api/groups/join` route validates the bearer token and
+   active code, writes the private profile on the first join, and adds both
+   `users/{uid}/memberships/{groupId}` and a PII-free entry to
+   `committees/{groupId}/members/{uid}`. The route is repeatable: joining
+   another code adds a membership without disturbing existing ones.
 3. A group code is a free join key, like a Microsoft Teams team code. Everyone
    entering it joins the same roster. It is not a password, ballot credential,
    or admin credential; codes are scoped to a campaign and can expire.
+   `users/{uid}/memberships` is the authoritative list of a member's groups;
+   eligibility is never derived from a single field on the profile.
 4. Before open, members and admins see the roster/empty state so they know who
    will be evaluated. Member-facing copy says the evaluation has not started
    and that the roster can still be reviewed.
 5. `POST /api/campaigns/[campaignId]/state` with `state: open` copies active
-   group members into campaign targets, freezes `rosterFrozenAt`, records
-   `rosterCommitteeId` and `rosterVersion`, and locks target IDs/positions for
-   that campaign. Pause stops writes without changing the snapshot.
+   group members into campaign targets, appends every active `globalTargets`
+   person whose name is not already on the roster, freezes `rosterFrozenAt`,
+   records `rosterCommitteeId` and `rosterVersion`, and locks target
+   IDs/positions for that campaign. Pause stops writes without changing the
+   snapshot. Editing the club-wide list never alters an already-frozen roster.
+6. `POST /api/groups` lets any signed-in member create a group together with
+   its evaluation, the ten criteria, and its join code. The creator becomes the
+   group's leader and is joined to it. A group owns exactly one evaluation and
+   shares its document ID with it. One account may lead at most twelve groups.
+7. `POST /api/campaigns/[campaignId]/state` and
+   `GET /api/campaigns/[campaignId]/results` accept the group's leader as well
+   as an admin claim; every other route keeps its existing boundary. A leader
+   never gains access to another group.
 
 ## Campaign and ballot contract
 
@@ -74,7 +94,10 @@ network.
   `reviewAcknowledged: true`; `campaignId + uid` is the immutable idempotency
   key.
 - `GET /api/campaigns/[campaignId]/results` returns aggregate target/criterion
-  metrics only. Suppress population and committee/group slices below `k=5`.
+  metrics only. Suppress population and committee/group slices below `k=5`. A
+  separate `progress` block returns eligible/started/submitted counts
+  unsuppressed, because a leader must know whether the group has finished
+  before closing; it carries no score and never names a respondent.
 
 ## Security and privacy boundaries
 
@@ -86,13 +109,16 @@ the admin console. Do not log tokens, names, group membership, or raw scores.
 
 ## Design commitments
 
-The visual direction follows the local Here reference implementation:
-explicitly loaded Inter, premium utility surfaces (soft white/85, 16–24px
-radii, restrained shadows), compact uppercase labels, strong weight hierarchy,
-and a floating mobile-safe shell. ICpEP midnight navy/electric blue replace the
-reference maroon/gold. The supplied standalone logo is binding; the campaign
-header reference is excluded. Glass is functional for the rail/sheet/picker and
-has a solid fallback under reduced transparency or blur.
+A quiet, dense workspace rather than a marketing shell. A persistent sidebar
+lists the member's groups; the main column shows one group at a time. Admin is
+a sidebar entry gated on the claim, never a top-level tab, and never visible to
+a signed-out visitor. Light and dark are both authored from one token set, with
+a control in the sidebar and the system preference as the default. One
+typeface (Archivo), neutral surfaces, a single blue accent for actions and
+current state, hairline borders instead of shadows and glass, tables as the
+primary content. The supplied standalone logo is binding; the campaign header
+reference is excluded. Copy is short and plain: no explainer sentence that
+restates the control next to it. Details in `DESIGN.md`.
 
 ## Accessibility
 

@@ -16,7 +16,7 @@ import {
   conflict,
   notFound,
   readJsonObject,
-  requireAdminClaim,
+  requireAdminOrGroupOwner,
   sendError,
   verifyBearerToken,
 } from "../../../../../lib/server/http";
@@ -37,15 +37,15 @@ function serialise(value: unknown): unknown {
 }
 
 /**
- * Change campaign state under an admin claim. The first transition to open
- * snapshots active members who used the campaign's active group code into
- * opaque target documents and writes expected score keys in the same
- * transaction, before the state becomes visible as open.
+ * Change campaign state as the group's leader or an administrator. The first
+ * transition to open snapshots active members who used the campaign's active
+ * group code into opaque target documents, appends the club-wide roster, and
+ * writes expected score keys in the same transaction, before the state becomes
+ * visible as open.
  */
 export async function POST(request: Request, context: RouteContext): Promise<NextResponse> {
   try {
     const token = await verifyBearerToken(request);
-    requireAdminClaim(token);
     const { campaignId } = await context.params;
     if (!safeId(campaignId)) badRequest();
     const body = await readJsonObject(request);
@@ -54,6 +54,23 @@ export async function POST(request: Request, context: RouteContext): Promise<Nex
 
     const db = getAdminDb();
     const campaignRef = db.doc(`campaigns/${campaignId}`);
+
+    // Authorize against the group this campaign belongs to before touching
+    // state. The transaction below re-reads everything it acts on.
+    const authSnapshot = await campaignRef.get();
+    if (!authSnapshot.exists) notFound();
+    const authCampaign = authSnapshot.data() ?? {};
+    const authEligible = Array.isArray(authCampaign.eligibleCommitteeIds)
+      ? authCampaign.eligibleCommitteeIds.filter((id: unknown): id is string => safeId(id))
+      : [];
+    const authGroupId = safeId(authCampaign.rosterCommitteeId)
+      ? authCampaign.rosterCommitteeId
+      : authEligible.length === 1 ? authEligible[0] : null;
+    if (!authGroupId) conflict();
+    const authGroup = await db.doc(`committees/${authGroupId}`).get();
+    if (!authGroup.exists) notFound();
+    requireAdminOrGroupOwner(token, authGroup.data()?.ownerUid);
+
     const transactionResult = await db.runTransaction(async (transaction) => {
       const campaignSnapshot = await transaction.get(campaignRef);
       if (!campaignSnapshot.exists) notFound();
@@ -135,16 +152,48 @@ export async function POST(request: Request, context: RouteContext): Promise<Nex
         if (criteria.length !== 10 || criteria.some((criterion) => criterion.min !== 1 || criterion.max !== 10) ||
             !criterionIds.every((id, index) => criteria[index]?.id === id)) conflict();
 
-        const targets: CampaignTarget[] = members.map((member, order) => ({
-          id: opaqueTargetId(campaignId, member.uid),
-          displayName: member.displayName,
-          role: member.position as CampaignTarget["role"],
-          order,
-          active: true,
-          // Committee ID is operational metadata; no source UID or email is
-          // copied into a campaign target document.
-          metadata: { committeeId },
-        }));
+        // Club-wide people (president, ExeCom) are evaluated by every group.
+        // They are appended after the group's own members, and skipped when
+        // someone with the same name already joined this group so nobody is
+        // listed twice.
+        const globalSnapshot = await transaction.get(db.collection("globalTargets").where("active", "==", true));
+        const memberNames = new Set(members.map((member) => member.displayName.toLowerCase()));
+        const globalPeople: { id: string; displayName: string; position: "president" | "execom"; order: number }[] = [];
+        for (const snapshot of globalSnapshot.docs) {
+          const data = snapshot.data() ?? {};
+          const displayName = normaliseDisplayName(data.displayName);
+          const position = data.position;
+          if (!displayName || (position !== "president" && position !== "execom")) continue;
+          if (memberNames.has(displayName.toLowerCase())) continue;
+          globalPeople.push({
+            id: snapshot.id,
+            displayName,
+            position,
+            order: Number.isInteger(data.order) ? Number(data.order) : 0,
+          });
+        }
+        globalPeople.sort((left, right) => left.order - right.order ||
+          left.displayName.localeCompare(right.displayName, undefined, { sensitivity: "base" }));
+
+        const targets: CampaignTarget[] = [
+          ...members.map((member) => ({
+            // Committee ID is operational metadata; no source UID or email is
+            // copied into a campaign target document.
+            id: opaqueTargetId(campaignId, member.uid),
+            displayName: member.displayName,
+            role: member.position as CampaignTarget["role"],
+            metadata: { committeeId },
+          })),
+          ...globalPeople.map((person) => ({
+            id: opaqueTargetId(campaignId, `global:${person.id}`),
+            displayName: person.displayName,
+            role: person.position as CampaignTarget["role"],
+            // globalTargetId is what lets one officer's rows be recognised
+            // across every group's campaign. Without it recorded at freeze
+            // time, a frozen campaign can never be pooled later.
+            metadata: { committeeId, source: "global", globalTargetId: person.id },
+          })),
+        ].map((target, order) => ({ ...target, order, active: true }));
         const targetIds = targets.map((target) => target.id);
         if (new Set(targetIds).size !== targetIds.length) conflict();
         const expectedScoreKeys = targetIds.flatMap((targetId) =>

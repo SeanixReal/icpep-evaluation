@@ -7,16 +7,28 @@ service cloud.firestore {
     // ===============================================================
     //
     // users/{uid}: private profile with displayName, email, role=member,
-    // committeeId, joinCodeId, optional photoURL/authProvider=google.com, and
-    // server timestamps. Client writes are denied; the onboard API uses Admin.
+    // optional photoURL/authProvider=google.com, and server timestamps. Client
+    // writes are denied; the join API uses Admin.
+    //
+    // users/{uid}/memberships/{groupId}: the member's own authoritative list of
+    // the groups they belong to (groupName, campaignId, position,
+    // joinedByCodeId, active). A member may hold several at once. Readable only
+    // by that member and by admins; written by the trusted join API.
     //
     // joinCodes/{codeId}: Teams-style bearer code containing exactly one
     // committeeId and campaignId, active, optional expiresAt, and audit fields.
     //
-    // committees/{committeeId}: group metadata. Its members/{uid} subcollection
-    // is a PII-free roster containing displayName, position (member|president|
+    // committees/{committeeId}: group metadata including the campaignId the
+    // group evaluates and ownerUid, the group's leader. A leader opens,
+    // pauses, and closes their own group's evaluation through the trusted
+    // routes without an admin claim. Its members/{uid} subcollection is a
+    // PII-free roster containing displayName, position (member|president|
     // execom), active, joinedAt, and joinedByCodeId. Client roster writes are
-    // denied; onboarding/open APIs use Admin.
+    // denied; join/open APIs use Admin.
+    //
+    // globalTargets/{targetId}: club-wide people (president/execom) appended to
+    // every campaign roster on open. Admin-only; members never read this list
+    // directly and instead see the frozen campaign targets.
     //
     // campaigns/{campaignId}: campaign state and rubric metadata. Opening a
     // campaign freezes rosterCommitteeId/rosterFrozenAt/rosterVersion and
@@ -51,10 +63,6 @@ service cloud.firestore {
       return /databases/$(database)/documents/users/$(uid);
     }
 
-    function joinCodePath(codeId) {
-      return /databases/$(database)/documents/joinCodes/$(codeId);
-    }
-
     function campaignPath(campaignId) {
       return /databases/$(database)/documents/campaigns/$(campaignId);
     }
@@ -67,48 +75,57 @@ service cloud.firestore {
       return /databases/$(database)/documents/committees/$(committeeId)/members/$(uid);
     }
 
+    function membershipPath(uid, committeeId) {
+      return /databases/$(database)/documents/users/$(uid)/memberships/$(committeeId);
+    }
+
     function campaign(campaignId) {
       return get(campaignPath(campaignId));
     }
 
-    function memberProfile(uid) {
-      return get(userPath(uid));
-    }
-
+    /*
+     * A member may belong to several groups at once, so membership is proven by
+     * the member's own memberships/{committeeId} document rather than by a
+     * single profile field. Both the private membership and the group's roster
+     * copy must be active, and so must the group itself.
+     */
     function activeEnrolledMember(committeeId, uid) {
-      return signedIn() && exists(userPath(uid)) &&
-        memberProfile(uid).data.role == 'member' &&
-        memberProfile(uid).data.committeeId == committeeId &&
+      return signedIn() &&
+        exists(membershipPath(uid, committeeId)) &&
+        get(membershipPath(uid, committeeId)).data.active == true &&
         exists(committeePath(committeeId)) &&
         get(committeePath(committeeId)).data.active == true &&
         exists(memberRosterPath(committeeId, uid)) &&
-        get(memberRosterPath(committeeId, uid)).data.active == true &&
-        usableJoinCode(memberProfile(uid).data.joinCodeId) &&
-        get(joinCodePath(memberProfile(uid).data.joinCodeId)).data.committeeId == committeeId;
+        get(memberRosterPath(committeeId, uid)).data.active == true;
+    }
+
+    /*
+     * Each campaign belongs to exactly one group. Prefer the frozen roster
+     * group and fall back to the single configured eligible group before the
+     * first open, so eligibility never depends on scanning the caller's groups.
+     */
+    function campaignCommittee(campaignId) {
+      return campaign(campaignId).data.get('rosterCommitteeId',
+        campaign(campaignId).data.eligibleCommitteeIds[0]);
     }
 
     function memberOfCampaign(campaignId, uid) {
-      return signedIn() && exists(userPath(uid)) && memberProfile(uid).data.role == 'member' &&
-        activeEnrolledMember(memberProfile(uid).data.committeeId, uid) &&
-        exists(committeePath(memberProfile(uid).data.committeeId)) &&
-        get(committeePath(memberProfile(uid).data.committeeId)).data.active == true &&
-        get(joinCodePath(memberProfile(uid).data.joinCodeId)).data.campaignId == campaignId &&
-        campaign(campaignId).data.eligibleCommitteeIds.hasAny([
-          memberProfile(uid).data.committeeId
-        ]);
+      return signedIn() &&
+        campaign(campaignId).data.eligibleCommitteeIds.hasAny([campaignCommittee(campaignId)]) &&
+        activeEnrolledMember(campaignCommittee(campaignId), uid) &&
+        get(membershipPath(uid, campaignCommittee(campaignId))).data.campaignId == campaignId;
     }
 
     function currentMemberOfCampaign(campaignId) {
       return signedIn() && memberOfCampaign(campaignId, request.auth.uid);
     }
 
-    function usableJoinCode(codeId) {
-      return exists(joinCodePath(codeId)) &&
-        get(joinCodePath(codeId)).data.active == true &&
-        (get(joinCodePath(codeId)).data.get('expiresAt', null) == null ||
-         request.time < get(joinCodePath(codeId)).data.expiresAt);
-    }
-
+    /*
+     * Join codes are checked only by the trusted join API, which is the sole
+     * writer of membership documents. A code is an invite, not a session: once
+     * a member is in a group, revoking the code stops new joins while the
+     * member's own access is ended by deactivating their membership/roster.
+     */
     function validCampaignState(status) {
       return status in ['draft', 'scheduled', 'open', 'paused', 'closed', 'archived'];
     }
@@ -180,10 +197,21 @@ service cloud.firestore {
       ]);
     }
 
+    function validGlobalTargetPayload(data) {
+      return data.keys().hasOnly([
+          'displayName', 'position', 'active', 'order',
+          'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 120 &&
+        data.position in ['president', 'execom'] &&
+        data.active is bool &&
+        data.order is int && data.order >= 0 && data.order <= 1000;
+    }
+
     function validDraftData(campaignId, data) {
       return draftParentKeys(data) &&
         data.answers is map &&
-        data.committeeId == memberProfile(request.auth.uid).data.committeeId &&
+        data.committeeId == campaignCommittee(campaignId) &&
         data.rubricVersion == campaign(campaignId).data.rubricVersion &&
         data.startedAt is timestamp &&
         data.updatedAt == request.time &&
@@ -202,13 +230,32 @@ service cloud.firestore {
       allow get: if self(uid) || admin();
       allow list: if admin();
       // Profile creation/update/deletion is server-only. This prevents a
-      // client from self-assigning a committee, role, email, or provider.
+      // client from self-assigning a group, role, email, or provider.
       allow create, update, delete: if false;
+
+      match /memberships/{committeeId} {
+        // The signed-in member lists their own groups here. Joining and
+        // leaving are performed by the trusted join API.
+        allow get, list: if self(uid) || admin();
+        allow create, update, delete: if false;
+      }
+    }
+
+    match /globalTargets/{targetId} {
+      // Club-wide people are facilitator configuration. Members only ever see
+      // them as frozen campaign targets, never as this editable list.
+      allow get, list: if admin();
+      allow create, update: if admin() && validGlobalTargetPayload(request.resource.data);
+      allow delete: if admin();
     }
 
     match /committees/{committeeId} {
-      allow get: if admin() || (signedIn() &&
-        memberProfile(request.auth.uid).data.committeeId == committeeId);
+      // The group's leader (ownerUid) always reads their own group; members
+      // read the group they belong to. Writes stay with admins and the
+      // trusted routes.
+      allow get: if admin() ||
+        (signedIn() && resource.data.get('ownerUid', '') == request.auth.uid) ||
+        (signedIn() && exists(membershipPath(request.auth.uid, committeeId)));
       allow list, create, update, delete: if admin();
 
       match /members/{uid} {

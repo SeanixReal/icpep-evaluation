@@ -15,6 +15,7 @@ import { getApp, getApps, initializeApp, type FirebaseApp } from "firebase/app";
 import {
   connectFirestoreEmulator,
   collection,
+  deleteDoc,
   doc,
   getDoc,
   getDocs,
@@ -23,6 +24,8 @@ import {
   query,
   runTransaction,
   serverTimestamp,
+  setDoc,
+  updateDoc,
   where,
   type Firestore,
 } from "firebase/firestore";
@@ -33,6 +36,7 @@ import {
   createDefaultBallotAnswers,
   expectedScoreKeysForRubric,
   normalizeEmail,
+  normalizeJoinCode,
   validateCampaignRubric,
   validateBallot,
   validateOnboarding,
@@ -47,6 +51,10 @@ import type {
   CommitteeMemberRecord,
   CommitteeMemberWithId,
   CommitteeRecord,
+  GlobalTargetRecord,
+  GlobalTargetWithId,
+  GroupMembershipRecord,
+  GroupMembershipWithId,
   JoinCodeRecord,
   MemberProfile,
   RubricCriterion,
@@ -91,9 +99,11 @@ export class AlreadySubmittedError extends Error {
 
 export const firebasePaths = {
   users: "users",
+  memberships: "memberships",
   committees: "committees",
   members: "members",
   joinCodes: "joinCodes",
+  globalTargets: "globalTargets",
   campaigns: "campaigns",
   targets: "targets",
   criteria: "criteria",
@@ -223,17 +233,48 @@ async function authenticatedJsonRequest<T>(
   return payload as T;
 }
 
-export async function completeMemberOnboarding(input: RegistrationOnboardingInput): Promise<User> {
+export interface JoinGroupResult {
+  group: { id: string; name: string; campaignId: string };
+  membership: GroupMembershipRecord;
+  joinedAfterFreeze: boolean;
+  alreadyJoined: boolean;
+}
+
+/**
+ * Join one group with its code. Members can hold several groups, so this is
+ * safe to call again with a different code; the name is only used the first
+ * time, when the private profile is created.
+ */
+export async function joinGroupWithCode(input: RegistrationOnboardingInput): Promise<JoinGroupResult> {
   const user = requireCurrentUser();
   // Ignore any stale/mismatched form email. The API derives private email and
   // Auth provider data from the verified Firebase ID token.
   const result = validateOnboarding({ ...input, email: normalizeEmail(user.email || "") });
   if (!result.ok || !result.value) throw new Error(Object.values(result.errors).join(" "));
-  await authenticatedJsonRequest<{ profile: MemberProfile; membership: CommitteeMemberRecord }>("/api/onboard", {
+  return authenticatedJsonRequest<JoinGroupResult>("/api/groups/join", {
     displayName: result.value.fullName,
     joinCode: result.value.joinCode,
   });
-  return user;
+}
+
+/** Join another group once a profile already exists; no name is required. */
+export async function joinAnotherGroup(joinCode: string): Promise<JoinGroupResult> {
+  requireCurrentUser();
+  const code = normalizeJoinCode(joinCode);
+  if (code.length < 3 || code.length > 64) throw new Error("Enter a valid group code.");
+  return authenticatedJsonRequest<JoinGroupResult>("/api/groups/join", { joinCode: code });
+}
+
+/** The groups the signed-in member belongs to, newest join last. */
+export async function listMyGroups(): Promise<GroupMembershipWithId[]> {
+  const user = currentUser();
+  if (!user) return [];
+  const { db } = getFirebaseServices();
+  const snapshot = await getDocs(collection(db, firebasePaths.users, user.uid, firebasePaths.memberships));
+  return snapshot.docs
+    .map((item) => ({ ...item.data(), groupId: item.id }) as GroupMembershipWithId)
+    .filter((membership) => membership.active !== false)
+    .sort((left, right) => left.groupName.localeCompare(right.groupName));
 }
 
 export async function signInWithGoogle(): Promise<User> {
@@ -261,29 +302,13 @@ export async function getCurrentMemberProfile(): Promise<MemberProfile | null> {
 }
 
 /**
- * Read the authenticated member's PII-free group roster. Firestore Rules
- * require the caller's own active membership and matching committee; no email
- * or private profile fields are returned by this helper.
+ * Read a group's PII-free roster. Firestore Rules allow this for an admin or
+ * for a member of that same group; no email or private profile field is
+ * returned by this helper.
  */
-export async function listMyGroupMembers(): Promise<CommitteeMemberWithId[]> {
-  const profile = await getCurrentMemberProfile();
-  if (!profile || profile.role !== "member") return [];
-  const { db } = getFirebaseServices();
-  const snapshot = await getDocs(query(
-    collection(db, firebasePaths.committees, profile.committeeId, firebasePaths.members),
-    where("active", "==", true),
-    orderBy("displayName", "asc"),
-  ));
-  return snapshot.docs
-    .map((item) => ({ uid: item.id, ...item.data() }) as CommitteeMemberWithId)
-    .sort((left, right) => left.displayName.localeCompare(right.displayName));
-}
-
-/** Admin-only roster lookup used by the pre-open campaign console. */
 export async function listGroupMembers(committeeId: string): Promise<CommitteeMemberWithId[]> {
-  const user = requireCurrentUser();
-  if (!(await isAdminClaim(user))) throw new Error("Administrator access is required.");
-  if (!/^[A-Za-z0-9_-]{1,128}$/.test(committeeId)) throw new Error("A valid committee ID is required.");
+  requireCurrentUser();
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(committeeId)) throw new Error("A valid group ID is required.");
   const { db } = getFirebaseServices();
   const snapshot = await getDocs(query(
     collection(db, firebasePaths.committees, committeeId, firebasePaths.members),
@@ -374,6 +399,8 @@ export function campaignChildDoc(campaignId: string, child: string, childId: str
 
 export interface DraftInput {
   campaignId: string;
+  /** The group this campaign belongs to; drafts are scoped to it. */
+  committeeId: string;
   targets: readonly CampaignTarget[];
   criteria: readonly RubricCriterion[];
   answers: Partial<BallotAnswers>;
@@ -409,8 +436,7 @@ function normaliseTouchedScoreKeys(
 
 export async function saveCampaignDraft(input: DraftInput): Promise<void> {
   const user = requireCurrentUser();
-  const profile = await getCurrentMemberProfile();
-  if (!profile) throw new Error("Complete member onboarding before saving a draft.");
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(input.committeeId)) throw new Error("Join a group before saving scores.");
   const validation = validateBallot(input.targets, input.criteria, input.answers, { allowPartial: true });
   if (!validation.ok || !validation.normalizedAnswers) throw new Error(validation.errors.join(" "));
   const { db } = getFirebaseServices();
@@ -431,8 +457,8 @@ export async function saveCampaignDraft(input: DraftInput): Promise<void> {
     if (existing.exists() && (existing.data() as CampaignDraft).state === "submitted") {
       throw new AlreadySubmittedError();
     }
-    if (existing.exists() && (existing.data() as CampaignDraft).committeeId !== profile.committeeId) {
-      throw new Error("Your committee changed after this draft started. Ask an administrator to resolve the enrollment before submitting.");
+    if (existing.exists() && (existing.data() as CampaignDraft).committeeId !== input.committeeId) {
+      throw new Error("This group changed after you started scoring. Reload before submitting.");
     }
     const existingAnswers = existing.exists()
       ? ((existing.data() as CampaignDraft).answers ?? {})
@@ -447,7 +473,7 @@ export async function saveCampaignDraft(input: DraftInput): Promise<void> {
     const mergedTouched = Array.from(new Set([...existingTouched, ...touchedScoreKeys]));
     const payload: Record<string, unknown> = {
       ownerUid: user.uid,
-      committeeId: profile.committeeId,
+      committeeId: input.committeeId,
       state: "draft",
       answers: mergedAnswers,
       rubricVersion: input.rubricVersion,
@@ -466,9 +492,7 @@ export async function saveCampaignDraft(input: DraftInput): Promise<void> {
   });
 }
 
-export interface SubmitBallotInput extends DraftInput {
-  committeeId: string;
-}
+export type SubmitBallotInput = DraftInput;
 
 export async function submitCampaignBallot(input: SubmitBallotInput): Promise<void> {
   const validation = validateBallot(input.targets, input.criteria, input.answers);
@@ -504,10 +528,12 @@ export async function isAdminClaim(
 
 export type CampaignAdminState = "open" | "paused" | "closed";
 
-/** Update the campaign window through the bearer-authenticated server route. */
+/**
+ * Update the campaign window through the bearer-authenticated server route.
+ * The route allows the group's leader as well as an administrator.
+ */
 export async function updateCampaignState(campaignId: string, state: CampaignAdminState): Promise<void> {
-  const user = requireCurrentUser();
-  if (!(await isAdminClaim(user))) throw new Error("Administrator access is required.");
+  requireCurrentUser();
   await authenticatedJsonRequest<{ campaign: CampaignRecord; frozenTargetCount?: number }>(`/api/campaigns/${encodeURIComponent(campaignId)}/state`, {
     state,
   });
@@ -524,7 +550,7 @@ export async function listJoinCodes(): Promise<JoinCodeRecord[]> {
     .sort((left, right) => left.id.localeCompare(right.id));
 }
 
-/** List committees for the admin console; Rules enforce the admin boundary. */
+/** List groups for the admin console; Rules enforce the admin boundary. */
 export async function listCommittees(): Promise<CommitteeRecord[]> {
   const user = requireCurrentUser();
   if (!(await isAdminClaim(user))) throw new Error("Administrator access is required.");
@@ -535,14 +561,105 @@ export async function listCommittees(): Promise<CommitteeRecord[]> {
     .sort((left, right) => left.name.localeCompare(right.name));
 }
 
-export interface CampaignResults extends CampaignMetrics {
-  campaignId: string;
+export interface CreatedGroup {
+  group: CommitteeRecord;
+  joinCode: string;
 }
 
-/** Fetch privacy-safe aggregate results through the bearer-authenticated API. */
-export async function getCampaignResults(campaignId: string): Promise<CampaignResults> {
+/**
+ * Create a group with its evaluation and code. Any signed-in member may do
+ * this and becomes the group's leader; the route is the authority.
+ */
+export async function createGroup(input: {
+  name: string;
+  /** Required only on the very first group, when no profile exists yet. */
+  displayName?: string;
+  joinCode?: string;
+  startsAt?: string;
+  endsAt?: string;
+  join?: boolean;
+}): Promise<CreatedGroup> {
+  requireCurrentUser();
+  const name = input.name.trim().replace(/\s+/g, " ");
+  if (name.length < 2 || name.length > 120) throw new Error("Enter a group name.");
+  return authenticatedJsonRequest<CreatedGroup>("/api/groups", {
+    name,
+    ...(input.displayName ? { displayName: input.displayName.trim().replace(/\s+/g, " ") } : {}),
+    ...(input.joinCode ? { joinCode: normalizeJoinCode(input.joinCode) } : {}),
+    ...(input.startsAt ? { startsAt: input.startsAt } : {}),
+    ...(input.endsAt ? { endsAt: input.endsAt } : {}),
+    ...(input.join === undefined ? {} : { join: input.join }),
+  });
+}
+
+/**
+ * Club-wide people who are evaluated in every group. Admin-only by Rules;
+ * members meet them as ordinary campaign targets once a facilitator opens.
+ */
+export async function listGlobalTargets(): Promise<GlobalTargetWithId[]> {
   const user = requireCurrentUser();
   if (!(await isAdminClaim(user))) throw new Error("Administrator access is required.");
+  const { db } = getFirebaseServices();
+  const snapshot = await getDocs(collection(db, firebasePaths.globalTargets));
+  return snapshot.docs
+    .map((item) => ({ id: item.id, ...item.data() }) as GlobalTargetWithId)
+    .sort((left, right) => left.order - right.order ||
+      left.displayName.localeCompare(right.displayName));
+}
+
+export async function addGlobalTarget(input: {
+  displayName: string;
+  position: GlobalTargetRecord["position"];
+  order?: number;
+}): Promise<GlobalTargetWithId> {
+  const user = requireCurrentUser();
+  if (!(await isAdminClaim(user))) throw new Error("Administrator access is required.");
+  const displayName = input.displayName.trim().replace(/\s+/g, " ");
+  if (displayName.length < 2 || displayName.length > 120) throw new Error("Enter the person's full name.");
+  if (input.position !== "president" && input.position !== "execom") throw new Error("Choose a position.");
+  const { db } = getFirebaseServices();
+  const order = Number.isInteger(input.order) ? Number(input.order) : 0;
+  const record: GlobalTargetRecord = {
+    displayName,
+    position: input.position,
+    active: true,
+    order: Math.max(0, Math.min(1000, order)),
+    createdBy: user.uid,
+  };
+  const reference = doc(collection(db, firebasePaths.globalTargets));
+  await setDoc(reference, { ...record, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
+  return { ...record, id: reference.id };
+}
+
+/** Toggle a club-wide person without losing their place in the order. */
+export async function setGlobalTargetActive(targetId: string, active: boolean): Promise<void> {
+  const user = requireCurrentUser();
+  if (!(await isAdminClaim(user))) throw new Error("Administrator access is required.");
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(targetId)) throw new Error("A valid person ID is required.");
+  const { db } = getFirebaseServices();
+  await updateDoc(doc(db, firebasePaths.globalTargets, targetId), { active, updatedAt: serverTimestamp() });
+}
+
+export async function removeGlobalTarget(targetId: string): Promise<void> {
+  const user = requireCurrentUser();
+  if (!(await isAdminClaim(user))) throw new Error("Administrator access is required.");
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(targetId)) throw new Error("A valid person ID is required.");
+  const { db } = getFirebaseServices();
+  await deleteDoc(doc(db, firebasePaths.globalTargets, targetId));
+}
+
+export interface CampaignResults extends CampaignMetrics {
+  campaignId: string;
+  /** Participation counts, never suppressed and never naming a respondent. */
+  progress?: { eligible: number; started: number; submitted: number };
+}
+
+/**
+ * Privacy-safe aggregates for a group's leader or an administrator. The route
+ * checks `committees/{groupId}.ownerUid`; the client only carries the token.
+ */
+export async function getCampaignResults(campaignId: string): Promise<CampaignResults> {
+  requireCurrentUser();
   return authenticatedJsonRequest<CampaignResults>(`/api/campaigns/${encodeURIComponent(campaignId)}/results`);
 }
 
@@ -551,6 +668,10 @@ export type {
   CommitteeMemberRecord,
   CommitteeMemberWithId,
   CommitteeRecord,
+  GlobalTargetRecord,
+  GlobalTargetWithId,
+  GroupMembershipRecord,
+  GroupMembershipWithId,
   JoinCodeRecord,
   MemberProfile,
   CampaignRecord,

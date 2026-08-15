@@ -7,7 +7,7 @@ stateDiagram-v2
   Authenticated --> Onboarding: no profile
   Onboarding: manually enter full name + group code
   Onboarding --> InvalidCode: code inactive/expired/wrong campaign
-  Onboarding --> GroupMember: POST /api/onboard verifies token
+  Onboarding --> GroupMember: POST /api/groups/join verifies token
   GroupMember: private profile + PII-free group member
   ExistingProfile --> GroupMember
   GroupMember --> LiveRoster: read current group roster

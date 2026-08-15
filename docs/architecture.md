@@ -18,7 +18,9 @@ route handlers. It is never a `NEXT_PUBLIC_*` value or browser bundle secret.
 
 ## 2. Route contracts
 
-- `POST /api/onboard` — bearer Firebase ID token; body `{displayName, joinCode}`.
+- `POST /api/groups/join` — bearer Firebase ID token; body `{joinCode, displayName?}`.
+- `POST /api/groups` — bearer token; creates a group, its evaluation, and code.
+  The creator becomes the group's leader (`committees/{groupId}.ownerUid`).
   Validates the Google user, active campaign-scoped code, and writes private
   profile + PII-free `committees/{groupId}/members/{uid}` entry.
 - `POST /api/ballots/submit` — bearer token; body `{campaignId, committeeId,
@@ -52,7 +54,7 @@ route handlers. It is never a `NEXT_PUBLIC_*` value or browser bundle secret.
    config is incomplete.
 2. Member selects **Continue with Google**. If no profile exists, the browser
    requires a manually entered full name + group code and sends them to
-   `/api/onboard` with the verified token. The name is not copied from Google.
+   `/api/groups/join` with the verified token. The name is not copied from Google.
 3. The member reads their PII-free group roster. Before open, the UI shows the
    live list or an actionable empty state and explains that open freezes it.
 4. Admin opens via the state route. The server copies active group members to

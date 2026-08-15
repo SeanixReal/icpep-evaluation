@@ -26,7 +26,6 @@ NEXT_PUBLIC_FIREBASE_PROJECT_ID=icpep-evaluation-2026
 NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET=...
 NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID=...
 NEXT_PUBLIC_FIREBASE_APP_ID=...
-NEXT_PUBLIC_FIREBASE_CAMPAIGN_ID=icpep-2026-group-evaluation
 NEXT_PUBLIC_FIREBASE_GOOGLE_AUTH_ENABLED=true
 # Add FIREBASE_ADMIN_CREDENTIALS separately as a server-only JSON secret.
 ```
@@ -44,7 +43,7 @@ Rules and token verification authorize data.
    **Continue with Google**.
 4. A new Google user manually enters full name + group code in the app. The
    name field starts blank and requires first and last name parts. The browser
-   calls `POST /api/onboard` with the Firebase ID token; the route validates
+   calls `POST /api/groups/join` with the Firebase ID token; the route validates
    both fields and writes the profile/group membership.
 
 ## 4. Group and campaign seed
@@ -66,7 +65,7 @@ freeze. Pause preserves the frozen snapshot and blocks new score writes.
 All requests use `Authorization: Bearer <Firebase ID token>`:
 
 ```text
-POST /api/onboard
+POST /api/groups/join
 { "displayName": "Jamie Dela Cruz", "joinCode": "<shared code>" }
 
 POST /api/campaigns/<campaignId>/state

@@ -2,81 +2,107 @@
 
 <!-- impeccable:design-schema 1 -->
 
-## Authority and reference
+## Direction
+
+**Thesis.** A quiet, dense workspace for a job people do once a semester and
+want to finish: join a group, score the people in it, submit. The interface is
+a tool, not a presentation. It refuses the marketing shell the old build wore —
+navy hero, glass panels, three top-level tabs — because none of it helped
+anyone score a roster faster.
+
+**World.** Neutral greys carrying the whole surface, one blue accent doing the
+work of action and current-state, and nothing else colored except status. Flat
+surfaces separated by hairlines and spacing rather than shadows and blur.
+Tables are the primary content. Light and dark are equals, both authored, with
+a control in the sidebar and the system preference as the default.
+
+**Structure.** A persistent left rail lists the groups the member belongs to;
+the main column is one group at a time, or the dashboard when none is chosen.
+Admin is not a peer of the member's work — it is a link, shown only to accounts
+that hold the claim.
+
+## Identity
 
 The supplied standalone logo [`public/brand/icpeplogo.jpg`](public/brand/icpeplogo.jpg)
-is the identity authority. The local Here reference repository at
-`C:\Users\Seani\Desktop\Github\Here` informed the visual implementation:
-`src/index.css` establishes Inter, soft white elevated surfaces, premium shadows,
-16–24px radii, compact uppercase labels, and responsive safe-area shell rules;
-`src/components/layout/Header.tsx` and `src/pages/Home.tsx` establish the
-floating utility shell and hero/section hierarchy. We adapt those tokens to
-ICpEP navy/electric blue and preserve the spreadsheet/glass score-sheet brief.
+is the identity authority and is never recolored, cropped, or replaced.
+The official Google mark at [`public/brand/google-g-logo.png`](public/brand/google-g-logo.png)
+is used only on the Google sign-in control. Do not render the supplied campaign
+header image.
 
-Do not render the supplied campaign header image. Do not use Arial Narrow,
-Roboto Condensed, serif, or a system font as the display voice.
+## Type
 
-## Direction: group workbook
+One family: **Archivo** (variable, loaded through `next/font`), with a system
+stack as the fallback. Weight and size carry hierarchy; there is no display
+face, no second family, and no uppercase eyebrow over every section.
 
-The first viewport is a calm, premium utility shell: a compact logo bar, a dark
-navy campaign hero, and white/85 workbook surfaces. A member enters through
-Google, joins a group code, sees the people currently in that group, and then
-works through a frozen roster. The horizontal rail keeps every person visible;
-the sheet remains a familiar two-column criteria/score table.
+- Numerals are tabular everywhere a score, count, or code appears.
+- Headings sit at 600–700 with tracking tightened as size grows.
+- Small labels are 0.75rem at weight 600, sentence case, never tracked-out caps
+  except in table headers and the status chip.
 
-## Tokens
+Do not use Inter, Arial Narrow, Roboto Condensed, or a serif as the UI voice.
+
+## Color
+
+Both themes are authored from the same token names. `:root` holds light,
+`prefers-color-scheme: dark` holds dark, and `[data-theme]` on the root element
+lets the sidebar control override either.
 
 ```text
---midnight #06152F       --navy #0B2347
---signal #0969E8         --cyan #16A8E4
---cloud #F5F8FC          --white #FFFFFF
---ink #172133            --steel #607089
---success #12805C        --warning #B66408
+Light                          Dark
+--bg        #f7f8fa            #0f1115
+--surface   #ffffff            #171a21
+--raised    #f2f4f7            #1e222b
+--line      #e2e6ec            #2a2f3a
+--text      #12151c            #e9ecf2
+--muted     #5c6675            #99a2b2
+--accent    #1f5fd8            #6f9bf5
+--ok        #14795a            #45c39a
+--warn      #9a5b06            #e0a24a
+--stop      #b3303f            #f0808d
 ```
 
-Inter is loaded explicitly with `next/font/google` and assigned to
-`--font-ui`; weight, size, and tracking create hierarchy. Uppercase labels are
-short status metadata only. Body measure stays readable and score figures use
-tabular numerals.
+Accent is reserved for the primary action, the current item, and a changed
+score. Status color always ships with a word beside it, never alone.
 
-## Material and composition
+## Surfaces and spacing
 
-- Hero: midnight/electric-blue gradient, 20–24px radius, soft diffuse shadow;
-  never a logo/header-image recreation.
-- Surfaces: white/85 with a 1px seam, 16–24px radius, `backdrop-filter` where
-  available. Opaque cloud fallback is mandatory for reduced transparency,
-  unsupported blur, and high-contrast contexts.
-- Controls: solid signal-blue primary action, quiet white secondary action,
-  44px minimum target, dark-blue focus outline plus light separation ring.
-- Roster: explicit live/frozen label, avatar initials from PII-free display
-  names, position labels `member`, `President`, or `ExeCom`, and a useful empty
-  state when no one has joined.
-- Score sheet: rows are the ten criteria, score column is fixed, changed cells
-  remain marked, and the default-10 policy is visible in context.
-- Picker: bottom-anchored glass sheet with current score centered, endpoint
-  labels, +/- controls, native select fallback, Set/Cancel/Escape, and focus
-  restoration.
+- Radius: 8px on controls, 12px on panels. Nothing rounder.
+- Elevation: a 1px `--line` border by default. Shadow only on things that
+  genuinely float — the score sheet, the sidebar on mobile — and always with a
+  vertical offset and soft blur.
+- Spacing scale: 4 / 8 / 12 / 16 / 24 / 32 / 48. More space above a heading
+  than below it.
+- Tables are flush to their panel edges; rows are 44px minimum.
 
-## Responsive behavior
+## Layout
 
-The app is mobile-first. At narrow widths the campaign hero stacks, group roster
-rows remain readable, the member rail scrolls horizontally, and the score table
-does not create page-level horizontal overflow. Desktop widens the same surfaces
-without changing order or interaction. Respect safe-area insets and 200% zoom.
+- Sidebar 264px, fixed on desktop, off-canvas below 900px behind a labelled
+  toggle.
+- Main column max 1080px.
+- Every interactive target is at least 44px on its short axis.
 
-## State and copy
+## Motion
 
-The UI names the real action: **Continue with Google**, **Join group roster**,
-**Copy group code**, **Open campaign**, **Pause campaign**, **Close campaign**.
-Before-start states say the evaluation has not started and invite members to
-review the roster. Open uses the frozen snapshot. Empty states explain what will
-appear and the next recoverable action. Production surfaces never expose
-deployment, environment, fixture, or database labels.
+One authored moment: the score sheet slides between members. Everything else
+is a 120ms color or border change. Honor `prefers-reduced-motion`.
+
+## Copy
+
+Short, plain, and specific. Say the thing and stop.
+
+- Buttons name the action: *Join group*, *Submit ballot*, *Open evaluation*.
+- Errors name the problem and the fix: *That code doesn't match a group. Check
+  it with your facilitator.*
+- Empty states say what is missing and the one next step.
+- No exclamation marks, no emoji, no "seamlessly", no sentence that restates
+  the previous sentence.
+- Never surface deployment, environment, fixture, or database labels.
 
 ## Accessibility floor
 
-Target WCAG 2.2 AA intent: text contrast ≥4.5:1, large text ≥3:1, semantic
-landmarks and headings, visible keyboard focus, labels/help linked to inputs,
-keyboard-operable rail/table/picker, status text in addition to color, reduced
-motion/transparency behavior, and no identifying data in URLs, logs, or result
-views.
+WCAG 2.2 AA intent in both themes: text contrast ≥4.5:1, large text ≥3:1,
+semantic landmarks and headings, visible keyboard focus, labels linked to
+inputs, keyboard-operable rail, table, and score picker, status conveyed by
+text as well as color, reduced-motion and reduced-transparency behavior, and no
+identifying data in URLs, logs, or result views.

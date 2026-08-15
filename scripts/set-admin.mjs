@@ -5,8 +5,12 @@
  * GOOGLE_APPLICATION_CREDENTIALS (or another Application Default Credential)
  * configured. Never bundle this file into the browser.
  *
+ *   node scripts/set-admin.mjs --email person@example.com
  *   node scripts/set-admin.mjs --uid AUTH_UID
- *   node scripts/set-admin.mjs --uid AUTH_UID --revoke
+ *   node scripts/set-admin.mjs --email person@example.com --revoke
+ *
+ * The person must have signed in with Google at least once, so that their Auth
+ * user exists. Custom claims cannot be set from the Firebase console.
  */
 import { applicationDefault, getApps, initializeApp } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
@@ -17,10 +21,11 @@ function readFlag(name) {
 }
 
 const uid = readFlag("--uid");
+const email = readFlag("--email");
 const revoke = process.argv.includes("--revoke");
 
-if (!uid || !/^[A-Za-z0-9_-]{1,128}$/.test(uid)) {
-  console.error("Usage: node scripts/set-admin.mjs --uid AUTH_UID [--revoke]");
+if ((!uid && !email) || (uid && !/^[A-Za-z0-9_-]{1,128}$/.test(uid))) {
+  console.error("Usage: node scripts/set-admin.mjs (--email ADDRESS | --uid AUTH_UID) [--revoke]");
   process.exitCode = 2;
 } else {
   if (getApps().length === 0) {
@@ -31,7 +36,7 @@ if (!uid || !/^[A-Za-z0-9_-]{1,128}$/.test(uid)) {
   }
 
   const auth = getAuth();
-  const user = await auth.getUser(uid);
+  const user = uid ? await auth.getUser(uid) : await auth.getUserByEmail(email);
   const existing = user.customClaims ?? {};
   const nextClaims = { ...existing };
   if (revoke) {
@@ -41,7 +46,7 @@ if (!uid || !/^[A-Za-z0-9_-]{1,128}$/.test(uid)) {
     nextClaims.role = "admin";
     nextClaims.admin = true;
   }
-  await auth.setCustomUserClaims(uid, nextClaims);
-  console.log(`${revoke ? "Revoked admin" : "Granted admin"} claim for ${uid}. Ask the user to refresh their ID token.`);
+  await auth.setCustomUserClaims(user.uid, nextClaims);
+  console.log(`${revoke ? "Revoked admin" : "Granted admin"} claim for ${user.uid}. Sign out and back in to pick it up.`);
 }
 
