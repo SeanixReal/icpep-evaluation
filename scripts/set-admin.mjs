@@ -12,8 +12,8 @@
  * The person must have signed in with Google at least once, so that their Auth
  * user exists. Custom claims cannot be set from the Firebase console.
  */
-import { applicationDefault, getApps, initializeApp } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
+import { initAdmin } from "./lib/admin-credential.mjs";
 
 function readFlag(name) {
   const index = process.argv.indexOf(name);
@@ -28,11 +28,11 @@ if ((!uid && !email) || (uid && !/^[A-Za-z0-9_-]{1,128}$/.test(uid))) {
   console.error("Usage: node scripts/set-admin.mjs (--email ADDRESS | --uid AUTH_UID) [--revoke]");
   process.exitCode = 2;
 } else {
-  if (getApps().length === 0) {
-    initializeApp({
-      credential: applicationDefault(),
-      projectId: process.env.FIREBASE_PROJECT_ID || undefined,
-    });
+  try {
+    initAdmin();
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exit(2);
   }
 
   const auth = getAuth();

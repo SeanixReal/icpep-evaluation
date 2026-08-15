@@ -15,16 +15,17 @@
  * Set GOOGLE_APPLICATION_CREDENTIALS (or another ADC source) first. The script
  * is idempotent: an existing membership document is left untouched.
  */
-import { applicationDefault, getApps, initializeApp } from "firebase-admin/app";
 import { FieldValue, getFirestore } from "firebase-admin/firestore";
+import { initAdmin } from "./lib/admin-credential.mjs";
 
 const dryRun = process.argv.includes("--dry-run");
 
-if (getApps().length === 0) {
-  initializeApp({
-    credential: applicationDefault(),
-    projectId: process.env.FIREBASE_PROJECT_ID || undefined,
-  });
+try {
+  const projectId = initAdmin();
+  if (projectId) console.log(`Project: ${projectId}${dryRun ? " (dry run)" : ""}`);
+} catch (error) {
+  console.error(error instanceof Error ? error.message : String(error));
+  process.exit(2);
 }
 
 const db = getFirestore();

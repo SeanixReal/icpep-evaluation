@@ -109,22 +109,38 @@ can only be set with the Admin SDK, which is what `scripts/set-admin.mjs` does.
 Group leaders do not need this: creating a group already makes you its leader.
 
 1. Sign in to the app once with the Google account, so its Auth user exists.
-2. In the Firebase console, open **Project settings → Service accounts →
-   Generate new private key**. Save the JSON **outside this repository**.
-3. Point the script at that key and run it:
+2. Set `FIREBASE_ADMIN_CREDENTIALS` in `.env.local` if you have not already —
+   see [Operator credentials](#operator-credentials) below.
+3. Run:
 
 ```bash
-GOOGLE_APPLICATION_CREDENTIALS=/path/to/service-account.json node scripts/set-admin.mjs --email you@example.com
+node scripts/set-admin.mjs --email you@example.com
 ```
-
-In PowerShell, set the variable first with
-`$env:GOOGLE_APPLICATION_CREDENTIALS = "C:\path\to\service-account.json"`, then
-run the `node` command on its own.
 
 4. Sign out and back in. The claim rides on a fresh ID token, so the console
    only appears in the sidebar after a new sign-in.
 
 Revoke with the same command plus `--revoke`.
+
+### Operator credentials
+
+`scripts/` talks to Firebase through the **Admin SDK**, which needs a
+service-account key. `firebase login` does not provide one — that authenticates
+the CLI itself, which is enough for `npm run firebase:deploy` and nothing else.
+
+Get the key once from the Firebase console: **Project settings → Service
+accounts → Generate new private key**. Then paste the whole JSON, on one line,
+as `FIREBASE_ADMIN_CREDENTIALS` in `.env.local`:
+
+```bash
+FIREBASE_ADMIN_CREDENTIALS={"type":"service_account","project_id":"...", ...}
+```
+
+That is the same variable the API routes use, so setting it also makes
+`npm run dev` able to join groups and submit ballots locally. `.env.local` is
+gitignored; the key must never be committed, pasted into an issue, or given the
+`NEXT_PUBLIC_` prefix. In CI, `GOOGLE_APPLICATION_CREDENTIALS` pointing at the
+file works too.
 
 ## Is it safe to put this in the README?
 
