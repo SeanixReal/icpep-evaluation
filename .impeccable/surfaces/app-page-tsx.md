@@ -13,7 +13,8 @@ related_targets: ["app/globals.css","app/components/evaluate.tsx"]
   and the club-wide roster.
 - **Primary task:** open a group, work through the roster person by person on a
   ten-row 1–10 sheet, review, submit one confidential ballot.
-- **Content:** the ten supplied criteria; group codes; roster and frozen
+- **Content:** the ten supplied criteria; shareable client-fragment invite links
+  with manual group-code fallback; roster and frozen
   campaign targets; club-wide officers. No fixture, environment, or developer
   labels ship.
 - **Chosen direction:** the category standard played straight, at Linear/Vercel
@@ -25,6 +26,9 @@ related_targets: ["app/globals.css","app/components/evaluate.tsx"]
 - **Memorable moment:** the sheet slides between people while the person rail
   keeps the whole group in view; a leader opens their own evaluation from
   inside the group they are scoring.
+- **Onboarding moment:** the leader's primary share action copies an invite
+  link; after Google authentication the join dialog confirms the link is ready
+  and asks only for any still-required name.
 - **Component grammar:** 12px panels, 8px controls, 44px primary targets, 1px
   `--line` seams, shadow only on the mobile rail and dialogs, tabular numerals
   everywhere a score or count appears.

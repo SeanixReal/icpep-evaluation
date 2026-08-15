@@ -103,6 +103,7 @@ test("effective campaign state respects manual overrides and schedule boundaries
   assert.equal(effectiveCampaignStatus(scheduled, afterEnd), "closed");
   assert.equal(effectiveCampaignStatus({ ...scheduled, manualOverride: "paused" }, afterStart), "paused");
   assert.equal(effectiveCampaignStatus({ ...scheduled, manualOverride: "open" }, before), "open");
+  assert.equal(effectiveCampaignStatus({ ...scheduled, manualOverride: "open" }, afterEnd), "closed");
   assert.equal(effectiveCampaignStatus({ ...scheduled, manualOverride: "closed" }, afterStart), "closed");
 });
 

@@ -4,6 +4,33 @@ This changelog records product/documentation decisions and implementation
 milestones. It is intentionally honest about what is a target versus what is
 verified in the running app.
 
+## 2026-08-15 — Shareable group invites and post-merge PR #2 fixes
+
+### Added
+
+- Leaders and admins can copy a `/#join=CODE` invite link. The URL fragment
+  stays client-side, survives Google sign-in, and pre-fills the join dialog;
+  manual code entry remains available.
+- Product, architecture, role-flow, and accessibility documentation now define
+  invite-link handling and clarify that the five-person privacy threshold means
+  five submitted ballots, not five evaluation targets.
+
+### Fixed
+
+- Standard well-known Application Default Credentials from
+  `gcloud auth application-default login` are no longer rejected merely because
+  no project environment variable is set.
+- Explicit opening retains the configured closing deadline, and Rules reject
+  writes after it even for legacy manual-open overrides.
+- A member waiting on a legacy scheduled campaign automatically transitions
+  from the roster to scoring when its start time passes.
+
+### Verified
+
+- Production build, TypeScript, lint, 27 tests, the Impeccable detector, and
+  desktop/390px browser checks pass with no runtime overlay, console errors, or
+  horizontal overflow.
+
 ## 2026-08-15 — PR #2 review follow-up
 
 ### Fixed

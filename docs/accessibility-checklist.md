@@ -9,6 +9,9 @@
 - [ ] Post-Google onboarding has visible labels for full name and group code,
   linked help/error copy, a blank name field requiring first and last name
   parts, 44px controls, and no email editing field.
+- [ ] Invite-link onboarding announces “Invite link ready,” moves focus to the
+  next required field or join action, and offers a keyboard-reachable manual
+  code fallback without exposing the code in the page URL query.
 - [ ] Group-code help says it joins a shared roster and is not a credential.
 
 ## Roster and campaign states
@@ -36,11 +39,10 @@
 
 ## Visual and responsive
 
-- [ ] Inter is loaded explicitly; hierarchy comes from weight/size, not a
+- [ ] Archivo is loaded explicitly; hierarchy comes from weight/size, not a
   condensed/system display face.
-- [ ] Here-reference soft elevated surfaces retain ≥4.5:1 body contrast and
-  visible focus on light and navy surfaces.
-- [ ] Opaque fallback works when blur/transparency is unavailable or reduced.
+- [ ] Neutral surfaces retain ≥4.5:1 body contrast and visible focus in both
+  authored themes.
 - [ ] Mobile safe areas, touch targets, text reflow, orientation, and keyboard
   navigation work at 320px, 390px, desktop, and 200% zoom.
 - [ ] Reduced-motion users receive immediate rail/picker changes and no forced
@@ -51,5 +53,7 @@
 - [ ] Local fixtures never appear as production data or environment-status copy.
 - [ ] Final review states default-10 initialization and requires acknowledgement.
 - [ ] Results suppress `k<5` and never expose raw ballots or identity joins.
+- [ ] Small-group copy distinguishes five submitted ballots from five roster
+  targets and explains that suppressed results do not block submission.
 - [ ] Run rendered HTML, lint, build, keyboard smoke, mobile/desktop overflow,
   and one manual Impeccable detector pass before release.

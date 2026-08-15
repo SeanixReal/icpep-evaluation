@@ -222,6 +222,18 @@ p { margin: 0; }
 .notice--info { background: var(--raised); color: var(--muted); }
 .notice + * { margin-top: 12px; }
 
+.invite-ready {
+  display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px;
+  min-height: 52px; padding: 8px 10px; border: 1px solid var(--accent); border-radius: 8px;
+  background: var(--accent-soft);
+}
+.invite-ready-mark {
+  display: grid; place-items: center; width: 32px; height: 32px; border-radius: 8px;
+  background: var(--surface); color: var(--accent);
+}
+.invite-ready strong { display: block; color: var(--accent); font-size: 0.875rem; }
+.invite-ready small { display: block; margin-top: 1px; color: var(--muted); font-size: 0.75rem; }
+
 .empty { display: grid; justify-items: center; gap: 6px; padding: 44px 20px; text-align: center; }
 .empty h2 { font-size: 1rem; }
 .empty p { max-width: 46ch; color: var(--muted); font-size: 0.875rem; }

@@ -104,15 +104,11 @@ export function initAdmin() {
 
   const projectId = process.env.FIREBASE_PROJECT_ID?.trim() ||
     process.env.GOOGLE_CLOUD_PROJECT?.trim() || undefined;
-  if (!process.env.GOOGLE_APPLICATION_CREDENTIALS && !projectId) {
-    throw new Error(
-      "No Admin SDK credential found.\n" +
-      "Set FIREBASE_ADMIN_CREDENTIALS in .env.local to the service-account JSON " +
-      "(Firebase console: Project settings -> Service accounts -> Generate new private key), " +
-      "or point GOOGLE_APPLICATION_CREDENTIALS at that file.\n" +
-      "Note: `firebase login` authenticates the CLI, not the Admin SDK.",
-    );
-  }
+  // Do not require a project environment variable here. applicationDefault()
+  // also discovers the well-known credential written by
+  // `gcloud auth application-default login`, including its quota project.
+  // The Admin SDK will report a concrete credential/project error when no ADC
+  // source is available.
   initializeApp({ credential: applicationDefault(), projectId });
   return projectId ?? "";
 }

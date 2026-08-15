@@ -179,9 +179,9 @@ service cloud.firestore {
         (override == 'open' ||
           (start != null && request.time >= start) ||
           (data.status == 'open' && start == null)) &&
-        /* A manual open is an explicit operator override, including past the
-         * scheduled end. A manual close remains the only way to close early. */
-        (override == 'open' || end == null || request.time < end);
+        /* Manual open can start early, but the configured end is always an
+         * authoritative write deadline. */
+        (end == null || request.time < end);
     }
 
     function draftParentKeys(data) {

@@ -126,8 +126,10 @@ export function LeaderPanel({
   joinCode,
   busy,
   onStateChange,
+  onCopyInvite,
   onCopyCode,
-  copied,
+  inviteCopied,
+  codeCopied,
 }: {
   status: CampaignStatus;
   frozen: boolean;
@@ -136,8 +138,10 @@ export function LeaderPanel({
   joinCode: string | null;
   busy: boolean;
   onStateChange: (state: "open" | "paused" | "closed") => void;
+  onCopyInvite: () => void;
   onCopyCode: () => void;
-  copied: boolean;
+  inviteCopied: boolean;
+  codeCopied: boolean;
 }) {
   const controls = [
     { id: "open", label: status === "paused" ? "Resume" : "Open", note: "People can score and submit." },
@@ -157,9 +161,13 @@ export function LeaderPanel({
         <div className="panel-body" style={{ borderBottom: "1px solid var(--line)" }}>
           <div className="code-row">
             <code className="code">{joinCode}</code>
-            <button className="btn btn--sm" type="button" onClick={onCopyCode}>
+            <button className="btn btn--primary" type="button" onClick={onCopyInvite}>
+              <Icon name="link" size={16} />
+              {inviteCopied ? "Link copied" : "Copy invite link"}
+            </button>
+            <button className="btn" type="button" onClick={onCopyCode}>
               <Icon name="copy" size={14} />
-              {copied ? "Copied" : "Copy code"}
+              {codeCopied ? "Code copied" : "Copy code"}
             </button>
             <span style={{ color: "var(--muted)", fontSize: "0.8125rem" }}>
               {joined} {joined === 1 ? "person has" : "people have"} joined

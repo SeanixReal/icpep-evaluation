@@ -1,12 +1,18 @@
 flowchart LR
+  LEADER[Group leader] --> INVITE[Copy invite link<br/>/#join=CODE]
   VISITOR[Anonymous visitor] --> ACCESS[Continue with Google]
+  INVITE --> ACCESS
   ACCESS --> AUTH[Firebase Google Auth token]
-  AUTH --> ONBOARD[POST /api/groups/join\njoinCode + displayName]
+  AUTH --> PREFILL[Invite code prefilled]
+  AUTH --> MANUAL[Manual code fallback]
+  PREFILL --> ONBOARD[POST /api/groups/join\njoinCode + displayName]
+  MANUAL --> ONBOARD
   ONBOARD --> MEMBER[Group member\nPII-free roster entry]
   MEMBER --> ROSTER[Read live/frozen group roster]
   ROSTER --> DRAFT[Firestore Rules\nown draft writes]
   DRAFT --> SUBMIT[POST /api/ballots/submit\ncomplete 1-10 map + acknowledgement]
   ADMIN[Trusted admin claim] --> STATE[POST /api/campaigns/:id/state]
+  LEADER --> STATE
   STATE --> FREEZE[Open = freeze active group roster]
   ADMIN --> RESULTS[GET /api/campaigns/:id/results]
   RESULTS --> SAFE[Threshold-suppressed aggregates]

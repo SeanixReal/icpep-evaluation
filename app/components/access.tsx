@@ -52,6 +52,7 @@ export function AccessView({
  */
 export function JoinGroupDialog({
   needsName,
+  initialJoinCode = "",
   busy,
   error,
   onClose,
@@ -59,6 +60,7 @@ export function JoinGroupDialog({
   onCreate,
 }: {
   needsName: boolean;
+  initialJoinCode?: string;
   busy: boolean;
   error: string;
   onClose: () => void;
@@ -67,14 +69,19 @@ export function JoinGroupDialog({
 }) {
   const [mode, setMode] = useState<"join" | "create">("join");
   const [fullName, setFullName] = useState("");
-  const [joinCode, setJoinCode] = useState("");
+  const [joinCode, setJoinCode] = useState(initialJoinCode);
+  const [usingInvite, setUsingInvite] = useState(Boolean(initialJoinCode));
   const [groupName, setGroupName] = useState("");
   const firstFieldRef = useRef<HTMLInputElement>(null);
+  const joinCodeRef = useRef<HTMLInputElement>(null);
+  const primaryActionRef = useRef<HTMLButtonElement>(null);
   const creating = mode === "create";
+  const inviteReady = !creating && usingInvite;
 
   useEffect(() => {
-    firstFieldRef.current?.focus();
-  }, [mode]);
+    if (inviteReady && !needsName) primaryActionRef.current?.focus();
+    else firstFieldRef.current?.focus();
+  }, [inviteReady, mode, needsName]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -137,11 +144,33 @@ export function JoinGroupDialog({
                   placeholder="Publicity Committee"
                 />
               </label>
+            ) : inviteReady ? (
+              <div className="invite-ready" role="status">
+                <span className="invite-ready-mark" aria-hidden="true"><Icon name="link" size={18} /></span>
+                <span>
+                  <strong>Invite link ready</strong>
+                  <small>No code to type.</small>
+                </span>
+                <button
+                  className="link-quiet"
+                  type="button"
+                  onClick={() => {
+                    setUsingInvite(false);
+                    setJoinCode("");
+                    window.requestAnimationFrame(() => joinCodeRef.current?.focus());
+                  }}
+                >
+                  Use a different code
+                </button>
+              </div>
             ) : (
               <label className="field">
                 <span>Group code</span>
                 <input
-                  ref={needsName ? undefined : firstFieldRef}
+                  ref={(element) => {
+                    joinCodeRef.current = element;
+                    if (!needsName) firstFieldRef.current = element;
+                  }}
                   className="input input--code"
                   required
                   autoComplete="off"
@@ -163,7 +192,7 @@ export function JoinGroupDialog({
           </div>
           <div className="dialog-foot">
             <button className="btn" type="button" onClick={onClose}>Cancel</button>
-            <button className="btn btn--primary" type="submit" disabled={busy}>
+            <button ref={primaryActionRef} className="btn btn--primary" type="submit" disabled={busy}>
               {busy ? (creating ? "Creating…" : "Joining…") : creating ? "Create group" : "Join group"}
             </button>
           </div>

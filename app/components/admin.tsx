@@ -3,6 +3,7 @@
 import { useState, type FormEvent } from "react";
 import { Icon } from "./icons";
 import { positionLabel, statusChip } from "./evaluate";
+import { buildGroupInviteUrl } from "../../lib/invites";
 import type {
   CampaignRecord,
   CampaignStatus,
@@ -92,14 +93,19 @@ export function AdminConsole({
     setPersonName("");
   };
 
-  const copyCode = async (code: string) => {
+  const copyValue = async (value: string, key: string) => {
     try {
-      await navigator.clipboard.writeText(code);
-      setCopied(code);
+      await navigator.clipboard.writeText(value);
+      setCopied(key);
     } catch {
       setCopied("");
     }
   };
+
+  const copyInvite = (code: string) => copyValue(
+    buildGroupInviteUrl(window.location.origin, code),
+    `link:${code}`,
+  );
 
   return (
     <>
@@ -144,9 +150,17 @@ export function AdminConsole({
                       {code ? (
                         <span className="code-row">
                           <code className="code">{code.id}</code>
-                          <button className="btn btn--ghost btn--sm" type="button" onClick={() => copyCode(code.id)}>
+                          <button className="btn btn--ghost btn--sm" type="button" onClick={() => void copyInvite(code.id)}>
+                            <Icon name="link" size={14} />
+                            {copied === `link:${code.id}` ? "Link copied" : "Invite link"}
+                          </button>
+                          <button
+                            className="btn btn--ghost btn--sm"
+                            type="button"
+                            onClick={() => void copyValue(code.id, `code:${code.id}`)}
+                          >
                             <Icon name="copy" size={14} />
-                            {copied === code.id ? "Copied" : "Copy"}
+                            {copied === `code:${code.id}` ? "Code copied" : "Code"}
                           </button>
                         </span>
                       ) : <span className="chip chip--warn">No code</span>}

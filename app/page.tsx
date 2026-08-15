@@ -17,6 +17,7 @@ import {
 import { Icon } from "./components/icons";
 import { Sidebar, TopBar } from "./components/shell";
 import { createDefaultBallotAnswers, effectiveCampaignStatus } from "../lib/evaluation";
+import { buildGroupInviteUrl, inviteCodeFromHash, locationWithoutInvite } from "../lib/invites";
 import {
   addGlobalTarget,
   createGroup,
@@ -98,6 +99,10 @@ function formatWindow(value: unknown): string {
     : date.toLocaleString("en-PH", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Manila" });
 }
 
+function initialInviteCode(): string {
+  return typeof window === "undefined" ? "" : inviteCodeFromHash(window.location.hash);
+}
+
 export default function Home() {
   const configured = isFirebaseConfigured();
 
@@ -113,6 +118,7 @@ export default function Home() {
   const [accessBusy, setAccessBusy] = useState(false);
   const [accessError, setAccessError] = useState("");
 
+  const [inviteCode, setInviteCode] = useState(initialInviteCode);
   const [joinOpen, setJoinOpen] = useState(false);
   const [joinBusy, setJoinBusy] = useState(false);
   const [joinError, setJoinError] = useState("");
@@ -140,6 +146,7 @@ export default function Home() {
   const [, setClockTick] = useState(0);
   const [leaderBusy, setLeaderBusy] = useState(false);
   const [codeCopied, setCodeCopied] = useState(false);
+  const [inviteCopied, setInviteCopied] = useState(false);
 
   const [groups, setGroups] = useState<CommitteeRecord[]>([]);
   const [joinCodes, setJoinCodes] = useState<JoinCodeRecord[]>([]);
@@ -155,6 +162,7 @@ export default function Home() {
   const pickerTrigger = useRef<HTMLButtonElement | null>(null);
   const draftQueue = useRef<Promise<void>>(Promise.resolve());
   const openGroupToken = useRef(0);
+  const inviteCodeRef = useRef(inviteCode);
 
   const loadAdmin = useCallback(async () => {
     try {
@@ -175,7 +183,8 @@ export default function Home() {
   const uid = authUser?.uid ?? null;
   const activeMembership = memberships.find((item) => item.groupId === activeGroupId) ?? null;
   const campaignState: CampaignStatus = campaign ? effectiveCampaignStatus(campaign) : "draft";
-  const scoringOpen = campaignState === "open" && targets.length > 0;
+  const scoringOpen = campaign?.id === activeMembership?.campaignId &&
+    campaignState === "open" && targets.length > 0;
   const leadsActiveGroup = groupOwnerUid !== null
     ? groupOwnerUid === uid
     : activeMembership?.role === "leader";
@@ -208,7 +217,7 @@ export default function Home() {
           setPhase("ready");
           // A member with nothing to open has exactly one next step, so ask
           // for the code straight away rather than showing an empty page.
-          if (!admin && myGroups.length === 0) {
+          if (!admin && (inviteCodeRef.current || myGroups.length === 0)) {
             setJoinError("");
             setJoinOpen(true);
           }
@@ -232,10 +241,18 @@ export default function Home() {
   // a group page needs a nudge to notice the window opening or closing. Only
   // runs while a campaign with a boundary is on screen.
   useEffect(() => {
-    if (!campaign?.startsAt && !campaign?.endsAt) return;
-    const timer = window.setInterval(() => setClockTick((tick) => tick + 1), 30_000);
+    if (!campaign || (!campaign.startsAt && !campaign.endsAt)) return;
+    const timer = window.setInterval(() => {
+      setClockTick((tick) => tick + 1);
+      if (campaign.id === activeMembership?.campaignId &&
+          effectiveCampaignStatus(campaign) === "open" && targets.length > 0) {
+        // A legacy scheduled campaign can become open while this page is idle.
+        // Move only the waiting roster state; never disturb review/done.
+        setGroupView((current) => current === "roster" ? "score" : current);
+      }
+    }, 30_000);
     return () => window.clearInterval(timer);
-  }, [campaign?.startsAt, campaign?.endsAt]);
+  }, [activeMembership?.campaignId, campaign, targets.length]);
 
   const handleGoogle = async () => {
     setAccessError("");
@@ -280,6 +297,8 @@ export default function Home() {
     setAcknowledged(false);
     setSubmitError("");
     setGroupOwnerUid(null);
+    setCodeCopied(false);
+    setInviteCopied(false);
     try {
       const workspace = await loadCampaignWorkspace(membership.campaignId);
       if (!current()) return;
@@ -398,6 +417,15 @@ export default function Home() {
       setHasProfile(true);
       if (!profileName) setProfileName(fullName);
       setJoinOpen(false);
+      if (inviteCodeRef.current) {
+        inviteCodeRef.current = "";
+        setInviteCode("");
+        window.history.replaceState(
+          null,
+          "",
+          locationWithoutInvite(window.location.pathname, window.location.search),
+        );
+      }
       await openGroup(result.group.id, myGroups);
     } catch (error) {
       setJoinError(friendlyError(error, "That code didn't work. Check it with your facilitator."));
@@ -634,15 +662,25 @@ export default function Home() {
                   joinCode={activeMembership?.joinedByCodeId ?? null}
                   busy={leaderBusy}
                   onStateChange={(next) => void handleLeaderState(next)}
+                  onCopyInvite={() => {
+                    const code = activeMembership?.joinedByCodeId;
+                    if (!code) return;
+                    const link = buildGroupInviteUrl(window.location.origin, code);
+                    void navigator.clipboard.writeText(link).then(
+                      () => { setInviteCopied(true); setCodeCopied(false); },
+                      () => setGroupError("The invite link couldn't be copied. Copy the group code instead."),
+                    );
+                  }}
                   onCopyCode={() => {
                     const code = activeMembership?.joinedByCodeId;
                     if (!code) return;
                     void navigator.clipboard.writeText(code).then(
-                      () => setCodeCopied(true),
-                      () => setCodeCopied(false),
+                      () => { setCodeCopied(true); setInviteCopied(false); },
+                      () => setGroupError("The group code couldn't be copied. Select it and copy it manually."),
                     );
                   }}
-                  copied={codeCopied}
+                  inviteCopied={inviteCopied}
+                  codeCopied={codeCopied}
                 />
               ) : null}
 
@@ -686,6 +724,7 @@ export default function Home() {
       {joinOpen ? (
         <JoinGroupDialog
           needsName={!hasProfile}
+          initialJoinCode={inviteCode}
           busy={joinBusy}
           error={joinError}
           onClose={() => setJoinOpen(false)}

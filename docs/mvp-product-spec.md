@@ -21,7 +21,7 @@ accepted.
 | ID | Requirement | Acceptance signal |
 | --- | --- | --- |
 | FR-01 | Google-only access | Access page has one **Continue with Google** action; no email/password or anonymous UI. |
-| FR-02 | Group-code onboarding | A signed-in user without a profile manually supplies a blank-by-default full name + group code; shared validation requires first and last name parts, and `/api/groups/join` creates the private profile, the member's own membership, and the PII-free group member. A member may hold several groups. |
+| FR-02 | Invite-link/group-code onboarding | A leader shares `/#join=CODE`; after Google auth the client consumes that fragment and pre-fills the join action, while manual code entry remains available. A user without a profile supplies a blank-by-default full name; shared validation requires first and last name parts, and `/api/groups/join` creates the private profile, the member's own membership, and the PII-free group member. A member may hold several groups. |
 | FR-03 | Shared roster | People using one code appear together; member and admin surfaces show live roster or a useful empty state before open. |
 | FR-04 | Freeze on open | State route opening a campaign snapshots active group members, stores freeze metadata, and prevents target edits for that campaign. |
 | FR-05 | Position context | Each frozen person shows `member`, `president`, or `execom`; all frozen people are evaluated. |
@@ -30,7 +30,7 @@ accepted.
 | FR-08 | Mobile workbook | Horizontal member rail + explicit Previous/Next; one sheet/table with all criteria rows and fixed score column. |
 | FR-09 | Draft progress | Target-by-target draft saves while open and preserves touched/default provenance. |
 | FR-10 | One confidential ballot | `/api/ballots/submit` validates complete map + acknowledgement and enforces `campaignId + uid` idempotency. |
-| FR-11 | Aggregate privacy | Admin results route returns target/criterion aggregates only; suppress any slice below `k=5`. |
+| FR-11 | Aggregate privacy | Admin results route returns target/criterion aggregates only; suppress any slice below `k=5` submitted ballots. The threshold counts distinct respondents, not evaluation targets; smaller groups may submit but do not reveal score aggregates. |
 | FR-12 | Cost boundary | No billing account, Blaze upgrade, or Functions runtime; server-only route credentials and Vercel Hobby quota note are documented. |
 | FR-13 | Visual direction | Explicit Inter, Here-reference soft elevated surfaces, ICpEP navy/electric-blue hero, responsive safe-area shell, and logo-only identity treatment. |
 

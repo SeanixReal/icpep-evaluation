@@ -82,7 +82,12 @@ export async function POST(request: Request, context: RouteContext): Promise<Nex
 
       let update: Record<string, unknown> = {
         status: state,
-        manualOverride: state,
+        // Opening/resuming is the normal live state: keep the configured end
+        // authoritative instead of persisting an override that can outlive it.
+        // startsAt is removed because an explicit open supersedes a future
+        // scheduled start while retaining the closing deadline.
+        manualOverride: state === "open" ? null : state,
+        ...(state === "open" ? { startsAt: FieldValue.delete() } : {}),
         updatedAt: FieldValue.serverTimestamp(),
       };
 

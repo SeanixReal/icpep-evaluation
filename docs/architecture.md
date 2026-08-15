@@ -38,6 +38,9 @@ route handlers. It is never a `NEXT_PUBLIC_*` value or browser bundle secret.
 ## 3. Domain model
 
 - **Group code:** normalized, campaign-scoped join key; never a password or role.
+- **Invite link:** `/#join=CODE`; the fragment is consumed client-side after
+  Google authentication and is not included in HTTP requests or referrers.
+  Manual code entry calls the same authenticated join route.
 - **Ownership tally:** server-only `groupOwners/{uid}` counter used to enforce
   the per-leader group cap inside the same transaction that creates a group.
   The migration backfills it from authoritative `committees.ownerUid` values.
@@ -56,14 +59,18 @@ route handlers. It is never a `NEXT_PUBLIC_*` value or browser bundle secret.
 
 1. Browser initializes Firebase Web SDK from public config and shows Demo when
    config is incomplete.
-2. Member selects **Continue with Google**. If no profile exists, the browser
-   requires a manually entered full name + group code and sends them to
-   `/api/groups/join` with the verified token. The name is not copied from Google.
+2. A member may arrive through a leader's `/#join=CODE` link or select
+   **Continue with Google** and enter a code manually. After authentication the
+   browser submits the fragment-provided or typed code to `/api/groups/join`
+   with the verified token. A new profile also requires a manually entered full
+   name; the name is not copied from Google.
 3. The member reads their PII-free group roster. Before open, the UI shows the
    live list or an actionable empty state and explains that open freezes it.
 4. The group leader or an admin opens via the state route. The server copies
    active group members to campaign targets and sets the freeze metadata
-   atomically with the open state.
+   atomically with the open state. Explicit open clears the open override and
+   any future start while retaining `endsAt`; Rules always reject writes at or
+   after that deadline.
 5. Eligible members load the frozen roster snapshot, score ten criteria per person,
    and save drafts through Rules-guarded writes while open.
 6. Final review acknowledgement and complete scores go to `/api/ballots/submit`.

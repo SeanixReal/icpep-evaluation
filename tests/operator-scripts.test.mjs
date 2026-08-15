@@ -23,6 +23,21 @@ test("every operator entry point uses the shared Admin SDK credential helper", a
   assert.doesNotMatch(seed, /applicationDefault|initializeApp|getApps/);
 });
 
+test("the shared credential helper permits well-known Application Default Credentials", async () => {
+  const helper = await source("scripts/lib/admin-credential.mjs");
+  assert.match(helper, /credential: applicationDefault\(\)/);
+  assert.doesNotMatch(helper, /!process\.env\.GOOGLE_APPLICATION_CREDENTIALS && !projectId/);
+});
+
+test("opening a campaign clears the override and preserves the closing deadline", async () => {
+  const route = await source("app/api/campaigns/[campaignId]/state/route.ts");
+  const rules = await source("firestore.rules");
+  assert.match(route, /manualOverride: state === "open" \? null : state/);
+  assert.match(route, /startsAt: FieldValue\.delete\(\)/);
+  assert.match(rules, /end == null \|\| request\.time < end/);
+  assert.doesNotMatch(rules, /override == 'open' \|\| end == null/);
+});
+
 test("ownership tallies are backfilled without lowering a concurrent count", async () => {
   const migration = await source("scripts/migrate-memberships.mjs");
   assert.match(migration, /committee\.data\(\)\?\.ownerUid/);

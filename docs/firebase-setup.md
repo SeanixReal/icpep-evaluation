@@ -41,7 +41,8 @@ Rules and token verification authorize data.
 3. Set `NEXT_PUBLIC_FIREBASE_GOOGLE_AUTH_ENABLED=true` in intended Vercel
    environments. The UI still exposes exactly one access action:
    **Continue with Google**.
-4. A new Google user manually enters full name + group code in the app. The
+4. A new Google user opens a `/#join=CODE` invite or enters the code manually,
+   then supplies a full name in the app. The
    name field starts blank and requires first and last name parts. The browser
    calls `POST /api/groups/join` with the Firebase ID token; the route validates
    both fields and writes the profile/group membership.
@@ -109,9 +110,10 @@ silently enable a paid Firebase plan.
 - [ ] Authorized domains and Vercel Google flag are correct.
 - [ ] Spark billing remains disabled/no account; no Functions deployment exists.
 - [ ] `FIREBASE_ADMIN_CREDENTIALS` is server-only and rotated by the owner.
-- [ ] Group code is active, campaign-scoped, and shared out of band.
+- [ ] Group code is active, campaign-scoped, and shared as a `/#join=CODE`
+  fragment link (with manual entry available).
 - [ ] Live roster is reviewed before opening; open records freeze metadata.
 - [ ] Rules reject unauthorized profile/group/ballot reads and writes.
 - [ ] Route smoke checks pass with a real Firebase ID token.
-- [ ] Aggregate threshold `k=5` and no identifying fields are verified.
+- [ ] Aggregate threshold `k=5` submitted ballots and no identifying fields are verified.
 - [ ] Vercel Hobby quota owner and rollback contact are recorded.

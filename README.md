@@ -7,22 +7,24 @@ criteria from 1 to 10. Ballots are confidential; only aggregates are reported.
 
 ## How it works
 
-1. Someone creates a group. The group gets its own evaluation and its own join
-   code, and whoever created it becomes the **group leader**.
-2. Members sign in with Google and enter the code. Everyone with the same code
-   lands on the same roster. One person can hold several groups at once.
+1. Someone creates a group. The group gets its own evaluation and invite link,
+   and whoever created it becomes the **group leader**.
+2. Members open the link and sign in with Google. The group code is carried in
+   the URL fragment and filled automatically; manual code entry remains as a
+   fallback. Everyone with the same code lands on the same roster. One person
+   can hold several groups at once.
 3. The leader watches the roster fill and opens the evaluation when everyone
    has joined — no waiting on an admin. Opening freezes the roster: whoever has
    joined by then is the list everyone scores, plus the club-wide people.
 4. Members score each person, review, and submit one ballot per evaluation.
-5. The leader sees how many have submitted, and averages once enough people
-   have responded.
+5. The leader sees how many have submitted. Score averages appear after five
+   distinct members submit; five refers to respondents, not roster targets.
 
 ### Roles
 
 | Role | Can |
 | --- | --- |
-| **Member** | Join groups with a code, score their groups, submit one ballot each. |
+| **Member** | Join groups with an invite link or code, score their groups, submit one ballot each. |
 | **Group leader** | Everything a member can, plus open/pause/close **their own** group and see its progress. Recorded as `committees/{groupId}.ownerUid`; set when they create the group. |
 | **Admin** | The same over every group, plus the club-wide roster. Granted by a Firebase custom claim, never from the client. |
 
@@ -75,6 +77,9 @@ campaigns/{id}/ballots/{uid}       final ballot, server-written, never client-re
 
 A member can belong to many groups, so eligibility is proven by their own
 `memberships/{groupId}` document rather than by a single field on the profile.
+Invite URLs use `/#join=CODE`, so the join key stays in the browser fragment and
+is not sent with page requests. The authenticated join route still validates
+the code; the link grants no role or access by itself.
 
 ## Quick start
 
@@ -166,7 +171,10 @@ and submit ballots locally. Seeded evaluations always start in draft; open one
 only after its roster is ready, because opening is what freezes that roster.
 `.env.local` is gitignored; the key must never be committed, pasted into an
 issue, or given the `NEXT_PUBLIC_` prefix. In CI,
-`GOOGLE_APPLICATION_CREDENTIALS` pointing at the file works too.
+`GOOGLE_APPLICATION_CREDENTIALS` pointing at the file works too. For a local
+operator account, the standard `gcloud auth application-default login` flow is
+also discovered automatically; an extra project environment variable is not
+required when ADC supplies it.
 
 ## Is it safe to put this in the README?
 
@@ -213,6 +221,9 @@ target mid-round. Tampering with a draft only corrupts that member's own draft.
 - The roster copy under a group carries no email or UID field.
 - Results contain no names beside scores, no emails, no UIDs, and no raw ballot
   rows. Any slice below five respondents is suppressed.
+- “Five respondents” means five different eligible members submitted ballots.
+  A three- or four-member committee can complete the evaluation, but its score
+  results remain hidden unless the approved privacy threshold is changed.
 - Nothing logs tokens, names, group membership, or scores.
 
 ## Design

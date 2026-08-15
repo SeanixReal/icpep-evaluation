@@ -1,6 +1,6 @@
 # Group Evaluation Admin Runbook
 
-This runbook operates one campaign-scoped group code and its shared roster.
+This runbook operates one campaign-scoped group invite link/code and its shared roster.
 The facilitator owns the human communication; trusted Vercel routes own state,
 authorization, and roster freezing.
 
@@ -15,6 +15,8 @@ authorization, and roster freezing.
    in docs or screenshots.
 4. Open the member-facing preview and verify the empty/live roster state. The
    group code is a free Teams-like join key, not a password or admin credential.
+   Prefer the leader/admin **Copy invite link** action; manual code entry is the
+   fallback. The `#join=` fragment is not sent with page requests.
 
 ## Roster check before open
 
@@ -50,7 +52,7 @@ authorization, and roster freezing.
 
 1. Call the state route with `{ "state": "closed" }` after the announced end.
 2. Fetch `GET /api/campaigns/<campaignId>/results` with an admin bearer token.
-3. Confirm aggregates are target/criterion only, groups/slices below `k=5` are
+3. Confirm aggregates are target/criterion only, groups/slices below `k=5` submitted ballots are
    suppressed, and no names, emails, UIDs, roster rows, or raw score arrays are
    present.
 4. Store only approved aggregate exports under the retention policy. Do not

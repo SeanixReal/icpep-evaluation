@@ -68,6 +68,9 @@ test("groups, scoring, and admin controls exist in the client surface", async ()
   // group is the exception behind a link, not a step every member is asked for.
   assert.match(source, /You lead this group/i);
   assert.match(source, /No code\? Create a group/i);
+  assert.match(source, /Copy invite link/i);
+  assert.match(source, /Invite link ready/i);
+  assert.match(source, /Use a different code/i);
   assert.match(source, /submitted/i);
 
   // Admin, including the club-wide roster that joins every group.
