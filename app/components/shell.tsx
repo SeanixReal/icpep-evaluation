@@ -164,6 +164,59 @@ export function Sidebar({
   );
 }
 
+/**
+ * Phone navigation. The sidebar still holds everything, but the four places
+ * people actually move between are one thumb-reach away instead of behind a
+ * menu button at the top of the screen.
+ *
+ * Scoring is disabled rather than hidden when no group is open: a tab that
+ * appears and disappears as you navigate is harder to aim at than one that
+ * stays put.
+ */
+export function BottomNav({
+  view,
+  canAdmin,
+  hasActiveGroup,
+  onGroups,
+  onScoring,
+  onAdmin,
+  onMore,
+}: {
+  view: "dashboard" | "group" | "admin";
+  canAdmin: boolean;
+  hasActiveGroup: boolean;
+  onGroups: () => void;
+  onScoring: () => void;
+  onAdmin: () => void;
+  onMore: () => void;
+}) {
+  const tabs = [
+    { id: "dashboard", label: "Groups", icon: "home" as const, action: onGroups, disabled: false },
+    { id: "group", label: "Scoring", icon: "score" as const, action: onScoring, disabled: !hasActiveGroup },
+    ...(canAdmin ? [{ id: "admin", label: "Admin", icon: "settings" as const, action: onAdmin, disabled: false }] : []),
+    { id: "more", label: "More", icon: "dots" as const, action: onMore, disabled: false },
+  ];
+
+  return (
+    <nav className="bottom-nav" aria-label="Sections">
+      {tabs.map((tab) => (
+        <button
+          key={tab.id}
+          className="bottom-nav-item"
+          type="button"
+          disabled={tab.disabled}
+          aria-current={tab.id === view ? "page" : undefined}
+          onClick={tab.action}
+        >
+          <Icon name={tab.icon} size={20} />
+          <span>{tab.label}</span>
+          <span className="bottom-nav-dot" aria-hidden="true" />
+        </button>
+      ))}
+    </nav>
+  );
+}
+
 export function TopBar({ onMenu }: { onMenu: () => void }) {
   return (
     <div className="topbar">

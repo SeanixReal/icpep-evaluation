@@ -14,7 +14,7 @@ import {
   statusChip,
 } from "./components/evaluate";
 import { Icon } from "./components/icons";
-import { Sidebar, TopBar } from "./components/shell";
+import { BottomNav, Sidebar, TopBar } from "./components/shell";
 import { createDefaultBallotAnswers, effectiveCampaignStatus } from "../lib/evaluation";
 import { captureAnalytics, identifyAnalytics, resetAnalytics } from "../lib/analytics";
 import { buildGroupInviteUrl, inviteCodeFromHash, locationWithoutInvite } from "../lib/invites";
@@ -36,20 +36,27 @@ import {
   listGroupMembers,
   listJoinCodes,
   listMyGroups,
+  listUsers,
+  linkGlobalTarget,
   loadCampaignWorkspace,
   observeAuth,
   removeGlobalTarget,
+  setUserAdmin,
+  setUserGroupMembership,
   renameCurrentProfile,
   renameGroup,
   saveCampaignDraft,
   selectGroupEvent,
   setGlobalTargetActive,
+  setGroupInviteActive,
+  type GroupInvite,
   signInWithGoogle,
   signOutCurrentUser,
   submitCampaignBallot,
   updateCampaignState,
 } from "../lib/firebase";
 import type {
+  AdminUserRecord,
   BallotAnswers,
   CampaignRecord,
   CampaignStatus,
@@ -149,7 +156,7 @@ export default function Home() {
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
   const [leaderProgress, setLeaderProgress] = useState<{ eligible: number; started: number; submitted: number } | null>(null);
-  const [leaderJoinCode, setLeaderJoinCode] = useState<string | null>(null);
+  const [leaderInvite, setLeaderInvite] = useState<GroupInvite | null>(null);
   const [groupOwnerUid, setGroupOwnerUid] = useState<string | null>(null);
   // A campaign can open or close purely because time passed. Re-render on a
   // slow tick so a page left open does not keep showing a stale window.
@@ -170,6 +177,9 @@ export default function Home() {
   const [adminCriteria, setAdminCriteria] = useState<RubricCriterion[]>([]);
   const [adminMembers, setAdminMembers] = useState<CommitteeMemberWithId[]>([]);
   const [adminResults, setAdminResults] = useState<AdminResults | null>(null);
+  const [adminUsers, setAdminUsers] = useState<AdminUserRecord[]>([]);
+  const [adminUsersTruncated, setAdminUsersTruncated] = useState(false);
+  const [adminBusy, setAdminBusy] = useState(false);
   const [adminError, setAdminError] = useState("");
 
   const draftQueue = useRef<Promise<void>>(Promise.resolve());
@@ -178,16 +188,19 @@ export default function Home() {
 
   const loadAdmin = useCallback(async () => {
     try {
-      const [nextGroups, nextCodes, nextGlobals, nextEvents] = await Promise.all([
+      const [nextGroups, nextCodes, nextGlobals, nextEvents, nextUsers] = await Promise.all([
         listCommittees(),
         listJoinCodes(),
         listGlobalTargets(),
         listEvents(),
+        listUsers(),
       ]);
       setGroups(nextGroups);
       setJoinCodes(nextCodes);
       setGlobalTargets(nextGlobals);
       setEvents(nextEvents);
+      setAdminUsers(nextUsers.users);
+      setAdminUsersTruncated(nextUsers.truncated);
       setAdminError("");
     } catch (error) {
       setAdminError(friendlyError(error, "Admin data didn't load."));
@@ -330,7 +343,7 @@ export default function Home() {
     setAcknowledged(false);
     setSubmitError("");
     setGroupOwnerUid(null);
-    setLeaderJoinCode(null);
+    setLeaderInvite(null);
     setCodeCopied(false);
     setInviteCopied(false);
     try {
@@ -393,10 +406,10 @@ export default function Home() {
       setLeaderProgress(null);
       if (group?.ownerUid && group.ownerUid === uid) {
         try {
-          const code = await getGroupInviteCode(groupId);
-          if (current()) setLeaderJoinCode(code);
+          const invite = await getGroupInviteCode(groupId);
+          if (current()) setLeaderInvite(invite);
         } catch {
-          if (current()) setLeaderJoinCode(null);
+          if (current()) setLeaderInvite(null);
         }
         try {
           const results = await getCampaignResults(membership.campaignId);
@@ -522,6 +535,20 @@ export default function Home() {
     }
   };
 
+  const handleToggleJoinCode = async (active: boolean) => {
+    if (!activeGroupId) return;
+    setLeaderBusy(true);
+    setGroupError("");
+    try {
+      setLeaderInvite(await setGroupInviteActive(activeGroupId, active));
+      captureAnalytics(active ? "join_code_resumed" : "join_code_paused");
+    } catch (error) {
+      setGroupError(friendlyError(error, active ? "The code wasn't reopened." : "The code wasn't paused."));
+    } finally {
+      setLeaderBusy(false);
+    }
+  };
+
   const handleSelectEvent = async (eventId: string) => {
     if (!activeGroupId) return;
     setLeaderBusy(true);
@@ -605,7 +632,7 @@ export default function Home() {
       captureAnalytics("ballot_submitted");
       setGroupView("done");
     } catch (error) {
-      setSubmitError(friendlyError(error, "Your ballot didn't send. Try again."));
+      setSubmitError(friendlyError(error, "Your evaluation didn't send. Try again."));
     } finally {
       setSubmitting(false);
     }
@@ -640,6 +667,7 @@ export default function Home() {
   }, [groups, joinCodes]);
 
   const adminAction = async (run: () => Promise<unknown>) => {
+    setAdminBusy(true);
     try {
       await run();
       await loadAdmin();
@@ -648,6 +676,8 @@ export default function Home() {
       const message = friendlyError(error, "That didn't work.");
       if (adminGroupId) await selectAdminGroup(adminGroupId);
       setAdminError(message);
+    } finally {
+      setAdminBusy(false);
     }
   };
 
@@ -693,6 +723,16 @@ export default function Home() {
         onSignOut={handleSignOut}
       />
 
+      <BottomNav
+        view={view}
+        canAdmin={adminClaim}
+        hasActiveGroup={Boolean(activeGroupId)}
+        onGroups={() => setView("dashboard")}
+        onScoring={() => { if (activeGroupId) void openGroup(activeGroupId); }}
+        onAdmin={() => { setView("admin"); void loadAdmin(); }}
+        onMore={() => setMenuOpen(true)}
+      />
+
       <div className="main">
         <TopBar onMenu={() => setMenuOpen(true)} />
         <main className="page" id="main-content">
@@ -720,6 +760,10 @@ export default function Home() {
               globalTargets={globalTargets}
               events={events}
               eventResults={eventResults}
+              users={adminUsers}
+              usersTruncated={adminUsersTruncated}
+              currentUid={authUser.uid}
+              busy={adminBusy}
               error={adminError}
               onSelectGroup={(groupId) => void selectAdminGroup(groupId)}
               onCreateGroup={(name) => void adminAction(() => createGroup({ name }))}
@@ -759,6 +803,21 @@ export default function Home() {
               onRenameGroup={(name) => void adminAction(async () => {
                 if (!adminGroupId) throw new Error("Pick a group first.");
                 await renameGroup(adminGroupId, name);
+              })}
+              onSetUserAdmin={(uid, admin) => void adminAction(async () => {
+                await setUserAdmin(uid, admin);
+                captureAnalytics(admin ? "admin_granted" : "admin_revoked");
+              })}
+              onSetUserMembership={(uid, groupId, active) => void adminAction(() =>
+                setUserGroupMembership(uid, groupId, active))}
+              onLinkOfficer={(uid, targetId) => void adminAction(async () => {
+                // Moving a link is two writes: one account may only back one
+                // officer record, so the old seat is cleared before the new one
+                // is claimed.
+                const previous = adminUsers.find((user) => user.uid === uid)?.globalTargetId ?? null;
+                if (previous && previous !== targetId) await linkGlobalTarget(previous, null);
+                if (targetId) await linkGlobalTarget(targetId, { uid });
+                captureAnalytics(targetId ? "officer_linked" : "officer_unlinked");
               })}
             />
           ) : groupView === "done" ? (
@@ -807,11 +866,13 @@ export default function Home() {
                   frozen={Boolean(campaign?.rosterFrozenAt)}
                   memberIds={members.map((member) => member.uid)}
                   progress={leaderProgress}
-                  joinCode={leaderJoinCode}
+                  joinCode={leaderInvite?.joinCode ?? null}
+                  joinCodeActive={leaderInvite?.active ?? false}
                   busy={leaderBusy}
                   onStateChange={(next, rosterMemberIds) => void handleLeaderState(next, rosterMemberIds)}
+                  onToggleJoinCode={(active) => void handleToggleJoinCode(active)}
                   onCopyInvite={() => {
-                    const code = leaderJoinCode;
+                    const code = leaderInvite?.joinCode;
                     if (!code) return;
                     const link = buildGroupInviteUrl(window.location.origin, code);
                     void navigator.clipboard.writeText(link).then(
@@ -820,7 +881,7 @@ export default function Home() {
                     );
                   }}
                   onCopyCode={() => {
-                    const code = leaderJoinCode;
+                    const code = leaderInvite?.joinCode;
                     if (!code) return;
                     void navigator.clipboard.writeText(code).then(
                       () => { setCodeCopied(true); setInviteCopied(false); },

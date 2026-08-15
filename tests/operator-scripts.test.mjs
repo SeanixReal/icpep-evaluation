@@ -129,7 +129,7 @@ test("PR review invariants remain enforced across invites, lifecycle, identity, 
   const evaluate = await source("app/components/evaluate.tsx");
 
   assert.match(page, /addEventListener\("hashchange", handleInviteHash\)/);
-  assert.match(page, /joinCode=\{leaderJoinCode\}/);
+  assert.match(page, /joinCode=\{leaderInvite\?\.joinCode \?\? null\}/);
   assert.match(invite, /isActiveJoinCode/);
   assert.match(state, /campaign\.status === "closed" \|\| campaign\.manualOverride === "closed"/);
   assert.match(state, /Date\.now\(\) >= endsAt/);
@@ -162,4 +162,83 @@ test("event reuse binds roster confirmation and preserves scalable historical el
   assert.match(results, /campaign\.eligibleVoterCount/);
   assert.doesNotMatch(rules, /data\.campaignId == campaignId/);
   assert.match(admin, /isJoinCodeUsable\(code\)/);
+});
+
+test("the people directory exposes access, never participation", async () => {
+  const users = await source("app/api/users/route.ts");
+  const types = await source("lib/types.ts");
+  const admin = await source("app/components/admin.tsx");
+
+  assert.match(users, /requireAdminClaim\(token\)/);
+  // The directory must never grow a per-person ballot column. Check the code
+  // rather than the prose, which explains exactly this omission.
+  const code = users.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
+  assert.doesNotMatch(code, /ballots|drafts|submittedAt|touchedScoreKeys/);
+  const record = /export interface AdminUserRecord \{[\s\S]*?\n\}/.exec(types)?.[0] ?? "";
+  assert.ok(record.length > 0);
+  assert.doesNotMatch(record.replace(/\/\*[\s\S]*?\*\//g, ""), /submitted|ballot|score/i);
+  assert.match(users, /collectionGroup\("memberships"\)/);
+  // Membership is proven by the document's own path, not a stored field.
+  assert.match(users, /userRef\.parent\.id !== "users"/);
+  assert.doesNotMatch(admin, /Submitted<\/th>[\s\S]{0,200}user\./);
+});
+
+test("admin claim and membership changes keep an operator and a leader in place", async () => {
+  const claim = await source("app/api/users/[uid]/route.ts");
+  const membership = await source("app/api/users/[uid]/memberships/[groupId]/route.ts");
+
+  assert.match(claim, /uid === token\.uid && !body\.admin/);
+  assert.match(claim, /You cannot remove your own administrator access/);
+  // A stale ID token would keep console access after a revoke.
+  assert.match(claim, /revokeRefreshTokens\(uid\)/);
+
+  assert.match(membership, /requireAdminClaim\(token\)/);
+  assert.match(membership, /ownerUid === uid/);
+  assert.match(membership, /leader cannot be removed from their own group/);
+  // Rules read both halves; leaving one behind half-removes the account.
+  assert.match(membership, /transaction\.update\(membershipRef/);
+  assert.match(membership, /transaction\.update\(rosterRef/);
+});
+
+test("club-wide links require a verified Google account and stay one-to-one", async () => {
+  const link = await source("app/api/global-targets/[targetId]/route.ts");
+
+  assert.match(link, /requireAdminClaim\(token\)/);
+  assert.match(link, /providerId === "google\.com"/);
+  assert.match(link, /user\.emailVerified/);
+  // Two officer records pointing at one account would both claim its roster row.
+  assert.match(link, /where\("linkedUid", "==", user\.uid\)/);
+  assert.match(link, /snapshot\.id !== targetId/);
+  assert.match(link, /FieldValue\.delete\(\)/);
+});
+
+test("the join code can be closed to new joins by its leader", async () => {
+  const invite = await source("app/api/groups/[groupId]/invite/route.ts");
+  const evaluate = await source("app/components/evaluate.tsx");
+
+  assert.match(invite, /export async function PATCH/);
+  assert.match(invite, /requireAdminOrGroupOwner\(token, groupSnapshot\.data\(\)\?\.ownerUid\)/);
+  // Pausing has to close every way in, not only the newest code.
+  assert.match(invite, /for \(const code of codeSnapshot\.docs\)/);
+  // A paused code is still returned so the leader can reopen it.
+  assert.match(invite, /joinCode: paused\.id, active: false/);
+  assert.match(evaluate, /Stop new joins/);
+  assert.match(evaluate, /Reopen joining/);
+});
+
+test("phone navigation reaches every section without the drawer", async () => {
+  const shell = await source("app/components/shell.tsx");
+  const css = await source("app/globals.css");
+
+  assert.match(shell, /export function BottomNav/);
+  assert.match(shell, /label: "Groups"/);
+  assert.match(shell, /label: "Scoring"/);
+  assert.match(shell, /canAdmin \? \[\{ id: "admin"/);
+  assert.match(shell, /label: "More"/);
+  // A tab that disappears is harder to aim at than one that is disabled.
+  assert.match(shell, /disabled: !hasActiveGroup/);
+  assert.match(shell, /aria-current=\{tab\.id === view \? "page" : undefined\}/);
+  // The bar floats over the page, so the last panel needs room to clear it.
+  assert.match(css, /\.page \{ padding: 20px 16px calc\(104px \+ env\(safe-area-inset-bottom\)\)/);
+  assert.match(css, /\.bottom-nav \{ display: none; \}/);
 });

@@ -15,7 +15,13 @@ export type AnalyticsEvent =
   | "evaluation_paused"
   | "evaluation_closed"
   | "ballot_submitted"
-  | "global_officer_added";
+  | "global_officer_added"
+  | "officer_linked"
+  | "officer_unlinked"
+  | "admin_granted"
+  | "admin_revoked"
+  | "join_code_paused"
+  | "join_code_resumed";
 
 function enabled(): boolean {
   return Boolean(process.env.NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN);

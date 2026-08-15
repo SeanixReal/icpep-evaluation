@@ -46,6 +46,7 @@ import type {
   CampaignDraft,
   CampaignRecord,
   CampaignTarget,
+  AdminUserList,
   CampaignMetrics,
   CommitteeMemberRecord,
   CommitteeMemberWithId,
@@ -200,7 +201,7 @@ function requireCurrentUser(): User {
 async function authenticatedJsonRequest<T>(
   path: string,
   body?: Record<string, unknown>,
-  options: { method?: "POST" | "GET" } = {},
+  options: { method?: "POST" | "GET" | "PATCH" } = {},
 ): Promise<T> {
   const user = requireCurrentUser();
   const token = await user.getIdToken();
@@ -601,13 +602,27 @@ export async function renameGroup(groupId: string, name: string): Promise<{ id: 
 }
 
 /** Fetch the leader/admin-only invite that is active and not expired now. */
-export async function getGroupInviteCode(groupId: string): Promise<string> {
+export interface GroupInvite {
+  joinCode: string;
+  /** False when the leader has paused the code against new joins. */
+  active: boolean;
+}
+
+export async function getGroupInviteCode(groupId: string): Promise<GroupInvite> {
   requireCurrentUser();
   if (!/^[A-Za-z0-9_-]{1,128}$/.test(groupId)) throw new Error("A valid group ID is required.");
-  const result = await authenticatedJsonRequest<{ joinCode: string }>(
+  return authenticatedJsonRequest<GroupInvite>(`/api/groups/${encodeURIComponent(groupId)}/invite`);
+}
+
+/** Stop or resume new joins once the roster is complete. */
+export async function setGroupInviteActive(groupId: string, active: boolean): Promise<GroupInvite> {
+  requireCurrentUser();
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(groupId)) throw new Error("A valid group ID is required.");
+  return authenticatedJsonRequest<GroupInvite>(
     `/api/groups/${encodeURIComponent(groupId)}/invite`,
+    { active },
+    { method: "PATCH" },
   );
-  return result.joinCode;
 }
 
 /** List join codes for the admin console; Rules enforce the admin boundary. */
@@ -741,6 +756,62 @@ export async function removeGlobalTarget(targetId: string): Promise<void> {
   if (!/^[A-Za-z0-9_-]{1,128}$/.test(targetId)) throw new Error("A valid person ID is required.");
   const { db } = getFirebaseServices();
   await deleteDoc(doc(db, firebasePaths.globalTargets, targetId));
+}
+
+/**
+ * Attach a Google account to a club-wide person that already exists, or pass
+ * null to clear the link. Linking is what merges an officer who is also a
+ * group member into a single roster row the next time a group opens.
+ */
+export async function linkGlobalTarget(
+  targetId: string,
+  link: { uid: string } | { email: string } | null,
+): Promise<{ linkedUid: string | null; linkedEmail: string | null }> {
+  requireCurrentUser();
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(targetId)) throw new Error("A valid person ID is required.");
+  const body = link === null
+    ? { linkedUid: null }
+    : "uid" in link
+      ? { linkedUid: link.uid }
+      : { linkedEmail: link.email.trim().toLowerCase() };
+  if (link !== null && "email" in link && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(link.email.trim())) {
+    throw new Error("Enter a valid Google email address.");
+  }
+  return authenticatedJsonRequest<{ linkedUid: string | null; linkedEmail: string | null }>(
+    `/api/global-targets/${encodeURIComponent(targetId)}`,
+    body,
+    { method: "PATCH" },
+  );
+}
+
+/** Every account that has signed in, for the admin people directory. */
+export async function listUsers(): Promise<AdminUserList> {
+  requireCurrentUser();
+  return authenticatedJsonRequest<AdminUserList>("/api/users");
+}
+
+/** Grant or revoke the admin claim. The person picks it up at next sign-in. */
+export async function setUserAdmin(uid: string, admin: boolean): Promise<void> {
+  requireCurrentUser();
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(uid)) throw new Error("A valid account ID is required.");
+  await authenticatedJsonRequest(`/api/users/${encodeURIComponent(uid)}`, { admin }, { method: "PATCH" });
+}
+
+/** Remove someone from a group, or put them back. */
+export async function setUserGroupMembership(
+  uid: string,
+  groupId: string,
+  active: boolean,
+): Promise<void> {
+  requireCurrentUser();
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(uid) || !/^[A-Za-z0-9_-]{1,128}$/.test(groupId)) {
+    throw new Error("A valid account and group are required.");
+  }
+  await authenticatedJsonRequest(
+    `/api/users/${encodeURIComponent(uid)}/memberships/${encodeURIComponent(groupId)}`,
+    { active },
+    { method: "PATCH" },
+  );
 }
 
 export interface CampaignResults extends CampaignMetrics {

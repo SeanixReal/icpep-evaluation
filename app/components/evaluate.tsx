@@ -285,8 +285,10 @@ export function LeaderPanel({
   memberIds,
   progress,
   joinCode,
+  joinCodeActive,
   busy,
   onStateChange,
+  onToggleJoinCode,
   onCopyInvite,
   onCopyCode,
   inviteCopied,
@@ -302,8 +304,10 @@ export function LeaderPanel({
   memberIds: readonly string[];
   progress: { eligible: number; started: number; submitted: number } | null;
   joinCode: string | null;
+  joinCodeActive: boolean;
   busy: boolean;
   onStateChange: (state: "open" | "paused" | "closed", rosterMemberIds?: readonly string[]) => void;
+  onToggleJoinCode: (active: boolean) => void;
   onCopyInvite: () => void;
   onCopyCode: () => void;
   inviteCopied: boolean;
@@ -333,18 +337,27 @@ export function LeaderPanel({
         <div className="panel-body" style={{ borderBottom: "1px solid var(--line)" }}>
           <div className="code-row">
             <code className="code">{joinCode}</code>
-            <button className="btn btn--primary" type="button" onClick={onCopyInvite}>
+            <button className="btn btn--primary" type="button" onClick={onCopyInvite} disabled={!joinCodeActive}>
               <Icon name="link" size={16} />
               {inviteCopied ? "Link copied" : "Copy invite link"}
             </button>
-            <button className="btn" type="button" onClick={onCopyCode}>
+            <button className="btn" type="button" onClick={onCopyCode} disabled={!joinCodeActive}>
               <Icon name="copy" size={14} />
               {codeCopied ? "Code copied" : "Copy code"}
+            </button>
+            <button className="btn" type="button" disabled={busy} onClick={() => onToggleJoinCode(!joinCodeActive)}>
+              <Icon name={joinCodeActive ? "lock" : "plus"} size={14} />
+              {joinCodeActive ? "Stop new joins" : "Reopen joining"}
             </button>
             <span style={{ color: "var(--muted)", fontSize: "0.8125rem" }}>
               {joined} {joined === 1 ? "person has" : "people have"} joined
             </span>
           </div>
+          {!joinCodeActive ? (
+            <p className="field" style={{ marginTop: 10 }}>
+              <small>Closed to new joins. People already in the group are unaffected.</small>
+            </p>
+          ) : null}
         </div>
       ) : null}
       <div className="panel-body panel-body--compact">
@@ -738,7 +751,7 @@ export function ReviewPanel({
             </button>
             <button className="btn btn--primary" type="button" disabled={!acknowledged || submitting} onClick={onSubmit}>
               <Icon name="lock" size={16} />
-              {submitting ? "Sending…" : "Submit ballot"}
+              {submitting ? "Sending…" : "Submit evaluation"}
             </button>
           </div>
         </div>
@@ -752,7 +765,7 @@ export function DonePanel({ groupName, onBack }: { groupName: string; onBack: ()
     <div className="panel">
       <div className="done">
         <span className="done-mark"><Icon name="check" size={24} /></span>
-        <h1>Ballot submitted</h1>
+        <h1>Evaluation submitted</h1>
         <p>Your scores for {groupName} are in. Nobody sees them next to your name.</p>
         <button className="btn" type="button" onClick={onBack}>Back to your groups</button>
       </div>
