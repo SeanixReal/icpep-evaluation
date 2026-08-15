@@ -61,7 +61,10 @@ test("groups, scoring, and admin controls exist in the client surface", async ()
   assert.match(source, /First and last name/i);
 
   // Scoring.
-  assert.match(source, /Submit ballot/i);
+  // "Ballot" means electing someone; this is peer assessment against a rubric.
+  // The internal collection keeps its name, so only visible copy is asserted.
+  assert.match(source, /Submit evaluation/i);
+  assert.match(source, /<h1>Evaluation submitted<\/h1>/i);
   assert.match(source, /All 10s|changed from 10/i);
 
   // A group leader runs their own group without an administrator. Creating a

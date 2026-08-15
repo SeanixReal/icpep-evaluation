@@ -163,6 +163,43 @@ export interface GlobalTargetRecord {
 /** Client convenience shape; `id` is the Firestore document ID. */
 export type GlobalTargetWithId = GlobalTargetRecord & { id: string };
 
+/** One group an account belongs to, as shown in the admin people directory. */
+export interface AdminUserGroup {
+  groupId: string;
+  groupName: string;
+  position: MemberPosition;
+  role: "leader" | "member";
+  active: boolean;
+}
+
+/**
+ * One account in the admin people directory.
+ *
+ * There is deliberately no ballot state here — not whether they submitted, not
+ * whether a draft exists. Participation is reported per campaign as a count,
+ * never per person, so that no admin surface can attribute an evaluation.
+ */
+export interface AdminUserRecord {
+  uid: string;
+  displayName: string;
+  email: string;
+  /** Holds the Firebase custom claim that unlocks the admin console. */
+  admin: boolean;
+  /** False when the Firestore profile has no matching Auth account. */
+  signedInEver: boolean;
+  lastSignInAt: string | null;
+  groups: AdminUserGroup[];
+  /** Set when this account backs a club-wide officer record. */
+  globalTargetId: string | null;
+  globalTargetTitle: string | null;
+}
+
+export interface AdminUserList {
+  users: AdminUserRecord[];
+  /** True when more accounts exist than the directory returned. */
+  truncated: boolean;
+}
+
 export interface AdminProfile {
   displayName: string;
   email: string;

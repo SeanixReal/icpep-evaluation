@@ -5,13 +5,17 @@ export type IconName =
   | "chevron-right"
   | "close"
   | "copy"
+  | "dots"
   | "edit"
   | "group"
+  | "home"
   | "lock"
   | "link"
   | "menu"
   | "moon"
+  | "person"
   | "plus"
+  | "score"
   | "settings"
   | "sun";
 
@@ -22,8 +26,16 @@ const PATHS: Record<IconName, React.ReactNode> = {
   "chevron-right": <path d="m9 6 6 6-6 6" />,
   close: <><path d="m6 6 12 12" /><path d="M18 6 6 18" /></>,
   copy: <><rect x="9" y="9" width="11" height="11" rx="2" /><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" /></>,
+  dots: <>
+    <circle cx="5" cy="12" r="1.5" fill="currentColor" stroke="none" />
+    <circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none" />
+    <circle cx="19" cy="12" r="1.5" fill="currentColor" stroke="none" />
+  </>,
   edit: <><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z" /></>,
   group: <><circle cx="9" cy="8" r="3.2" /><path d="M3 19a6 6 0 0 1 12 0" /><path d="M16 6.2a3 3 0 0 1 0 5.6" /><path d="M17.5 19a5.5 5.5 0 0 0-2-4.3" /></>,
+  home: <><path d="M4 10.6 12 4l8 6.6V20a1 1 0 0 1-1 1h-4.5v-5.5h-5V21H5a1 1 0 0 1-1-1Z" /></>,
+  person: <><circle cx="12" cy="8" r="3.4" /><path d="M5.5 20a6.5 6.5 0 0 1 13 0" /></>,
+  score: <><rect x="4.5" y="4" width="15" height="17" rx="2.2" /><path d="M8.5 10h7" /><path d="M8.5 14.5h4.5" /></>,
   lock: <><rect x="4" y="10" width="16" height="10.5" rx="2" /><path d="M8 10V7a4 4 0 0 1 8 0v3" /></>,
   link: <><path d="M10.5 13.5a4 4 0 0 0 5.7.1l2-2a4 4 0 0 0-5.7-5.7l-1.1 1.1" /><path d="M13.5 10.5a4 4 0 0 0-5.7-.1l-2 2a4 4 0 0 0 5.7 5.7l1.1-1.1" /></>,
   menu: <><path d="M4 7h16" /><path d="M4 12h16" /><path d="M4 17h16" /></>,

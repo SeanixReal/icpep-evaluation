@@ -334,7 +334,7 @@ p { margin: 0; }
   mask-image: linear-gradient(to right, transparent, #000 18%, #000 82%, transparent);
 }
 .score-scroller-window::-webkit-scrollbar { display: none; }
-.score-scroller-window:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.score-scroller-window:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .score-scroller-number {
   flex: 0 0 44px; width: 44px; height: 44px; scroll-snap-align: center;
   border-radius: 8px; color: var(--muted); font-size: 0.9375rem;
@@ -393,6 +393,20 @@ p { margin: 0; }
 .inline-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; }
 .inline-form .field { flex: 1 1 180px; }
 
+/* ---------- people directory ---------- */
+
+.user-cell { display: grid; gap: 2px; min-width: 0; }
+.user-cell strong { font-weight: 600; }
+.user-cell span { color: var(--muted); font-size: 0.75rem; overflow-wrap: anywhere; }
+.user-groups { display: flex; flex-wrap: wrap; gap: 6px; }
+.user-groups .chip--muted { background: none; border: 1px dashed var(--line-strong); }
+.user-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+
+/* ---------- bottom nav ---------- */
+
+/* Desktop keeps the sidebar; the bar only exists where the sidebar is a drawer. */
+.bottom-nav { display: none; }
+
 /* ---------- responsive ---------- */
 
 @media (max-width: 900px) {
@@ -411,7 +425,25 @@ p { margin: 0; }
   }
   .rail[data-open="true"] { transform: none; }
   .rail-scrim { position: fixed; inset: 0; z-index: 35; background: rgba(9, 12, 18, 0.5); }
-  .page { padding: 20px 16px 56px; }
+  /* The floating bar overlaps the page, so the last panel needs room to clear
+     it — including the home indicator on phones that report a safe area. */
+  .page { padding: 20px 16px calc(104px + env(safe-area-inset-bottom)); }
+  .bottom-nav {
+    position: fixed; z-index: 30; inset-inline: 12px;
+    bottom: calc(10px + env(safe-area-inset-bottom));
+    display: flex; gap: 4px; padding: 7px 6px;
+    border: 1px solid var(--line); border-radius: 18px;
+    background: var(--surface); box-shadow: var(--shadow-lift);
+  }
+  .bottom-nav-item {
+    flex: 1 1 0; display: grid; justify-items: center; align-content: center; gap: 3px;
+    min-height: 50px; padding: 5px 4px; border-radius: 13px; color: var(--muted);
+    font-size: 0.625rem; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase;
+  }
+  .bottom-nav-item:hover:not(:disabled) { background: var(--raised); }
+  .bottom-nav-item[aria-current="page"] { background: var(--accent-soft); color: var(--accent); }
+  .bottom-nav-dot { width: 4px; height: 4px; border-radius: 50%; background: currentColor; opacity: 0; }
+  .bottom-nav-item[aria-current="page"] .bottom-nav-dot { opacity: 1; }
   .page-head { flex-direction: column; gap: 12px; }
   .table th, .table td { padding: 10px 12px; }
   .score-table, .score-table tbody, .score-table tr, .score-table th, .score-table td { display: block; width: 100%; }

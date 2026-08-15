@@ -50,8 +50,13 @@ export function requireGoogleIdentity(token: DecodedIdToken): string {
   return token.email.trim().toLowerCase();
 }
 
+/** The claim shape written by scripts/set-admin.mjs and the users route. */
+export function hasAdminClaims(claims: Record<string, unknown> | undefined): boolean {
+  return claims?.role === "admin" || claims?.admin === true;
+}
+
 export function isAdmin(token: DecodedIdToken): boolean {
-  return token.role === "admin" || token.admin === true;
+  return hasAdminClaims(token as unknown as Record<string, unknown>);
 }
 
 export function requireAdminClaim(token: DecodedIdToken): void {
