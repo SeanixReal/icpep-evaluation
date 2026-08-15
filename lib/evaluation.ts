@@ -295,7 +295,7 @@ export const DEFAULT_RUBRIC_CRITERIA: RubricCriterion[] = [
  * visible room to move into. Starting mid-scale puts numbers on both sides,
  * which is what makes it read as a scale you drag.
  */
-export const DEFAULT_SCORE = 7;
+export const DEFAULT_SCORE = 8;
 
 /**
  * Written onto a draft so a stored answer map can always be read back against
@@ -303,7 +303,7 @@ export const DEFAULT_SCORE = 7;
  * default carry `explicit-score-10` and stay valid.
  */
 export const DEFAULT_SCORE_POLICY = `explicit-score-${DEFAULT_SCORE}` as const;
-export const LEGACY_DEFAULT_SCORE_POLICIES = ["explicit-score-10"] as const;
+export const LEGACY_DEFAULT_SCORE_POLICIES = ["explicit-score-7", "explicit-score-10"] as const;
 
 /** Every policy a draft may legitimately carry, current or historical. */
 export const ACCEPTED_DEFAULT_SCORE_POLICIES: readonly string[] = [

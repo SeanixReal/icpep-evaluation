@@ -179,6 +179,7 @@ export default function Home() {
   const [adminResults, setAdminResults] = useState<AdminResults | null>(null);
   const [adminUsers, setAdminUsers] = useState<AdminUserRecord[]>([]);
   const [adminUsersTruncated, setAdminUsersTruncated] = useState(false);
+  const [adminUsersDegraded, setAdminUsersDegraded] = useState(false);
   const [adminBusy, setAdminBusy] = useState(false);
   const [adminError, setAdminError] = useState("");
 
@@ -186,25 +187,45 @@ export default function Home() {
   const openGroupToken = useRef(0);
   const inviteCodeRef = useRef(inviteCode);
 
+  /**
+   * Each panel loads on its own. Promise.all would discard four good results
+   * because the fifth failed, which reads as "the console is empty" rather
+   * than "one panel is unavailable" — the difference between a facilitator
+   * thinking their groups are gone and knowing one section needs attention.
+   */
   const loadAdmin = useCallback(async () => {
-    try {
-      const [nextGroups, nextCodes, nextGlobals, nextEvents, nextUsers] = await Promise.all([
-        listCommittees(),
-        listJoinCodes(),
-        listGlobalTargets(),
-        listEvents(),
-        listUsers(),
-      ]);
-      setGroups(nextGroups);
-      setJoinCodes(nextCodes);
-      setGlobalTargets(nextGlobals);
-      setEvents(nextEvents);
-      setAdminUsers(nextUsers.users);
-      setAdminUsersTruncated(nextUsers.truncated);
-      setAdminError("");
-    } catch (error) {
-      setAdminError(friendlyError(error, "Admin data didn't load."));
+    const [groupsResult, codesResult, globalsResult, eventsResult, usersResult] = await Promise.allSettled([
+      listCommittees(),
+      listJoinCodes(),
+      listGlobalTargets(),
+      listEvents(),
+      listUsers(),
+    ]);
+    if (groupsResult.status === "fulfilled") setGroups(groupsResult.value);
+    if (codesResult.status === "fulfilled") setJoinCodes(codesResult.value);
+    if (globalsResult.status === "fulfilled") setGlobalTargets(globalsResult.value);
+    if (eventsResult.status === "fulfilled") setEvents(eventsResult.value);
+    if (usersResult.status === "fulfilled") {
+      setAdminUsers(usersResult.value.users);
+      setAdminUsersTruncated(usersResult.value.truncated);
+      setAdminUsersDegraded(usersResult.value.accessUnavailable);
     }
+
+    const failures: string[] = [];
+    if (groupsResult.status === "rejected") failures.push("groups");
+    if (codesResult.status === "rejected") failures.push("codes");
+    if (globalsResult.status === "rejected") failures.push("club-wide people");
+    if (eventsResult.status === "rejected") failures.push("events");
+    if (usersResult.status === "rejected") failures.push("people");
+    if (failures.length === 0) {
+      setAdminError("");
+      return;
+    }
+    // Name the sections that failed and keep the underlying message, so an
+    // opaque "Request failed." is at least attached to something actionable.
+    const first = [groupsResult, codesResult, globalsResult, eventsResult, usersResult]
+      .find((result): result is PromiseRejectedResult => result.status === "rejected");
+    setAdminError(`${failures.join(", ")} didn't load. ${friendlyError(first?.reason, "Try again.")}`);
   }, []);
 
   const uid = authUser?.uid ?? null;
@@ -724,7 +745,7 @@ export default function Home() {
       />
 
       <div className="main">
-        <TopBar onMenu={() => setMenuOpen(true)} />
+        <TopBar />
         <main className="page" id="main-content">
           {view === "dashboard" ? (
             <GroupsDashboard
@@ -752,6 +773,7 @@ export default function Home() {
               eventResults={eventResults}
               users={adminUsers}
               usersTruncated={adminUsersTruncated}
+              usersDegraded={adminUsersDegraded}
               currentUid={authUser.uid}
               busy={adminBusy}
               error={adminError}
@@ -924,9 +946,7 @@ export default function Home() {
         <BottomNav
           view={view}
           canAdmin={adminClaim}
-          hasActiveGroup={Boolean(activeGroupId)}
           onGroups={() => setView("dashboard")}
-          onScoring={() => { if (activeGroupId) void openGroup(activeGroupId); }}
           onAdmin={() => { setView("admin"); void loadAdmin(); }}
           onMore={() => setMenuOpen(true)}
         />

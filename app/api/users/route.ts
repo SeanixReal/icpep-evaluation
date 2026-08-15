@@ -79,16 +79,27 @@ export async function GET(request: Request): Promise<NextResponse> {
       });
     }
 
-    // Custom claims and sign-in metadata live in Auth, not Firestore.
+    // Custom claims and sign-in metadata live in Auth, not Firestore, and
+    // reading them needs firebaseauth.users.get on the service account. A
+    // deployment whose credential lacks it should still get the directory
+    // rather than a blank console, so the lookup degrades instead of throwing.
     const chunks: string[][] = [];
     for (let index = 0; index < uids.length; index += AUTH_LOOKUP_CHUNK) {
       chunks.push(uids.slice(index, index + AUTH_LOOKUP_CHUNK));
     }
-    const authResults = await Promise.all(chunks.map((chunk) =>
-      getAdminAuth().getUsers(chunk.map((uid) => ({ uid })))));
     const authByUid = new Map<string, UserRecord>();
-    for (const result of authResults) {
-      for (const record of result.users) authByUid.set(record.uid, record);
+    let accessUnavailable = false;
+    try {
+      const authResults = await Promise.all(chunks.map((chunk) =>
+        getAdminAuth().getUsers(chunk.map((uid) => ({ uid })))));
+      for (const result of authResults) {
+        for (const record of result.users) authByUid.set(record.uid, record);
+      }
+    } catch {
+      // Deliberately no detail in the log: the identity values are the thing
+      // being protected. The flag tells the console what it cannot show.
+      console.error("users route: auth lookup unavailable");
+      accessUnavailable = true;
     }
 
     const users: AdminUserRecord[] = docs.map((snapshot) => {
@@ -112,7 +123,7 @@ export async function GET(request: Request): Promise<NextResponse> {
     }).sort((left, right) => left.displayName.localeCompare(right.displayName, undefined, { sensitivity: "base" }) ||
       left.uid.localeCompare(right.uid));
 
-    const payload: AdminUserList = { users, truncated };
+    const payload: AdminUserList = { users, truncated, accessUnavailable };
     return NextResponse.json(payload);
   } catch (error) {
     return sendError(error, "users route");

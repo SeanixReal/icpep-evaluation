@@ -62,7 +62,7 @@ test("new drafts explicitly persist the default score for every active target/cr
   assert.equal(Object.keys(answers).length, 2);
   assert.equal(Object.keys(answers["president-1"]).length, 10);
   // Mid-scale, so the picker has numbers on both sides of the starting value.
-  assert.equal(DEFAULT_SCORE, 7);
+  assert.equal(DEFAULT_SCORE, 8);
   assert.equal(answers["president-1"].attendance, DEFAULT_SCORE);
   assert.equal(answers["execom-1"]["project-knowledge"], DEFAULT_SCORE);
   assert.throws(() => createDefaultBallotAnswers(targets, DEFAULT_RUBRIC_CRITERIA, 0), RangeError);

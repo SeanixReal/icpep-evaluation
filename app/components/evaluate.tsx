@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Icon } from "./icons";
+import { initials } from "./shell";
 import { DEFAULT_SCORE } from "../../lib/evaluation";
 import type {
   BallotAnswers,
@@ -117,7 +118,7 @@ export function RosterPanel({
         <div className="roster">
           {members.map((member) => (
             <div className="roster-row" key={member.uid}>
-              <span className="avatar" aria-hidden="true">{member.displayName.slice(0, 1).toUpperCase()}</span>
+              <span className="avatar" aria-hidden="true">{initials(member.displayName)}</span>
               <strong>{member.displayName}</strong>
               <span className="chip">{positionLabel(member.position)}</span>
             </div>

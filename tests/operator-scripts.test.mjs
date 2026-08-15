@@ -239,12 +239,11 @@ test("phone navigation reaches every section without the drawer", async () => {
 
   assert.match(shell, /export function BottomNav/);
   assert.match(shell, /label: "Groups"/);
-  assert.match(shell, /label: "Scoring"/);
   assert.match(shell, /canAdmin \? \[\{ id: "admin"/);
-  assert.match(shell, /label: "More"/);
-  // A tab that disappears is harder to aim at than one that is disabled.
-  assert.match(shell, /disabled: !hasActiveGroup/);
-  assert.match(shell, /aria-current=\{tab\.id === view \? "page" : undefined\}/);
+  assert.match(shell, /label: "Menu"/);
+  // Scoring is reached by opening a group, so Groups stays lit while scoring.
+  assert.match(shell, /active: view === "dashboard" \|\| view === "group"/);
+  assert.match(shell, /aria-current=\{tab\.active \? "page" : undefined\}/);
   // The bar floats over the page, so the last panel needs room to clear it.
   assert.match(css, /\.page \{ padding: 20px 16px calc\(104px \+ env\(safe-area-inset-bottom\)\)/);
   assert.match(css, /\.bottom-nav \{ display: none; \}/);
@@ -256,7 +255,7 @@ test("the mid-scale default keeps older drafts submittable", async () => {
   const submit = await source("app/api/ballots/submit/route.ts");
   const rules = await source("firestore.rules");
 
-  assert.match(evaluation, /export const DEFAULT_SCORE = 7/);
+  assert.match(evaluation, /export const DEFAULT_SCORE = 8/);
   // The policy string is derived, so the stored baseline can never disagree
   // with the value the client actually writes into a new draft.
   assert.match(evaluation, /export const DEFAULT_SCORE_POLICY = `explicit-score-\$\{DEFAULT_SCORE\}`/);
@@ -264,9 +263,9 @@ test("the mid-scale default keeps older drafts submittable", async () => {
 
   // A draft started on the old top-of-scale default must still submit, in the
   // route and in Rules alike, or in-flight work is silently destroyed.
-  assert.match(evaluation, /LEGACY_DEFAULT_SCORE_POLICIES = \["explicit-score-10"\]/);
+  assert.match(evaluation, /LEGACY_DEFAULT_SCORE_POLICIES = \["explicit-score-7", "explicit-score-10"\]/);
   assert.match(submit, /ACCEPTED_DEFAULT_SCORE_POLICIES\.includes\(draft\.defaultInitializationPolicy\)/);
-  assert.match(rules, /defaultInitializationPolicy in \['explicit-score-7', 'explicit-score-10'\]/);
+  assert.match(rules, /defaultInitializationPolicy in \['explicit-score-8', 'explicit-score-7', 'explicit-score-10'\]/);
 });
 
 test("the score picker is a frosted track with a lit selection", async () => {
@@ -280,7 +279,11 @@ test("the score picker is a frosted track with a lit selection", async () => {
   assert.match(css, /\.score-scroller-window \{[\s\S]*?mask-image: linear-gradient/);
   assert.match(css, /-webkit-backdrop-filter: blur/);
 
-  assert.match(css, /\[data-selected="true"\] \{[\s\S]*?box-shadow: 0 0 20px var\(--glass-glow\)/);
+  // The lit pane is a fixed frame at the centre of the track, so the target
+  // stays lit while a swipe is in flight rather than only once it settles.
+  assert.match(css, /\.score-scroller-track::before \{[\s\S]*?box-shadow:[\s\S]*?var\(--glass-glow\)/);
+  assert.match(css, /\.score-scroller-track::before \{[\s\S]*?left: 50%/);
+  assert.match(css, /\[data-selected="true"\] \{[\s\S]*?text-shadow: 0 0 18px var\(--glass-glow\)/);
   // Translucent surfaces cannot come from a solid token, and both themes need
   // their own values or the glass reads as a grey box in one of them.
   for (const token of ["--glass-fill", "--glass-edge", "--glass-sheen", "--glass-glow"]) {

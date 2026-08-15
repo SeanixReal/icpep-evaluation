@@ -162,9 +162,9 @@ p { margin: 0; }
 .rail-foot { display: grid; gap: 2px; padding-top: 10px; border-top: 1px solid var(--line); }
 .rail-user { display: flex; align-items: center; gap: 10px; padding: 8px 10px 12px; min-width: 0; }
 .avatar {
-  display: grid; place-items: center; flex: 0 0 auto; width: 30px; height: 30px;
+  display: grid; place-items: center; flex: 0 0 auto; width: 34px; height: 34px;
   border-radius: 50%; background: var(--accent-soft); color: var(--accent);
-  font-size: 0.75rem; font-weight: 700;
+  font-size: 0.8125rem; font-weight: 700; line-height: 1; letter-spacing: 0.01em;
 }
 .rail-user div { min-width: 0; }
 .rail-user strong { display: block; font-size: 0.8125rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -341,18 +341,30 @@ p { margin: 0; }
 .score-table td:first-child, .score-table th:first-child { width: 46px; color: var(--muted); }
 /* Wide enough for the centred score plus a neighbour and a half on each side,
    which is what makes it read as a scale rather than a number box. */
-.score-scroller { display: grid; grid-template-columns: minmax(232px, 288px) 42px; justify-content: end; align-items: center; gap: 10px; min-height: 48px; }
+.score-scroller { display: grid; grid-template-columns: minmax(232px, 288px) 42px; justify-content: end; align-items: center; gap: 10px; min-height: 56px; }
 /* The frosted pill. It carries the blur and the border so the scrolling box
    inside can carry the mask; sharing one box makes backdrop-filter drop out. */
 .score-scroller-track {
-  position: relative; min-width: 0; padding: 4px; border-radius: 20px;
-  border: 1px solid var(--glass-edge); background: var(--glass-fill);
-  box-shadow: inset 0 1px 0 var(--glass-sheen), 0 4px 16px rgba(16, 24, 40, 0.06);
-  -webkit-backdrop-filter: blur(14px) saturate(160%);
-  backdrop-filter: blur(14px) saturate(160%);
+  position: relative; min-width: 0; padding: 6px; border-radius: 24px;
+  border: 1px solid var(--glass-edge);
+  background: linear-gradient(180deg, var(--glass-sheen) 0%, transparent 60%), var(--glass-fill);
+  box-shadow: inset 0 1px 0 var(--glass-sheen), 0 8px 24px rgba(16, 24, 40, 0.10);
+  -webkit-backdrop-filter: blur(16px) saturate(170%);
+  backdrop-filter: blur(16px) saturate(170%);
+}
+/* The lit pane is a fixed frame at the centre of the track, not a style on
+   the chosen number. Numbers travel through it, so the target stays lit for
+   the whole swipe instead of only at rest. */
+.score-scroller-track::before {
+  content: ""; position: absolute; z-index: 0; top: 50%; left: 50%;
+  width: 52px; height: 52px; transform: translate(-50%, -50%);
+  border-radius: 16px; border: 1px solid var(--glass-edge);
+  background: var(--glass-sheen); pointer-events: none;
+  box-shadow: 0 6px 18px rgba(16, 24, 40, 0.16), 0 0 26px var(--glass-glow),
+    inset 0 1px 0 var(--glass-sheen);
 }
 .score-scroller-window {
-  display: flex; gap: 8px; width: 100%; overflow-x: auto; padding-inline: calc(50% - 22px);
+  position: relative; z-index: 1; display: flex; gap: 8px; width: 100%; overflow-x: auto; padding-inline: calc(50% - 22px);
   scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-inline: contain;
   touch-action: pan-x; border-radius: 16px;
   /* Fade only the very edge. At 18% the mask ate both neighbours and the
@@ -365,17 +377,16 @@ p { margin: 0; }
 .score-scroller-number {
   flex: 0 0 44px; width: 44px; height: 44px; scroll-snap-align: center;
   border-radius: 13px; color: var(--muted); font-size: 0.9375rem;
-  font-weight: 650; font-variant-numeric: tabular-nums;
-  border: 1px solid transparent;
-  transition: color 140ms ease, transform 140ms ease, background 140ms ease;
+  font-weight: 650; font-variant-numeric: tabular-nums; background: none;
+  transition: color 140ms ease, font-size 140ms ease;
 }
 /* The selected value is a lit pane standing above the track, which is what
    tells you the row is a scale you move rather than a label you read. */
+/* The frame supplies the glass, so the value only has to read as the one in
+   focus: larger, full-strength text, lit. */
 .score-scroller-number[data-selected="true"] {
-  background: var(--glass-sheen); border-color: var(--glass-edge);
-  color: var(--accent); font-size: 1.375rem; transform: scale(1.04);
-  box-shadow: 0 0 20px var(--glass-glow), inset 0 1px 0 var(--glass-sheen);
-  text-shadow: 0 0 16px var(--glass-glow);
+  color: var(--text); font-size: 1.5rem; font-weight: 700;
+  text-shadow: 0 0 18px var(--glass-glow);
 }
 .score-scroller output {
   display: grid; place-items: center; min-width: 42px; min-height: 38px;
