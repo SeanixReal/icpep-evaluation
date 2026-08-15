@@ -386,14 +386,17 @@ p { margin: 0; }
 .score-scroller-number[data-selected="true"] {
   color: var(--text); font-size: 1.125rem; font-weight: 700;
 }
-.score-scroller output {
-  display: grid; place-items: center; min-width: 42px; min-height: 38px;
+.score-scroller-value::-webkit-outer-spin-button,
+.score-scroller-value::-webkit-inner-spin-button { margin: 0; -webkit-appearance: none; }
+.score-scroller-value {
+  display: grid; place-items: center; width: 100%; min-height: 38px; padding: 0; text-align: center;
+  color: var(--text); -moz-appearance: textfield; appearance: textfield;
   border: 1px solid var(--glass-edge); border-radius: 11px; background: var(--glass-fill);
   -webkit-backdrop-filter: blur(20px) saturate(180%);
   backdrop-filter: blur(20px) saturate(180%);
   font-size: 1rem; font-weight: 700; font-variant-numeric: tabular-nums;
 }
-.score-scroller--changed output { border-color: var(--accent); color: var(--accent); }
+.score-scroller--changed .score-scroller-value { border-color: var(--accent); color: var(--accent); }
 .changed-note { display: block; margin-top: 2px; color: var(--accent); font-size: 0.6875rem; font-weight: 650; }
 .sheet-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px; border-top: 1px solid var(--line); }
 .save-state { color: var(--muted); font-size: 0.8125rem; font-weight: 600; }

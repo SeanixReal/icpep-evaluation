@@ -215,8 +215,11 @@ export async function POST(request: Request, context: RouteContext): Promise<Nex
         globalPeople.sort((left, right) => left.order - right.order ||
           left.displayName.localeCompare(right.displayName, undefined, { sensitivity: "base" }));
 
-        const targets: CampaignTarget[] = [
-          ...members.map((member): Omit<CampaignTarget, "order" | "active"> => {
+        // Club-wide people come first. They are the officers every group scores,
+        // so they lead the sheet; a member who also holds an officer seat keeps
+        // their merged row and travels with the officers rather than appearing
+        // twice or landing among the plain members.
+        const memberTargets = members.map((member): Omit<CampaignTarget, "order" | "active"> => {
             const officer = globalPeople.find((person) => person.memberUid === member.uid);
             const metadata: Record<string, string> = officer
               ? { committeeId, source: "global", globalTargetId: officer.id, positionTitle: officer.title }
@@ -229,16 +232,21 @@ export async function POST(request: Request, context: RouteContext): Promise<Nex
               role: officer?.position ?? member.position as CampaignTarget["role"],
               metadata,
             };
-          }),
-          ...globalPeople.filter((person) => !person.memberUid).map((person) => ({
-            id: opaqueTargetId(campaignId, `global:${person.id}`),
-            displayName: person.displayName,
-            role: person.position as CampaignTarget["role"],
-            // globalTargetId is what lets one officer's rows be recognised
-            // across every group's campaign. Without it recorded at freeze
-            // time, a frozen campaign can never be pooled later.
-            metadata: { committeeId, source: "global", globalTargetId: person.id, positionTitle: person.title },
-          })),
+          });
+        const unlinkedOfficers = globalPeople.filter((person) => !person.memberUid).map((person) => ({
+          id: opaqueTargetId(campaignId, `global:${person.id}`),
+          displayName: person.displayName,
+          role: person.position as CampaignTarget["role"],
+          // globalTargetId is what lets one officer's rows be recognised
+          // across every group's campaign. Without it recorded at freeze
+          // time, a frozen campaign can never be pooled later.
+          metadata: { committeeId, source: "global", globalTargetId: person.id, positionTitle: person.title },
+        }));
+        const isOfficer = (target: { metadata?: Record<string, string> }) => target.metadata?.source === "global";
+        const targets: CampaignTarget[] = [
+          ...memberTargets.filter(isOfficer),
+          ...unlinkedOfficers,
+          ...memberTargets.filter((target) => !isOfficer(target)),
         ].map((target, order) => ({ ...target, order, active: true }));
         const targetIds = targets.map((target) => target.id);
         if (new Set(targetIds).size !== targetIds.length) conflict();

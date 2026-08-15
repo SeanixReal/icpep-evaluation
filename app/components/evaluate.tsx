@@ -511,7 +511,16 @@ export function ScoreSheet({
 
   return (
     <div className="panel">
-      <div className="people" role="tablist" aria-label="People to score">
+      <div
+        className="people"
+        role="tablist"
+        aria-label="People to score"
+        onWheel={(event) => {
+          const delta = Math.abs(event.deltaY) > Math.abs(event.deltaX) ? event.deltaY : event.deltaX;
+          if (delta === 0) return;
+          event.currentTarget.scrollLeft += delta;
+        }}
+      >
         {targets.map((person, index) => {
           const count = criteria.filter((criterion) => changed.has(scoreKey(person.id, criterion.id))).length;
           return (
@@ -624,8 +633,10 @@ function ScoreScroller({
   onCommit: (score: number) => void;
 }) {
   const [draft, setDraft] = useState(value);
+  const [entry, setEntry] = useState(String(value));
   const scrollerRef = useRef<HTMLDivElement>(null);
   const settleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const drag = useRef<{ pointerId: number; startX: number; startLeft: number; moved: boolean } | null>(null);
 
   useEffect(() => {
     const scroller = scrollerRef.current;
@@ -641,6 +652,7 @@ function ScoreScroller({
   const select = (score: number, smooth = true) => {
     const safe = Math.max(1, Math.min(10, score));
     setDraft(safe);
+    setEntry(String(safe));
     const scroller = scrollerRef.current;
     const item = scroller?.querySelector<HTMLButtonElement>(`[data-score="${safe}"]`);
     if (scroller && item) {
@@ -650,6 +662,16 @@ function ScoreScroller({
       });
     }
     if (safe !== value) onCommit(safe);
+  };
+
+  /** Typed entry only lands when it is a whole number on the scale. */
+  const commitEntry = (raw: string) => {
+    const parsed = Number(raw);
+    if (!Number.isInteger(parsed) || parsed < 1 || parsed > 10) {
+      setEntry(String(draft));
+      return;
+    }
+    select(parsed);
   };
 
   const settle = () => {
@@ -719,6 +741,32 @@ function ScoreScroller({
         }}
         onTouchStart={(event) => event.stopPropagation()}
         onTouchEnd={(event) => event.stopPropagation()}
+        onPointerDown={(event) => {
+          // Touch already pans natively; this is the mouse equivalent.
+          if (disabled || event.pointerType === "touch" || event.button !== 0) return;
+          const scroller = scrollerRef.current;
+          if (!scroller) return;
+          drag.current = { pointerId: event.pointerId, startX: event.clientX, startLeft: scroller.scrollLeft, moved: false };
+          scroller.setPointerCapture(event.pointerId);
+        }}
+        onPointerMove={(event) => {
+          const state = drag.current;
+          const scroller = scrollerRef.current;
+          if (!state || !scroller || state.pointerId !== event.pointerId) return;
+          const travelled = event.clientX - state.startX;
+          // A few pixels of slop, so a click that wobbles still selects the
+          // number under the cursor instead of being eaten as a drag.
+          if (!state.moved && Math.abs(travelled) < 4) return;
+          state.moved = true;
+          scroller.scrollLeft = state.startLeft - travelled;
+        }}
+        onPointerUp={(event) => {
+          const state = drag.current;
+          drag.current = null;
+          if (state?.moved) event.preventDefault();
+          scrollerRef.current?.releasePointerCapture(event.pointerId);
+        }}
+        onPointerCancel={() => { drag.current = null; }}
       >
         {Array.from({ length: 10 }, (_, index) => index + 1).map((score) => (
           <button
@@ -730,14 +778,38 @@ function ScoreScroller({
             disabled={disabled}
             data-score={score}
             data-selected={score === draft ? "true" : "false"}
-            onClick={() => select(score)}
+            onClick={() => {
+              if (drag.current?.moved) return;
+              select(score);
+            }}
           >
             {score}
           </button>
         ))}
       </div>
       </div>
-      <output aria-live="polite">{draft}</output>
+      {/* The readout is also an entry point: somebody who knows the score
+          should not have to travel to it. */}
+      <input
+        className="score-scroller-value"
+        type="number"
+        inputMode="numeric"
+        min={1}
+        max={10}
+        step={1}
+        aria-label={`${label} score`}
+        disabled={disabled}
+        value={entry}
+        onChange={(event) => setEntry(event.target.value)}
+        onFocus={(event) => event.currentTarget.select()}
+        onBlur={(event) => commitEntry(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") {
+            event.preventDefault();
+            commitEntry((event.target as HTMLInputElement).value);
+          }
+        }}
+      />
     </div>
   );
 }
