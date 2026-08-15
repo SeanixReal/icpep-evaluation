@@ -59,10 +59,6 @@ service cloud.firestore {
          request.auth.token.get('admin', false) == true);
     }
 
-    function userPath(uid) {
-      return /databases/$(database)/documents/users/$(uid);
-    }
-
     function campaignPath(campaignId) {
       return /databases/$(database)/documents/campaigns/$(campaignId);
     }

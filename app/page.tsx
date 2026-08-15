@@ -22,6 +22,7 @@ import {
   createGroup,
   getCampaignResults,
   getCurrentMemberProfile,
+  getGroup,
   isAdminClaim,
   joinAnotherGroup,
   joinGroupWithCode,
@@ -133,6 +134,10 @@ export default function Home() {
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
   const [leaderProgress, setLeaderProgress] = useState<{ eligible: number; started: number; submitted: number } | null>(null);
+  const [groupOwnerUid, setGroupOwnerUid] = useState<string | null>(null);
+  // A campaign can open or close purely because time passed. Re-render on a
+  // slow tick so a page left open does not keep showing a stale window.
+  const [, setClockTick] = useState(0);
   const [leaderBusy, setLeaderBusy] = useState(false);
   const [codeCopied, setCodeCopied] = useState(false);
 
@@ -149,6 +154,7 @@ export default function Home() {
 
   const pickerTrigger = useRef<HTMLButtonElement | null>(null);
   const draftQueue = useRef<Promise<void>>(Promise.resolve());
+  const openGroupToken = useRef(0);
 
   const loadAdmin = useCallback(async () => {
     try {
@@ -166,10 +172,13 @@ export default function Home() {
     }
   }, []);
 
+  const uid = authUser?.uid ?? null;
   const activeMembership = memberships.find((item) => item.groupId === activeGroupId) ?? null;
   const campaignState: CampaignStatus = campaign ? effectiveCampaignStatus(campaign) : "draft";
   const scoringOpen = campaignState === "open" && targets.length > 0;
-  const leadsActiveGroup = activeMembership?.role === "leader";
+  const leadsActiveGroup = groupOwnerUid !== null
+    ? groupOwnerUid === uid
+    : activeMembership?.role === "leader";
 
   /* ---------- session ---------- */
 
@@ -219,6 +228,15 @@ export default function Home() {
     return () => unsubscribe?.();
   }, [configured, loadAdmin]);
 
+  // `effectiveCampaignStatus` is a function of the clock, so a member sitting on
+  // a group page needs a nudge to notice the window opening or closing. Only
+  // runs while a campaign with a boundary is on screen.
+  useEffect(() => {
+    if (!campaign?.startsAt && !campaign?.endsAt) return;
+    const timer = window.setInterval(() => setClockTick((tick) => tick + 1), 30_000);
+    return () => window.clearInterval(timer);
+  }, [campaign?.startsAt, campaign?.endsAt]);
+
   const handleGoogle = async () => {
     setAccessError("");
     setAccessBusy(true);
@@ -249,6 +267,11 @@ export default function Home() {
   ) => {
     const membership = source.find((item) => item.groupId === groupId);
     if (!membership) return;
+    // Opening B while A is still loading must not let A's late response
+    // overwrite B. Every load carries a token, and only the newest one writes.
+    const load = openGroupToken.current + 1;
+    openGroupToken.current = load;
+    const current = () => openGroupToken.current === load;
     setMenuOpen(false);
     setView("group");
     setActiveGroupId(groupId);
@@ -256,8 +279,10 @@ export default function Home() {
     setGroupView("roster");
     setAcknowledged(false);
     setSubmitError("");
+    setGroupOwnerUid(null);
     try {
       const workspace = await loadCampaignWorkspace(membership.campaignId);
+      if (!current()) return;
       const nextTargets = workspace.targets.filter((target) => target.active).sort((a, b) => a.order - b.order);
       const nextCriteria = workspace.criteria.filter((item) => item.active).sort((a, b) => a.order - b.order);
       const defaults = createDefaultBallotAnswers(nextTargets, nextCriteria);
@@ -270,6 +295,7 @@ export default function Home() {
           }
         }
       }
+      if (!current()) return;
       setCampaign(workspace.campaign);
       setTargets(nextTargets);
       setCriteria(nextCriteria);
@@ -297,23 +323,29 @@ export default function Home() {
         });
         setSaveState("saved");
       }
-      setMembers(await listGroupMembers(groupId));
+      const [roster, group] = await Promise.all([listGroupMembers(groupId), getGroup(groupId)]);
+      if (!current()) return;
+      setMembers(roster);
+      // committees/{groupId}.ownerUid is the same field the server checks, so
+      // the panel appears exactly when the routes would accept the action. The
+      // membership hint can be stale after a migration or a re-join.
+      setGroupOwnerUid(group?.ownerUid ?? null);
 
       // Leaders also see how far the group has got. This fails harmlessly
       // before the roster is frozen, when there is nothing to count yet.
       setLeaderProgress(null);
-      if (membership.role === "leader") {
+      if (group?.ownerUid && group.ownerUid === uid) {
         try {
           const results = await getCampaignResults(membership.campaignId);
-          setLeaderProgress(results.progress ?? null);
+          if (current()) setLeaderProgress(results.progress ?? null);
         } catch {
-          setLeaderProgress(null);
+          if (current()) setLeaderProgress(null);
         }
       }
     } catch (error) {
-      setGroupError(friendlyError(error, "We couldn't load this group."));
+      if (current()) setGroupError(friendlyError(error, "We couldn't load this group."));
     }
-  }, [memberships]);
+  }, [memberships, uid]);
 
   const handleLeaderState = async (next: "open" | "paused" | "closed") => {
     if (!activeMembership || !activeGroupId) return;

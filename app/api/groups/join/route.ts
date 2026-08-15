@@ -82,7 +82,11 @@ export async function POST(request: Request): Promise<NextResponse> {
       if (existingProfile && existingProfile.role !== "member") {
         throw new ApiError(409, "Request cannot be completed.");
       }
-      const displayName = requestedName ?? normaliseDisplayName(existingProfile?.displayName);
+      // The established profile name wins. A later join supplying a different
+      // name must not rewrite the shared profile, which would leave earlier
+      // group rosters under the old name and weaken name-based deduplication
+      // against the club-wide roster.
+      const displayName = normaliseDisplayName(existingProfile?.displayName) ?? requestedName;
       if (!displayName) badRequest();
       const validation = validateOnboarding({ fullName: displayName, email, joinCode });
       if (!validation.ok || !validation.value) badRequest();

@@ -293,6 +293,20 @@ export async function signOutCurrentUser(): Promise<void> {
   await signOut(getFirebaseServices().auth);
 }
 
+/**
+ * Read one group document. Rules allow this for a member of that group or an
+ * admin. `ownerUid` here is the authority on who leads the group; the copy on a
+ * membership document is only a hint and can be stale after a migration or a
+ * re-join.
+ */
+export async function getGroup(groupId: string): Promise<CommitteeRecord | null> {
+  requireCurrentUser();
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(groupId)) throw new Error("A valid group ID is required.");
+  const { db } = getFirebaseServices();
+  const snapshot = await getDoc(doc(db, firebasePaths.committees, groupId));
+  return snapshot.exists() ? ({ id: snapshot.id, ...snapshot.data() } as CommitteeRecord) : null;
+}
+
 export async function getCurrentMemberProfile(): Promise<MemberProfile | null> {
   const user = currentUser();
   if (!user) return null;
@@ -575,7 +589,6 @@ export async function createGroup(input: {
   /** Required only on the very first group, when no profile exists yet. */
   displayName?: string;
   joinCode?: string;
-  startsAt?: string;
   endsAt?: string;
   join?: boolean;
 }): Promise<CreatedGroup> {
@@ -586,7 +599,6 @@ export async function createGroup(input: {
     name,
     ...(input.displayName ? { displayName: input.displayName.trim().replace(/\s+/g, " ") } : {}),
     ...(input.joinCode ? { joinCode: normalizeJoinCode(input.joinCode) } : {}),
-    ...(input.startsAt ? { startsAt: input.startsAt } : {}),
     ...(input.endsAt ? { endsAt: input.endsAt } : {}),
     ...(input.join === undefined ? {} : { join: input.join }),
   });

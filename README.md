@@ -62,6 +62,7 @@ Firebase supplies identity and data:
 ```text
 users/{uid}                        private profile (name, email, role)
 users/{uid}/memberships/{groupId}  the member's own list of groups — authoritative
+groupOwners/{uid}                  server-only count for the per-leader group cap
 committees/{groupId}               group metadata, its campaignId, and ownerUid (leader)
 committees/{groupId}/members/{uid} PII-free roster entry (name, position, active)
 joinCodes/{CODE}                   invite code → one group + one campaign
@@ -95,7 +96,29 @@ npm run dev
 | `npm run build` | Production build. |
 | `npm test` | Build, then run the helper and rendered-HTML tests. |
 | `npm run lint` | ESLint. |
+| `npm run firebase:seed` | Seed a draft group/evaluation through the shared Admin SDK credential. |
 | `npm run firebase:deploy` | Deploy Auth config and Firestore rules/indexes. |
+
+### Upgrading a project that predates multi-group
+
+**Order matters.** The current rules prove membership from
+`users/{uid}/memberships/{groupId}`. Accounts created before that change only
+have the retired `users/{uid}.committeeId`, so deploying the rules first locks
+every existing member out of their own group until the backfill runs.
+
+```bash
+node scripts/migrate-memberships.mjs --dry-run
+```
+
+Check what it reports, run it again without `--dry-run`, and only then:
+
+```bash
+npm run firebase:deploy
+```
+
+The script is idempotent, backfills both member records and the server-only
+per-leader ownership tallies, and needs the credential below. A fresh project
+with no existing members or groups can skip it.
 
 Deploying rules needs the Firebase CLI signed in first: `npx firebase-tools login`.
 To sign the CLI out again, run `npx firebase-tools logout`; the credential it
@@ -109,22 +132,41 @@ can only be set with the Admin SDK, which is what `scripts/set-admin.mjs` does.
 Group leaders do not need this: creating a group already makes you its leader.
 
 1. Sign in to the app once with the Google account, so its Auth user exists.
-2. In the Firebase console, open **Project settings → Service accounts →
-   Generate new private key**. Save the JSON **outside this repository**.
-3. Point the script at that key and run it:
+2. Set `FIREBASE_ADMIN_CREDENTIALS` in `.env.local` if you have not already —
+   see [Operator credentials](#operator-credentials) below.
+3. Run:
 
 ```bash
-GOOGLE_APPLICATION_CREDENTIALS=/path/to/service-account.json node scripts/set-admin.mjs --email you@example.com
+node scripts/set-admin.mjs --email you@example.com
 ```
-
-In PowerShell, set the variable first with
-`$env:GOOGLE_APPLICATION_CREDENTIALS = "C:\path\to\service-account.json"`, then
-run the `node` command on its own.
 
 4. Sign out and back in. The claim rides on a fresh ID token, so the console
    only appears in the sidebar after a new sign-in.
 
 Revoke with the same command plus `--revoke`.
+
+### Operator credentials
+
+`scripts/` talks to Firebase through the **Admin SDK**, which needs a
+service-account key. `firebase login` does not provide one — that authenticates
+the CLI itself, which is enough for `npm run firebase:deploy` and nothing else.
+
+Get the key once from the Firebase console: **Project settings → Service
+accounts → Generate new private key**. Then paste the whole JSON, on one line,
+as `FIREBASE_ADMIN_CREDENTIALS` in `.env.local`:
+
+```bash
+FIREBASE_ADMIN_CREDENTIALS={"type":"service_account","project_id":"...", ...}
+```
+
+That is the same variable the API routes and every operator script use, including
+`npm run firebase:seed`, `scripts/migrate-memberships.mjs`, and
+`scripts/set-admin.mjs`. Setting it also makes `npm run dev` able to join groups
+and submit ballots locally. Seeded evaluations always start in draft; open one
+only after its roster is ready, because opening is what freezes that roster.
+`.env.local` is gitignored; the key must never be committed, pasted into an
+issue, or given the `NEXT_PUBLIC_` prefix. In CI,
+`GOOGLE_APPLICATION_CREDENTIALS` pointing at the file works too.
 
 ## Is it safe to put this in the README?
 

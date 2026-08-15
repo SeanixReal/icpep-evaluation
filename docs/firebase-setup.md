@@ -49,10 +49,22 @@ Rules and token verification authorize data.
 ## 4. Group and campaign seed
 
 Use the trusted operator seed path to create a group, campaign-scoped group
-code, ten criteria, and schedules. A code is a free Teams-like join key, not a
-password. Keep group member documents PII-free (`displayName`, `position`,
-`active`, `joinedAt`, `joinedByCodeId`). Do not publish a real code in docs,
-screenshots, fixtures, or commit history.
+code, ten criteria, and an optional closing time. It loads
+`FIREBASE_ADMIN_CREDENTIALS` from `.env.local` through the same helper as the
+admin and migration scripts:
+
+```bash
+npm run firebase:seed -- --campaign-id icpep-2026-evaluation \
+  --committee-id icpep-2026 \
+  --join-code <private-random-code> \
+  --ends-at 2026-08-19T23:59:00+08:00
+```
+
+The seed always creates a draft. It does not accept `--starts-at`: opening is a
+deliberate action because that action freezes the final roster. A code is a free
+Teams-like join key, not a password. Keep group member documents PII-free
+(`displayName`, `position`, `active`, `joinedAt`, `joinedByCodeId`). Do not
+publish a real code in docs, screenshots, fixtures, or commit history.
 
 Before open, confirm the live group roster in the admin/member UI. The state
 route `POST /api/campaigns/[campaignId]/state` with `{state:"open"}` copies
