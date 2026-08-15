@@ -935,6 +935,10 @@ export default function Home() {
                   <h1>{activeMembership?.groupName ?? "Group"}</h1>
                   <div className="meta-row">
                     <span className={status.className}><span className="dot" />{status.label}</span>
+                    {/* Members were told the status of something they could not
+                        see the name of. The event is the thing being evaluated,
+                        so it belongs next to the state of it. */}
+                    {campaign?.title ? <span>Event <strong>{campaign.title}</strong></span> : null}
                     <span>Closes <strong>{formatWindow(campaign?.endsAt)}</strong></span>
                   </div>
                 </div>

@@ -158,7 +158,11 @@ export function privacySafeMetrics(
   population: { eligibleCount: number; startedCount: number },
   minRespondents: number,
 ): CampaignMetrics {
-  const threshold = Number.isInteger(minRespondents) && minRespondents >= 5 ? minRespondents : 5;
+  // The floor used to be five, which hid a small group's results outright.
+  // Suppression is still available by configuring minRespondents upward; it is
+  // simply no longer imposed. Note the trade: at one respondent the average is
+  // that person's score, so a small group's results are effectively attributable.
+  const threshold = Number.isInteger(minRespondents) && minRespondents >= 1 ? minRespondents : 1;
   const metrics = aggregateCampaignResults(targets, criteria, ballots, { minRespondents: threshold });
   const eligibleSuppressed = population.eligibleCount < threshold;
   const startedSuppressed = population.startedCount < threshold;

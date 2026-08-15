@@ -1,8 +1,24 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import { Icon } from "./icons";
+
+/**
+ * Messenger, Instagram and similar in-app browsers partition or block the
+ * storage Google sign-in needs to finish, which surfaces as "Unable to process
+ * request due to missing initial state". Nothing in the app can fix that from
+ * inside, so the honest move is to say so before the attempt fails.
+ */
+const IN_APP_AGENTS = /FBAN|FBAV|FB_IAB|FBIOS|Instagram|Twitter|WebView/i;
+
+/** The user agent is an external, client-only fact, so the server sees false. */
+const subscribeNothing = () => () => {};
+
+function isInAppBrowser(): boolean {
+  if (typeof navigator === "undefined") return false;
+  return IN_APP_AGENTS.test(navigator.userAgent);
+}
 
 export function AccessView({
   onGoogle,
@@ -13,6 +29,8 @@ export function AccessView({
   busy: boolean;
   error: string;
 }) {
+  const inApp = useSyncExternalStore(subscribeNothing, isInAppBrowser, () => false);
+
   return (
     <main className="access" id="main-content">
       <div className="access-card">
@@ -25,6 +43,12 @@ export function AccessView({
           </span>
         </div>
         <h1>Sign in to score your group.</h1>
+        {inApp ? (
+          <p className="notice notice--warn" role="status" style={{ marginTop: 18 }}>
+            This is an in-app browser, which blocks Google sign-in. Tap the ⋯ menu and choose
+            &ldquo;Open in browser&rdquo;, then sign in there.
+          </p>
+        ) : null}
         {error ? <p className="notice notice--error" role="alert" style={{ marginTop: 18 }}>{error}</p> : null}
         <button className="google-btn" type="button" onClick={onGoogle} disabled={busy}>
           <Image src="/brand/google-g-logo.png" alt="" width={18} height={18} />

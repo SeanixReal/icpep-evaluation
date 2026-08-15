@@ -37,9 +37,9 @@ export async function GET(request: Request, context: RouteContext): Promise<Next
     ]);
     if (!eventSnapshot.exists) notFound();
     const eventTitle = typeof eventSnapshot.data()?.title === "string" ? eventSnapshot.data()!.title : "Event";
-    const minimumRespondents = Math.max(5, ...campaignSnapshot.docs.map((snapshot) => {
+    const minimumRespondents = Math.max(1, ...campaignSnapshot.docs.map((snapshot) => {
       const value = snapshot.data()?.minRespondents;
-      return Number.isInteger(value) ? Number(value) : 5;
+      return Number.isInteger(value) ? Number(value) : 1;
     }));
 
     const candidates = (await Promise.all(campaignSnapshot.docs.map(async (campaign): Promise<Candidate[]> => {

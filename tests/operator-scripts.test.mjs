@@ -326,9 +326,14 @@ test("one swipe track everywhere, drivable by wheel", async () => {
   const evaluate = await source("app/components/evaluate.tsx");
   const css = await source("app/globals.css");
 
-  // A number field split scoring into two controls to maintain; the track is
-  // the one control, and a wheel is the pointer's version of a swipe.
-  assert.doesNotMatch(evaluate, /type="number"/);
+  // One track on every device: no desktop-only branch that renders a
+  // different control from the one touch users are given.
+  assert.doesNotMatch(evaluate, /finePointer/);
+  // The readout doubles as direct entry, so somebody who knows the score can
+  // type it instead of travelling to it. That is the same control's value,
+  // not a second scoring widget.
+  assert.match(evaluate, /className="score-scroller-value"/);
+  assert.match(evaluate, /commitEntry/);
   assert.match(evaluate, /onWheel=\{\(event\) => \{/);
   // A horizontal track ignores a vertical wheel unless it is translated.
   assert.match(evaluate, /Math\.abs\(event\.deltaY\) > Math\.abs\(event\.deltaX\) \? -event\.deltaY : event\.deltaX/);
@@ -384,4 +389,38 @@ test("an archived group leaves its members' dashboards", async () => {
   assert.doesNotMatch(client, /group\?\.active === true/);
   // Archiving is still deactivation, so the group and its results survive.
   assert.match(archive, /groupRef\.update\(\{ active, updatedAt/);
+});
+
+test("club-wide people lead the frozen roster", async () => {
+  const state = await source("app/api/campaigns/[campaignId]/state/route.ts");
+  // Officers are scored by every group, so they head the sheet. A member who
+  // also holds an officer seat keeps their merged row and travels with them.
+  assert.match(state, /\.\.\.memberTargets\.filter\(isOfficer\),\s*\n\s*\.\.\.unlinkedOfficers,\s*\n\s*\.\.\.memberTargets\.filter\(\(target\) => !isOfficer\(target\)\)/);
+});
+
+test("results are no longer withheld below five respondents", async () => {
+  const domain = await source("lib/server/domain.ts");
+  const eventResults = await source("app/api/events/[eventId]/results/route.ts");
+  const selection = await source("app/api/groups/[groupId]/events/[eventId]/route.ts");
+
+  // Suppression is configurable, not imposed: the floor is one, so a small
+  // group sees its own numbers.
+  assert.match(domain, /minRespondents >= 1 \? minRespondents : 1/);
+  assert.match(eventResults, /Math\.max\(1, \.\.\.campaignSnapshot\.docs/);
+  assert.match(selection, /Number\(rubricSource\.minRespondents\) >= 1/);
+});
+
+test("members can see which event they are scoring", async () => {
+  const page = await source("app/page.tsx");
+  assert.match(page, /campaign\?\.title \? <span>Event <strong>\{campaign\.title\}<\/strong><\/span>/);
+});
+
+test("an in-app browser is told sign-in cannot work there", async () => {
+  const access = await source("app/components/access.tsx");
+  // Messenger and friends partition the storage Google sign-in needs, which
+  // surfaces as "missing initial state" only after the attempt fails.
+  assert.match(access, /IN_APP_AGENTS/);
+  assert.match(access, /in-app browser, which blocks Google sign-in/);
+  // Client-only fact, so the server snapshot is false rather than a mismatch.
+  assert.match(access, /useSyncExternalStore\(subscribeNothing, isInAppBrowser, \(\) => false\)/);
 });
