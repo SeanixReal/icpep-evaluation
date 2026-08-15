@@ -100,6 +100,31 @@ export class AlreadySubmittedError extends Error {
   }
 }
 
+/**
+ * A hint that this browser had a session, so a reload can show "signing you
+ * back in" instead of the sign-in door. It is not authentication and grants
+ * nothing: Firebase still decides, and the flag only picks which waiting
+ * screen is shown first.
+ */
+const SESSION_HINT_KEY = "icpep-session";
+
+export function rememberSessionHint(present: boolean): void {
+  try {
+    if (present) window.localStorage.setItem(SESSION_HINT_KEY, "1");
+    else window.localStorage.removeItem(SESSION_HINT_KEY);
+  } catch {
+    // Blocked storage only costs the nicer waiting screen.
+  }
+}
+
+export function hadSessionHint(): boolean {
+  try {
+    return window.localStorage.getItem(SESSION_HINT_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
 export const firebasePaths = {
   users: "users",
   memberships: "memberships",

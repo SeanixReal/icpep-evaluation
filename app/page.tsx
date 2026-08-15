@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
-import { AccessView, JoinGroupDialog, NameYourselfView, ShareInviteDialog } from "./components/access";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { AccessView, JoinGroupDialog, NameYourselfView, RestoringView, ShareInviteDialog } from "./components/access";
 import { AdminConsole, type AdminResults } from "./components/admin";
 import {
   DonePanel,
@@ -27,6 +27,7 @@ import {
   getCurrentMemberProfile,
   getGroup,
   getGroupInviteCode,
+  hadSessionHint,
   isAdminClaim,
   joinAnotherGroup,
   joinGroupWithCode,
@@ -40,6 +41,7 @@ import {
   linkGlobalTarget,
   loadCampaignWorkspace,
   observeAuth,
+  rememberSessionHint,
   removeGlobalTarget,
   setUserAdmin,
   setUserGroupMembership,
@@ -121,8 +123,15 @@ function initialInviteCode(): string {
   return typeof window === "undefined" ? "" : inviteCodeFromHash(window.location.hash);
 }
 
+/** localStorage is an external store, and the server cannot read it. */
+const subscribeNothing = () => () => {};
+
 export default function Home() {
   const configured = isFirebaseConfigured();
+  // getServerSnapshot returns false, so the server and the first client render
+  // agree; React then re-renders with the real value instead of warning about
+  // a hydration mismatch.
+  const restoring = useSyncExternalStore(subscribeNothing, hadSessionHint, () => false);
 
   const [phase, setPhase] = useState<Phase>(configured ? "loading" : "signed-out");
   const [authUser, setAuthUser] = useState<{ uid: string; displayName: string; email: string } | null>(null);
@@ -262,6 +271,7 @@ export default function Home() {
     let unsubscribe: (() => void) | undefined;
     try {
       unsubscribe = observeAuth(async (user) => {
+        rememberSessionHint(Boolean(user));
         if (!user) {
           setAuthUser(null);
           setAdminClaim(false);
@@ -771,9 +781,10 @@ export default function Home() {
   }
 
   if (phase !== "ready" || !authUser) {
-    // The button stays live while the session resolves: signing in works
-    // either way, and a disabled "Opening Google…" on first paint reads as if
-    // something is already happening.
+    // Somebody who was signed in a moment ago is waiting on Firebase, not
+    // being asked to sign in again. Only offer the door once the answer is
+    // actually "signed out", or when this browser never had a session.
+    if (restoring && phase === "loading") return <RestoringView />;
     return <AccessView onGoogle={handleGoogle} busy={accessBusy} error={accessError} />;
   }
 
