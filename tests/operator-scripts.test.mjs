@@ -229,6 +229,13 @@ test("the join code can be closed to new joins by its leader", async () => {
 test("phone navigation reaches every section without the drawer", async () => {
   const shell = await source("app/components/shell.tsx");
   const css = await source("app/globals.css");
+  const page = await source("app/page.tsx");
+
+  // .app is a two-column grid. A third grid child claims the content cell and
+  // pushes .main onto row two, so the bar lives inside the content column and
+  // survives its display:none rule going missing.
+  assert.match(page, /<\/main>[\s\S]{0,400}<BottomNav/);
+  assert.doesNotMatch(page, /<BottomNav[\s\S]*?<div className="main">/);
 
   assert.match(shell, /export function BottomNav/);
   assert.match(shell, /label: "Groups"/);
