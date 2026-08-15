@@ -1,27 +1,27 @@
 import type { Metadata } from "next";
-import { Inter } from "next/font/google";
+import { Archivo } from "next/font/google";
 import "./globals.css";
 
-const inter = Inter({
+const archivo = Archivo({
   subsets: ["latin"],
   display: "swap",
-  variable: "--font-ui",
+  variable: "--font-archivo",
 });
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://icpep-evaluation.vercel.app"),
   title: "ICpEP Member Evaluation",
-  description: "A private, mobile-first ICpEP peer evaluation workbook for committee members.",
+  description: "Private peer evaluation for ICpEP committee groups.",
   openGraph: {
     title: "ICpEP Member Evaluation",
-    description: "Confidential peer review with simple 1–10 scoring.",
+    description: "Score your group on ten criteria. One confidential ballot each.",
     type: "website",
     images: [{ url: "/og-icpep-evaluation.png", width: 1200, height: 630, alt: "ICpEP Member Evaluation" }],
   },
   twitter: {
     card: "summary_large_image",
     title: "ICpEP Member Evaluation",
-    description: "Confidential peer review with simple 1–10 scoring.",
+    description: "Score your group on ten criteria. One confidential ballot each.",
     images: ["/og-icpep-evaluation.png"],
   },
   icons: {
@@ -30,14 +30,23 @@ export const metadata: Metadata = {
   },
 };
 
+/**
+ * Apply the saved theme before first paint so a dark-mode member never sees a
+ * white flash. Anything invalid falls through to the system preference.
+ */
+const themeBootstrap = `try{var t=localStorage.getItem("icpep-theme");if(t==="dark"||t==="light"){document.documentElement.dataset.theme=t}}catch(e){}`;
+
 export default function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en">
-      <body className={inter.variable}>
+    <html lang="en" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeBootstrap }} />
+      </head>
+      <body className={archivo.variable}>
         {children}
       </body>
     </html>

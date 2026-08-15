@@ -32,10 +32,20 @@ export interface CommitteeRecord {
   id: string;
   name: string;
   active: boolean;
+  /** The evaluation this group runs. Each group owns exactly one campaign. */
+  campaignId?: string;
+  /**
+   * The group's leader. They share the code, watch the roster fill up, and
+   * open/pause/close this group's evaluation without an administrator.
+   */
+  ownerUid?: string;
   createdBy?: string;
   createdAt?: TimestampLike;
   updatedAt?: TimestampLike;
 }
+
+/** Alias used by group-facing surfaces; the collection is still `committees`. */
+export type GroupRecord = CommitteeRecord;
 
 export interface JoinCodeRecord {
   /** The normalised code is also the Firestore document ID. */
@@ -58,14 +68,58 @@ export interface MemberProfile {
   displayName: string;
   email: string;
   role: "member";
-  committeeId: string;
-  joinCodeId: string;
   photoURL?: string | null;
   /** Google is the only supported client sign-in provider. */
   authProvider?: "google.com";
+  /**
+   * Most recently joined group and code. Convenience only: a member can hold
+   * several groups, and `users/{uid}/memberships` is the authoritative list.
+   */
+  committeeId?: string;
+  joinCodeId?: string;
   createdAt?: TimestampLike;
   updatedAt?: TimestampLike;
 }
+
+/**
+ * A member's own private record of one group they belong to, stored at
+ * `users/{uid}/memberships/{groupId}`. This is the list the dashboard reads;
+ * the PII-free roster copy lives under the group itself.
+ */
+export interface GroupMembershipRecord {
+  groupId: string;
+  groupName: string;
+  campaignId: string;
+  position: MemberPosition;
+  /** UI hint only; `committees/{groupId}.ownerUid` is the server's authority. */
+  role?: "leader" | "member";
+  joinedByCodeId: string;
+  active: boolean;
+  joinedAt?: TimestampLike;
+  updatedAt?: TimestampLike;
+}
+
+/** Client convenience shape; `groupId` is also the document ID. */
+export type GroupMembershipWithId = GroupMembershipRecord & { groupId: string };
+
+/**
+ * A club-wide person who is evaluated in every group, such as the chapter
+ * president or an ExeCom officer. Stored at `globalTargets/{targetId}` and
+ * appended to each campaign roster when a facilitator opens it.
+ */
+export interface GlobalTargetRecord {
+  displayName: string;
+  /** Club-wide people are officers; `member` is reserved for group rosters. */
+  position: Exclude<MemberPosition, "member">;
+  active: boolean;
+  order: number;
+  createdBy?: string;
+  createdAt?: TimestampLike;
+  updatedAt?: TimestampLike;
+}
+
+/** Client convenience shape; `id` is the Firestore document ID. */
+export type GlobalTargetWithId = GlobalTargetRecord & { id: string };
 
 export interface AdminProfile {
   displayName: string;

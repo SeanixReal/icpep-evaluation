@@ -50,10 +50,25 @@ export function requireGoogleIdentity(token: DecodedIdToken): string {
   return token.email.trim().toLowerCase();
 }
 
+export function isAdmin(token: DecodedIdToken): boolean {
+  return token.role === "admin" || token.admin === true;
+}
+
 export function requireAdminClaim(token: DecodedIdToken): void {
-  if (token.role !== "admin" && token.admin !== true) {
+  if (!isAdmin(token)) {
     throw new ApiError(403, "Administrator access is required.");
   }
+}
+
+/**
+ * A group leader runs their own group without waiting for an administrator.
+ * Leadership is `committees/{groupId}.ownerUid`, set when the group is created;
+ * an admin claim still passes for every group.
+ */
+export function requireAdminOrGroupOwner(token: DecodedIdToken, ownerUid: unknown): void {
+  if (isAdmin(token)) return;
+  if (typeof ownerUid === "string" && ownerUid.length > 0 && ownerUid === token.uid) return;
+  throw new ApiError(403, "Only this group's leader or an administrator can do that.");
 }
 
 export function sendError(error: unknown, context = "API route"): NextResponse {

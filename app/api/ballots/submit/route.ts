@@ -7,7 +7,6 @@ import {
   activeRubricCriteria,
   effectiveCampaignStatus,
   expectedKeys,
-  isActiveJoinCode,
   profileAnswers,
   sameList,
   safeId,
@@ -79,15 +78,14 @@ export async function POST(request: Request): Promise<NextResponse> {
       if (!committeeSnapshot.exists || committeeSnapshot.data()?.active !== true) {
         throw new ApiError(403, "Only eligible members can submit.");
       }
-      if (profile.committeeId !== committeeId || profile.authProvider !== "google.com" ||
-          profile.email !== email || profile.joinCodeId == null) {
+      if (profile.authProvider !== "google.com" || profile.email !== email) {
         throw new ApiError(403, "Only eligible members can submit.");
       }
       const campaign = campaignSnapshot.data() ?? {};
       if (!(["draft", "scheduled", "open", "paused", "closed", "archived"] as unknown[]).includes(campaign.status)) {
         conflict();
       }
-      if (!Array.isArray(campaign.eligibleCommitteeIds) || !campaign.eligibleCommitteeIds.includes(profile.committeeId)) {
+      if (!Array.isArray(campaign.eligibleCommitteeIds) || !campaign.eligibleCommitteeIds.includes(committeeId)) {
         throw new ApiError(403, "Only eligible members can submit.");
       }
       if (campaign.rubricVersion !== rubricVersion) {
@@ -97,21 +95,23 @@ export async function POST(request: Request): Promise<NextResponse> {
         conflict();
       }
 
-      const membershipRef = db.doc(`committees/${committeeId}/members/${token.uid}`);
-      const joinCodeRef = db.doc(`joinCodes/${profile.joinCodeId}`);
-      const membershipSnapshot = await transaction.get(membershipRef);
-      const joinCodeSnapshot = await transaction.get(joinCodeRef);
+      // Eligibility comes from the member's own membership document, so a
+      // member who belongs to several groups can only submit to the group this
+      // campaign belongs to.
+      const rosterRef = db.doc(`committees/${committeeId}/members/${token.uid}`);
+      const membershipRef = db.doc(`users/${token.uid}/memberships/${committeeId}`);
+      const [rosterSnapshot, membershipSnapshot] = await transaction.getAll(rosterRef, membershipRef);
+      const roster = rosterSnapshot.data() ?? {};
       const membership = membershipSnapshot.data() ?? {};
-      const joinCode = joinCodeSnapshot.data() ?? {};
-      if (!membershipSnapshot.exists || membership.active !== true || membership.joinedByCodeId !== profile.joinCodeId ||
-          !joinCodeSnapshot.exists || !isActiveJoinCode({ ...joinCode, id: profile.joinCodeId }) ||
-          joinCode.committeeId !== profile.committeeId || joinCode.campaignId !== campaignId) {
+      if (!rosterSnapshot.exists || roster.active !== true ||
+          !membershipSnapshot.exists || membership.active !== true ||
+          membership.groupId !== committeeId || membership.campaignId !== campaignId) {
         throw new ApiError(403, "Only eligible members can submit.");
       }
 
       if (!draftSnapshot.exists) conflict();
       const draft = draftSnapshot.data() ?? {};
-      if (draft.ownerUid !== token.uid || draft.committeeId !== profile.committeeId || draft.state === "submitted" ||
+      if (draft.ownerUid !== token.uid || draft.committeeId !== committeeId || draft.state === "submitted" ||
           draft.state !== "draft" || draft.rubricVersion !== rubricVersion || !profileAnswers(draft.answers) ||
           draft.defaultInitializationPolicy !== "explicit-score-10" || draft.defaultInitializationVersion !== "1" ||
           !draft.defaultInitializedAt || !Array.isArray(draft.touchedScoreKeys)) {
@@ -156,7 +156,7 @@ export async function POST(request: Request): Promise<NextResponse> {
 
       transaction.create(ballotRef, {
         ownerUid: token.uid,
-        committeeId: profile.committeeId,
+        committeeId,
         state: "submitted",
         answers: normalizedAnswers,
         rubricVersion,

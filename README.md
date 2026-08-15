@@ -1,154 +1,198 @@
 # ICpEP Member Evaluation App
 
-The ICpEP Member Evaluation App is a simple, mobile-first peer-evaluation
-workspace for the Institute of Computer Engineers of the Philippines (ICpEP).
-Members use one free **group code** to join a shared roster. When a facilitator
-opens a campaign, that roster freezes and every member evaluates everyone in it
-with the same spreadsheet-like 1–10 rubric. A ballot is confidential and only
-privacy-safe aggregates are reported.
+A peer-evaluation workspace for the Institute of Computer Engineers of the
+Philippines (ICpEP). A member signs in with Google, joins one or more groups
+with a **group code**, and scores everyone on that group's roster against ten
+criteria from 1 to 10. Ballots are confidential; only aggregates are reported.
 
-## Runtime and cost boundary
+## How it works
 
-The frontend is a native **Next.js 16 App Router** application deployed to the
-Vercel project `icpep-evaluation` at `icpep-evaluation.vercel.app`. Firebase
-provides identity and data:
+1. Someone creates a group. The group gets its own evaluation and its own join
+   code, and whoever created it becomes the **group leader**.
+2. Members sign in with Google and enter the code. Everyone with the same code
+   lands on the same roster. One person can hold several groups at once.
+3. The leader watches the roster fill and opens the evaluation when everyone
+   has joined — no waiting on an admin. Opening freezes the roster: whoever has
+   joined by then is the list everyone scores, plus the club-wide people.
+4. Members score each person, review, and submit one ballot per evaluation.
+5. The leader sees how many have submitted, and averages once enough people
+   have responded.
 
-- Firebase project: `icpep-evaluation-2026`.
-- Firebase Authentication: **Google-only**. Email/Password and anonymous sign-in
-  are disabled. The production Google provider is enabled and the Vercel flag
-  `NEXT_PUBLIC_FIREBASE_GOOGLE_AUTH_ENABLED=true` documents that fact.
-- Cloud Firestore Standard is in `asia-southeast1` (Singapore) with delete
-  protection. The zero-cost baseline stays on the Firebase **Spark** plan; no
-  billing account is enabled and no Firebase Functions deployment is required.
-- Trusted Next/Vercel API routes verify Firebase ID tokens and use the Admin SDK
-  only on the server. They handle onboarding, final ballot submission, campaign
-  state transitions, roster freeze, and admin aggregates. The browser never
-  receives service-account credentials.
-- Vercel Hobby quotas apply to those routes and deployments. They are an
-  operational limit, not a billing authorization or a reason to enable billing.
+### Roles
 
-The old callable Functions/Blaze path is not part of the current runtime
-contract. Historical notes may mention it, but new work must use the trusted
-Vercel routes described in [`docs/architecture.md`](docs/architecture.md).
+| Role | Can |
+| --- | --- |
+| **Member** | Join groups with a code, score their groups, submit one ballot each. |
+| **Group leader** | Everything a member can, plus open/pause/close **their own** group and see its progress. Recorded as `committees/{groupId}.ownerUid`; set when they create the group. |
+| **Admin** | The same over every group, plus the club-wide roster. Granted by a Firebase custom claim, never from the client. |
+
+A leader's authority never reaches another group. Both the state route and the
+results route check `ownerUid` server-side; the client only carries the token.
+
+**Club-wide people** are officers — the chapter president and ExeCom — who are
+evaluated by every group. They are managed once in the admin console and are
+appended to each group's roster when it opens, skipping anyone already on it.
+
+## Stack
+
+This is a **Next.js 16 App Router** app (not Vite — `npm run dev` serves on
+port 3000, not 5173). React 19, Tailwind v4 for the reset, and plain CSS custom
+properties for the design tokens. Deployed to Vercel.
+
+Firebase supplies identity and data:
+
+- Project `icpep-evaluation-2026`; Cloud Firestore Standard in `asia-southeast1`.
+- Authentication is **Google-only**. Email/password and anonymous sign-in are off.
+- The **Spark** plan is the baseline: no billing account, no Cloud Functions.
+- Trusted Next.js route handlers verify Firebase ID tokens and use the Admin SDK
+  server-side only. The browser never receives service-account credentials.
+
+### Routes
+
+| Route | Who | Does |
+| --- | --- | --- |
+| `POST /api/groups/join` | any signed-in member | Joins a group by code. Creates the profile on the first join. |
+| `POST /api/groups` | any signed-in member | Creates a group with its evaluation, rubric, and code. Caller becomes its leader. |
+| `POST /api/campaigns/[campaignId]/state` | that group's leader, or admin | `open` / `paused` / `closed`. Opening freezes the roster. |
+| `GET /api/campaigns/[campaignId]/results` | that group's leader, or admin | Suppressed aggregates, plus unsuppressed submission counts. |
+| `POST /api/ballots/submit` | member | The one immutable ballot. `campaignId + uid` is the key. |
+
+### Data model
+
+```text
+users/{uid}                        private profile (name, email, role)
+users/{uid}/memberships/{groupId}  the member's own list of groups — authoritative
+committees/{groupId}               group metadata, its campaignId, and ownerUid (leader)
+committees/{groupId}/members/{uid} PII-free roster entry (name, position, active)
+joinCodes/{CODE}                   invite code → one group + one campaign
+globalTargets/{id}                 club-wide people added to every roster on open
+campaigns/{campaignId}             window, rubric metadata, frozen roster pointers
+campaigns/{id}/targets|criteria    the frozen list and the ten criteria
+campaigns/{id}/drafts/{uid}        private, resumable, owner-only
+campaigns/{id}/ballots/{uid}       final ballot, server-written, never client-readable
+```
+
+A member can belong to many groups, so eligibility is proven by their own
+`memberships/{groupId}` document rather than by a single field on the profile.
 
 ## Quick start
 
-Prerequisite: Node.js `24.x` (see `package.json`).
+Node.js `24.x` (see `package.json`).
 
-```powershell
+```bash
 npm install
-Copy-Item .env.example .env.local
+```
+
+Copy `.env.example` to `.env.local` and fill in the Firebase Web config, then:
+
+```bash
 npm run dev
 ```
 
-Fill the Firebase Web app values before running the application. Keep
-`.env.local` out of version control. The app requires the six public Web app
-identifiers, a campaign ID, and the Google provider flag.
-
-```text
-NEXT_PUBLIC_FIREBASE_API_KEY=...
-NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN=icpep-evaluation-2026.firebaseapp.com
-NEXT_PUBLIC_FIREBASE_PROJECT_ID=icpep-evaluation-2026
-NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET=...
-NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID=...
-NEXT_PUBLIC_FIREBASE_APP_ID=...
-NEXT_PUBLIC_FIREBASE_CAMPAIGN_ID=icpep-2026-group-evaluation
-NEXT_PUBLIC_FIREBASE_GOOGLE_AUTH_ENABLED=true
-```
-
-Deterministic fixture data remains available to local development and tests but
-is not presented as production status or deployment copy.
-
-## Product contract
-
-- Access starts with **Continue with Google**. There is no email/password form,
-  password storage, or registration form in the UI.
-- A signed-in member who has no profile must manually enter a full name and
-  group code. The name is not copied from Google, and shared validation requires
-  first and last name parts. `POST /api/onboard` verifies the Firebase bearer
-  token, validates both fields, writes the private profile, and adds a PII-free
-  member entry under the group roster.
-- A group code is a free join key, similar to a Microsoft Teams team code. It
-  puts every entrant into one group roster; it is not a password or admin
-  credential. The roster shows people currently in the group before open.
-- Group positions are `member`, `president`, or `execom`. Position is displayed
-  as context; membership in the group is what determines who evaluates whom.
-- Opening a campaign copies active group members into the campaign target
-  snapshot and records `rosterFrozenAt`, `rosterCommitteeId`, and
-  `rosterVersion`. Scheduled/draft pages explain that the list freezes on open.
-- While open, every member sees every frozen person in a horizontal rail and a
-  ten-row score sheet. Scores explicitly begin at 10, a wheel/native picker
-  accepts integers 1–10, and progress saves member by member.
-- Final review states the default-10 initialization and requires an
-  acknowledgement before one immutable confidential ballot is submitted.
-- `POST /api/ballots/submit` is the trusted finalizer; it rechecks the campaign,
-  group, rubric version, complete score map, and `reviewAcknowledged: true`.
-- Admins use `POST /api/campaigns/[campaignId]/state` with `open`, `paused`, or
-  `closed`. Opening freezes the roster. `GET /api/campaigns/[campaignId]/results`
-  returns threshold-suppressed aggregates only.
-
-## Commands
-
 | Command | Purpose |
 | --- | --- |
-| `npm run dev` | Start the Next.js development server. |
-| `npm run build` | Build the Next.js application for Vercel. |
-| `npm run start` | Start the built application locally. |
-| `npm test` | Build, then run rendered HTML and helper tests. |
-| `npm run lint` | Run ESLint. |
+| `npm run dev` | Development server on http://localhost:3000. |
+| `npm run build` | Production build. |
+| `npm test` | Build, then run the helper and rendered-HTML tests. |
+| `npm run lint` | ESLint. |
+| `npm run firebase:deploy` | Deploy Auth config and Firestore rules/indexes. |
 
-## Brand and visual direction
+Deploying rules needs the Firebase CLI signed in first: `npx firebase-tools login`.
+To sign the CLI out again, run `npx firebase-tools logout`; the credential it
+stores lives in `~/.config/configstore/firebase-tools.json`, which you can
+delete outright.
 
-Use the standalone [ICpEP logo](public/brand/icpeplogo.jpg) without distortion.
-The campaign header reference remains excluded. The UI follows the local Here
-reference’s Inter-led, premium utility grammar: soft white elevated surfaces,
-16–24px radii, compact uppercase labels, clear weight hierarchy, and mobile
-safe-area spacing. ICpEP navy/electric blue replaces Here’s maroon/gold. The
-workbook remains a functional glass treatment with an opaque fallback for
-reduced transparency.
+### Granting admin access
 
-The Google button uses the official standard-color G asset at
-[`public/brand/google-g-logo.png`](public/brand/google-g-logo.png) and the exact
+Admin is a Firebase **custom claim**. There is no console screen for it — claims
+can only be set with the Admin SDK, which is what `scripts/set-admin.mjs` does.
+Group leaders do not need this: creating a group already makes you its leader.
+
+1. Sign in to the app once with the Google account, so its Auth user exists.
+2. In the Firebase console, open **Project settings → Service accounts →
+   Generate new private key**. Save the JSON **outside this repository**.
+3. Point the script at that key and run it:
+
+```bash
+GOOGLE_APPLICATION_CREDENTIALS=/path/to/service-account.json node scripts/set-admin.mjs --email you@example.com
+```
+
+In PowerShell, set the variable first with
+`$env:GOOGLE_APPLICATION_CREDENTIALS = "C:\path\to\service-account.json"`, then
+run the `node` command on its own.
+
+4. Sign out and back in. The claim rides on a fresh ID token, so the console
+   only appears in the sidebar after a new sign-in.
+
+Revoke with the same command plus `--revoke`.
+
+## Is it safe to put this in the README?
+
+Yes, with one line drawn clearly:
+
+- **Public.** The `NEXT_PUBLIC_FIREBASE_*` values, the project ID, the region,
+  and the route list. Firebase Web config values are identifiers, not
+  credentials — they ship inside the client bundle no matter what, and anyone
+  can read them from the deployed site. Security comes from Firestore Rules and
+  Auth, not from hiding them. Documenting collection paths is likewise fine:
+  Rules are the boundary, and a reader who knows the paths still cannot read a
+  ballot.
+- **Never in the repo.** `FIREBASE_ADMIN_CREDENTIALS` — the service-account JSON
+  that bypasses all Rules. It lives only in Vercel's server-side environment and
+  in your gitignored `.env.local`. Never prefix it with `NEXT_PUBLIC_`, never
+  paste it into a doc, an issue, a log, or a screenshot. If it ever leaks,
+  rotate the key in the Google Cloud console immediately.
+
+`.gitignore` already excludes every `.env*` file except `.env.example`, and no
+env file other than the example is tracked.
+
+## Can someone tamper with their scores?
+
+A draft is written to Firestore from the browser, so a member with devtools open
+can put anything in their own draft — including a 20. It does not survive.
+
+`POST /api/ballots/submit` never trusts what the browser sends. It re-reads the
+draft server-side and runs it through `validateBallot`, which requires every
+cell to be an integer 1–10, for exactly the frozen targets and the ten pinned
+criteria. Anything else is rejected and no ballot is written. The value stored is
+the server's own normalised map, not the client's. `tests/ballot-integrity.test.mjs`
+pins this behaviour.
+
+The surrounding rules close the rest: ballots are server-written and unreadable
+by any client, one ballot per `campaignId + uid` is enforced by a deterministic
+document ID inside a transaction, a member can only submit to a group their own
+membership document names, and the roster is frozen at open so nobody can add a
+target mid-round. Tampering with a draft only corrupts that member's own draft.
+
+## Privacy boundaries
+
+- Firestore Rules guard ownership, group membership, and draft privacy. Client
+  writes to profiles, rosters, and ballots are denied outright.
+- The roster copy under a group carries no email or UID field.
+- Results contain no names beside scores, no emails, no UIDs, and no raw ballot
+  rows. Any slice below five respondents is suppressed.
+- Nothing logs tokens, names, group membership, or scores.
+
+## Design
+
+Light and dark are both authored from one set of tokens in
+[`app/globals.css`](app/globals.css); the sidebar carries the toggle and the
+system preference is the default. One typeface (Archivo), neutral surfaces, one
+blue accent for actions and current state, tables as the primary content.
+Details in [`DESIGN.md`](DESIGN.md).
+
+The [ICpEP logo](public/brand/icpeplogo.jpg) is used undistorted. The Google
+button uses the official mark at
+[`public/brand/google-g-logo.png`](public/brand/google-g-logo.png) with the exact
 label **Continue with Google**.
 
-## Security and privacy
+## Documentation
 
-Firebase Web config values are public identifiers; they do not authorize data
-access. Keep `FIREBASE_ADMIN_CREDENTIALS` (JSON string) in trusted Vercel
-server-only configuration. Never put it in `NEXT_PUBLIC_*`, the browser bundle,
-ballots, logs, or screenshots.
-
-Rules protect authenticated reads and draft ownership. The Vercel routes verify
-ID tokens, enforce group/campaign eligibility, freeze roster snapshots on open,
-validate every target×criterion integer, and prevent duplicate final ballots.
-Result views contain no names, emails, UIDs, roster rows, or raw scores and
-suppress cohorts below `k=5` by default.
-
-## Documentation map
-
-- [`PRODUCT.md`](PRODUCT.md) — product schema, Google-only access, group roster,
-  cost boundary, accessibility, and brand commitments.
-- [`DESIGN.md`](DESIGN.md) — Here-reference visual system adapted to ICpEP.
-- [`docs/architecture.md`](docs/architecture.md) — Next/Vercel route boundary,
-  Firebase Spark topology, token verification, and roster freeze.
-- [`docs/mvp-product-spec.md`](docs/mvp-product-spec.md) — requirements,
-  group-code lifecycle, rubric, campaign states, and acceptance signals.
-- [`docs/firebase-setup.md`](docs/firebase-setup.md) — Google-only Firebase
-  setup, Spark guardrails, Vercel environment, and route smoke checks.
-- [`docs/admin-session-runbook.md`](docs/admin-session-runbook.md) — pre-open
-  roster confirmation, open/freeze, pause/close, and aggregate review.
-- [`docs/accessibility-checklist.md`](docs/accessibility-checklist.md) — mobile
-  rail/table, Google access, keyboard picker, and empty states.
-- [`docs/diagrams/`](docs/diagrams/) — Mermaid sources for access, roster,
-  campaign state, ballot submission, role routes, and data model.
-- [`CHANGELOG.md`](CHANGELOG.md) — dated implementation and product decisions.
-
-## Current implementation status
-
-The mobile workbook, Google-only access, group-code onboarding, live group
-roster preview, frozen campaign targets, trusted Vercel route contracts,
-private resumable drafts, admin window controls, and privacy-safe aggregate path
-are implemented in the current branch. Existing historical campaign data is
-preserved; the new group-roster deployment uses the owner-configured campaign
-ID through environment configuration. Run the build, lint, and rendered tests
-before collecting real ballots.
+- [`PRODUCT.md`](PRODUCT.md) — product contract.
+- [`DESIGN.md`](DESIGN.md) — visual system.
+- [`docs/architecture.md`](docs/architecture.md) — trust boundary and routes.
+- [`docs/mvp-product-spec.md`](docs/mvp-product-spec.md) — requirements.
+- [`docs/firebase-setup.md`](docs/firebase-setup.md) — Firebase and Vercel setup.
+- [`docs/admin-session-runbook.md`](docs/admin-session-runbook.md) — running a session.
+- [`docs/accessibility-checklist.md`](docs/accessibility-checklist.md).
+- [`CHANGELOG.md`](CHANGELOG.md) — dated decisions.

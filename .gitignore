@@ -50,3 +50,6 @@ ui-debug.log*
 /.wrangler/
 /outputs/
 /work/
+
+# local agent settings
+/.claude/

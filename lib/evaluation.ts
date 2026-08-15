@@ -271,17 +271,18 @@ export function validateCampaignRubric(
  * The pinned ICpEP peer-voting rubric. The IDs are stable keys; labels/prompts
  * are editable campaign copy only before a campaign opens.
  */
+/** The ten supplied ICpEP criteria. This is the only copy in the codebase. */
 export const DEFAULT_RUBRIC_CRITERIA: RubricCriterion[] = [
-  ["attendance", "Attendance", "Attends required activities and is reliably present."],
-  ["presentation", "Presentation", "Presents ideas and updates clearly and confidently."],
-  ["participation", "Participation", "Participates constructively in committee work."],
-  ["respect", "Respect", "Treats fellow members with respect and professionalism."],
-  ["deadlines", "Meeting deadlines", "Meets agreed deadlines and communicates risks early."],
-  ["project-execution", "Project execution", "Translates plans into organised, effective delivery."],
-  ["report-writing", "Report writing", "Produces accurate, clear, and well-structured reports."],
-  ["leadership-initiative", "Leadership / initiative", "Takes ownership and starts useful work without being prompted."],
-  ["creative-approach", "Creative approach", "Applies practical, creative approaches to challenges."],
-  ["project-knowledge", "Project knowledge", "Understands the project goals, responsibilities, and current status."],
+  ["attendance", "Attendance at meetings", "Shows up to meetings."],
+  ["presentation", "Quality of meeting presentations", "Comes prepared and presents clearly."],
+  ["participation", "Participation in discussions", "Speaks up and adds something useful."],
+  ["respect", "Respect for others' opinions", "Disagrees without dismissing people."],
+  ["deadlines", "Meeting deadlines", "Delivers on time, or says early when they can't."],
+  ["project-execution", "Contribution to project execution", "Helps the group actually finish things."],
+  ["report-writing", "Contribution to report writing", "Pulls weight on reports and documentation."],
+  ["leadership-initiative", "Leadership and initiative", "Takes ownership without being asked."],
+  ["creative-approach", "Creative approach", "Brings workable ideas to problems."],
+  ["project-knowledge", "Knowledge of the project", "Knows the goals and where things stand."],
 ].map(([id, label, prompt], order) => ({ id, label, prompt, order, active: true, min: 1 as const, max: 10 as const }));
 
 /**

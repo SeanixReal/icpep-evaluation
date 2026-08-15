@@ -1,0 +1,174 @@
+"use client";
+
+import Image from "next/image";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { Icon } from "./icons";
+
+export function AccessView({
+  onGoogle,
+  busy,
+  error,
+}: {
+  onGoogle: () => void;
+  busy: boolean;
+  error: string;
+}) {
+  const [adminNote, setAdminNote] = useState(false);
+  return (
+    <main className="access" id="main-content">
+      <div className="access-card">
+        <div className="access-brand">
+          {/* Supplied club artwork is a local static identity asset. */}
+          <Image src="/brand/icpeplogo.jpg" alt="" width={36} height={36} priority />
+          <span>
+            <strong>ICpEP</strong>
+            <span>Member evaluation</span>
+          </span>
+        </div>
+        <h1>Sign in to score your group.</h1>
+        {error ? <p className="notice notice--error" role="alert" style={{ marginTop: 18 }}>{error}</p> : null}
+        <button className="google-btn" type="button" onClick={onGoogle} disabled={busy}>
+          <Image src="/brand/google-g-logo.png" alt="" width={18} height={18} />
+          {busy ? "Opening Google…" : "Continue with Google"}
+        </button>
+        <div className="access-foot">
+          <button className="link-quiet" type="button" onClick={() => setAdminNote((open) => !open)}>
+            Are you an admin?
+          </button>
+        </div>
+        {adminNote ? (
+          <p className="notice notice--info" style={{ marginTop: 12 }} role="status">
+            Sign in the same way. The console appears in your sidebar.
+          </p>
+        ) : null}
+      </div>
+    </main>
+  );
+}
+
+/**
+ * Entering a code is the job almost everyone has. Creating a group is the
+ * exception behind a link, so a new member is never asked to invent one.
+ */
+export function JoinGroupDialog({
+  needsName,
+  busy,
+  error,
+  onClose,
+  onJoin,
+  onCreate,
+}: {
+  needsName: boolean;
+  busy: boolean;
+  error: string;
+  onClose: () => void;
+  onJoin: (values: { fullName: string; joinCode: string }) => void;
+  onCreate: (values: { fullName: string; groupName: string }) => void;
+}) {
+  const [mode, setMode] = useState<"join" | "create">("join");
+  const [fullName, setFullName] = useState("");
+  const [joinCode, setJoinCode] = useState("");
+  const [groupName, setGroupName] = useState("");
+  const firstFieldRef = useRef<HTMLInputElement>(null);
+  const creating = mode === "create";
+
+  useEffect(() => {
+    firstFieldRef.current?.focus();
+  }, [mode]);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  const submit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (creating) onCreate({ fullName, groupName });
+    else onJoin({ fullName, joinCode });
+  };
+
+  return (
+    <div className="dialog-backdrop" role="presentation" onMouseDown={(event) => {
+      if (event.target === event.currentTarget) onClose();
+    }}>
+      <div className="dialog" role="dialog" aria-modal="true" aria-labelledby="join-title">
+        <div className="dialog-head">
+          <div>
+            <h2 id="join-title">{creating ? "Create a group" : "Join a group"}</h2>
+            {creating ? <p>You lead it and share the code.</p> : null}
+          </div>
+          <button className="btn btn--ghost btn--sm" type="button" onClick={onClose} aria-label="Close">
+            <Icon name="close" size={16} />
+          </button>
+        </div>
+        <form onSubmit={submit}>
+          <div className="dialog-body">
+            {error ? <p className="notice notice--error" role="alert">{error}</p> : null}
+            {needsName ? (
+              <label className="field">
+                <span>Your full name</span>
+                <input
+                  ref={creating ? undefined : firstFieldRef}
+                  className="input"
+                  required
+                  minLength={3}
+                  maxLength={120}
+                  autoComplete="name"
+                  value={fullName}
+                  onChange={(event) => setFullName(event.target.value)}
+                  placeholder="Jamie Dela Cruz"
+                />
+                <small>First and last name.</small>
+              </label>
+            ) : null}
+            {creating ? (
+              <label className="field">
+                <span>Group name</span>
+                <input
+                  ref={firstFieldRef}
+                  className="input"
+                  required
+                  maxLength={120}
+                  value={groupName}
+                  onChange={(event) => setGroupName(event.target.value)}
+                  placeholder="Publicity Committee"
+                />
+              </label>
+            ) : (
+              <label className="field">
+                <span>Group code</span>
+                <input
+                  ref={needsName ? undefined : firstFieldRef}
+                  className="input input--code"
+                  required
+                  autoComplete="off"
+                  spellCheck={false}
+                  value={joinCode}
+                  onChange={(event) => setJoinCode(event.target.value.toUpperCase())}
+                  placeholder="ABCD-2345"
+                />
+              </label>
+            )}
+            <button
+              className="link-quiet"
+              type="button"
+              style={{ justifySelf: "start" }}
+              onClick={() => setMode(creating ? "join" : "create")}
+            >
+              {creating ? "Have a code? Join a group" : "No code? Create a group"}
+            </button>
+          </div>
+          <div className="dialog-foot">
+            <button className="btn" type="button" onClick={onClose}>Cancel</button>
+            <button className="btn btn--primary" type="submit" disabled={busy}>
+              {busy ? (creating ? "Creating…" : "Joining…") : creating ? "Create group" : "Join group"}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}

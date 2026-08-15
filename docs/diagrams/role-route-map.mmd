@@ -1,7 +1,7 @@
 flowchart LR
   VISITOR[Anonymous visitor] --> ACCESS[Continue with Google]
   ACCESS --> AUTH[Firebase Google Auth token]
-  AUTH --> ONBOARD[POST /api/onboard\ndisplayName + groupCode]
+  AUTH --> ONBOARD[POST /api/groups/join\njoinCode + displayName]
   ONBOARD --> MEMBER[Group member\nPII-free roster entry]
   MEMBER --> ROSTER[Read live/frozen group roster]
   ROSTER --> DRAFT[Firestore Rules\nown draft writes]

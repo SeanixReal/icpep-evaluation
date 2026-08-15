@@ -2,33 +2,33 @@
 version: 1
 slug: "app-page-tsx"
 primary_target: "app/page.tsx"
-related_targets: ["app/globals.css"]
+related_targets: ["app/globals.css","app/components/evaluate.tsx"]
 ---
 
-# Voter and admin application surface
+# Member and leader application surface
 
-- **Scope / mode:** `app/page.tsx`, Operate, mobile-first.
-- **Audience / job:** ICpEP group members score every frozen roster person
-  quickly; administrators confirm the group roster, freeze it on open, and view
-  aggregates.
-- **Primary task:** move through a horizontally paged member workbook, review
-  ten default-10 criteria in a table, adjust scores with a 1–10 wheel, save,
-  and submit one confidential ballot.
-- **Content:** exact supplied ten-criterion rubric; post-Google full-name and
-  group-code onboarding; roster preview and frozen campaign roster. Production
-  UI contains no fixture, environment, database, or developer-status labels.
-- **Chosen composition:** Here-reference utility shell adapted to ICpEP: Inter,
-  white/85 elevated surfaces, navy hero, compact uppercase metadata, and 16–24px
-  radii. North star: `.impeccable/mocks/glass-workbook-compact.png` plus the
-  Here reference `src/index.css`, `Header.tsx`, and `Home.tsx`.
-- **Memorable moment:** tapping a score raises an inline glass wheel without
-  losing the table or member context; swiping advances the workbook sheet.
-- **Component grammar:** 12–16px glass surfaces, one-pixel white/steel seams,
-  soft offset depth, dense 15–16px table text, 44px score cells, fixed score
-  column, horizontal member rail, solid fallback under reduced transparency.
-- **Implementation inventory:** logo = supplied raster; Google mark = official
-  standard-color local asset; app/table/member rail/roster = semantic HTML/CSS;
-  wheel = accessible select plus +/- controls; member slide = CSS scroll snap
-  and buttons; icons = consistent inline geometry; background = CSS color/light
-  fields; no campaign header imagery.
-- **Unresolved:** production group member names and campaign data.
+- **Scope / mode:** `app/page.tsx` and `app/components/*`, Operate, mobile-first.
+- **Audience / job:** ICpEP members score the people in each group they belong
+  to; group leaders run their own group's evaluation; admins cover every group
+  and the club-wide roster.
+- **Primary task:** open a group, work through the roster person by person on a
+  ten-row 1–10 sheet, review, submit one confidential ballot.
+- **Content:** the ten supplied criteria; group codes; roster and frozen
+  campaign targets; club-wide officers. No fixture, environment, or developer
+  labels ship.
+- **Chosen direction:** the category standard played straight, at Linear/Vercel
+  craft level. Persistent sidebar of the member's groups, one group in the main
+  column, admin as a claim-gated sidebar entry rather than a tab. Signed-out
+  visitors see only the Google door plus a small "Are you an admin?"
+  disclosure. Neutral two-theme token set, one typeface (Archivo), hairline
+  borders instead of glass, tables as the primary content.
+- **Memorable moment:** the sheet slides between people while the person rail
+  keeps the whole group in view; a leader opens their own evaluation from
+  inside the group they are scoring.
+- **Component grammar:** 12px panels, 8px controls, 44px primary targets, 1px
+  `--line` seams, shadow only on the mobile rail and dialogs, tabular numerals
+  everywhere a score or count appears.
+- **Copy rule:** say the thing and stop. No sentence that restates the control
+  beside it; errors name the problem and the fix.
+- **Unresolved:** production group names and campaign data; whether leadership
+  should be transferable between members.
