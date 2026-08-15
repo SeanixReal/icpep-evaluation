@@ -575,7 +575,7 @@ export async function updateCampaignState(
   });
 }
 
-export async function renameCurrentProfile(displayName: string): Promise<{ displayName: string }> {
+export async function renameCurrentProfile(displayName: string): Promise<{ displayName: string; created: boolean }> {
   const user = requireCurrentUser();
   const validation = validateOnboarding({
     fullName: displayName,
@@ -585,7 +585,7 @@ export async function renameCurrentProfile(displayName: string): Promise<{ displ
   if (!validation.ok || !validation.value) {
     throw new Error(validation.errors.fullName ?? "Enter your first and last name.");
   }
-  return authenticatedJsonRequest<{ displayName: string }>("/api/profile", {
+  return authenticatedJsonRequest<{ displayName: string; created: boolean }>("/api/profile", {
     displayName: validation.value.fullName,
   });
 }

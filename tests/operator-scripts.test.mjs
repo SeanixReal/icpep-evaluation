@@ -325,3 +325,22 @@ test("the avatar keeps its own layout inside the sidebar user block", async () =
   assert.match(css, /\.rail-user div span \{[\s\S]*?display: block/);
   assert.match(css, /\.avatar \{[\s\S]*?display: grid; place-items: center/);
 });
+
+test("naming yourself is its own required step, not a side effect of joining", async () => {
+  const profile = await source("app/api/profile/route.ts");
+  const page = await source("app/page.tsx");
+  const access = await source("app/components/access.tsx");
+
+  // The route used to refuse until a group existed, which made "who are you"
+  // depend on "which group are you in".
+  assert.doesNotMatch(profile, /Finish joining or creating a group before renaming/);
+  assert.match(profile, /created = !profileSnapshot\.exists/);
+  assert.match(profile, /transaction\.set\(profileRef, \{[\s\S]*?role: "member"/);
+  // A brand-new profile has no roster copies to fan out to.
+  assert.match(profile, /if \(created\) return NextResponse\.json/);
+
+  // The app does not open without a name.
+  assert.match(page, /if \(!hasProfile\) \{[\s\S]*?<NameYourselfView/);
+  assert.match(access, /export function NameYourselfView/);
+  assert.match(access, /required\s*\n\s*minLength=\{3\}/);
+});
