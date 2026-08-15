@@ -77,9 +77,12 @@ test("events isolate reusable group campaigns and deduplicate officer ballots by
   assert.match(results, /if \(!unique\.has\(candidate\.uid\)\) unique\.set\(candidate\.uid, candidate\)/);
   assert.match(results, /overallMean/);
   assert.match(results, /minimumRespondents/);
+  assert.match(results, /const criterionSuppressed = scores\.length < minimumRespondents/);
+  assert.match(results, /respondentCount: criterionSuppressed \? null : scores\.length/);
   assert.match(state, /Select an event before opening this evaluation/);
   assert.match(state, /positionTitle/);
   assert.match(selection, /codeCampaignId/);
+  assert.match(selection, /timestampMillis\(rubricSource\.endsAt\)/);
 });
 
 test("rename routes update reusable records without rewriting frozen targets", async () => {
@@ -90,6 +93,8 @@ test("rename routes update reusable records without rewriting frozen targets", a
   assert.doesNotMatch(profile, /campaigns\//);
   assert.match(group, /requireAdminOrGroupOwner/);
   assert.match(group, /groupName: name/);
+  assert.match(group, /db\.bulkWriter\(\)/);
+  assert.ok(group.indexOf("db.bulkWriter()") > group.indexOf("db.runTransaction"));
   assert.doesNotMatch(group, /targets/);
 });
 

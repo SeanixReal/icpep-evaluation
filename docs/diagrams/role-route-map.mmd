@@ -21,7 +21,7 @@ flowchart LR
   STATE --> FREEZE[Open = freeze active group roster]
   ADMIN --> RESULTS[GET /api/campaigns/:id/results]
   ADMIN --> EVENT_RESULTS[GET /api/events/:eventId/results]
-  EVENT_RESULTS --> DEDUPE[One UID per event<br/>criterion + overall averages]
+  EVENT_RESULTS --> DEDUPE[One UID per event<br/>criterion + overall averages<br/>each criterion independently k-suppressed]
   RESULTS --> SAFE[Threshold-suppressed aggregates]
   VERCEL[Next/Vercel Hobby route handlers] --> ONBOARD
   VERCEL --> SUBMIT

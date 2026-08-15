@@ -135,13 +135,21 @@ export async function GET(request: Request, context: RouteContext): Promise<Next
           ? null
           : person.allScores.reduce((sum, score) => sum + score, 0) / person.allScores.length,
         suppressed,
-        criteria: [...person.criterionScores.entries()].map(([criterionId, scores]) => ({
-          criterionId,
-          label: person.criterionLabels.get(criterionId) ?? criterionId,
-          respondentCount: suppressed ? null : scores.length,
-          mean: suppressed || scores.length === 0 ? null : scores.reduce((sum, score) => sum + score, 0) / scores.length,
-          suppressed,
-        })).sort((left, right) => left.label.localeCompare(right.label)),
+        criteria: [...person.criterionScores.entries()].map(([criterionId, scores]) => {
+          // Different groups may use different criterion IDs. Suppress each
+          // criterion by its own respondents, not the person's pooled voter
+          // count, so a group-specific row can never expose a small slice.
+          const criterionSuppressed = scores.length < minimumRespondents;
+          return {
+            criterionId,
+            label: person.criterionLabels.get(criterionId) ?? criterionId,
+            respondentCount: criterionSuppressed ? null : scores.length,
+            mean: criterionSuppressed
+              ? null
+              : scores.reduce((sum, score) => sum + score, 0) / scores.length,
+            suppressed: criterionSuppressed,
+          };
+        }).sort((left, right) => left.label.localeCompare(right.label)),
       };
     }).sort((left, right) => left.displayName.localeCompare(right.displayName));
 

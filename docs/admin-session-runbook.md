@@ -61,7 +61,8 @@ authorization, and roster freezing.
    `GET /api/events/<eventId>/results`.
 3. Confirm aggregates are target/criterion only, groups/slices below `k=5` submitted ballots are
    suppressed. Event officer results count one ballot per Firebase UID across
-   groups and return no email, UID, roster row, or raw score array.
+   groups, suppress every criterion independently by its own respondent count,
+   and return no email, UID, roster row, or raw score array.
    A reusable group switching to another event must not remove this campaign's
    history; participation comes from its frozen eligible count, drafts, and
    ballots rather than the group's current campaign pointer.

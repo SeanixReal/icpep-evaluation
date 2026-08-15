@@ -19,7 +19,7 @@ erDiagram
   EVENT { string id PK string title boolean active }
   GROUP_MEMBER { string uid PK string displayName string position boolean active string joinedAt string joinedByCodeId }
   JOIN_CODE { string id PK string campaignId string groupId boolean active string expiresAt }
-  CAMPAIGN { string id PK string status string groupId string eventId string rosterFrozenAt int rosterVersion int rubricVersion int minRespondents }
+  CAMPAIGN { string id PK string status string groupId string eventId string endsAt string rosterFrozenAt int rosterVersion int rubricVersion int minRespondents }
   CAMPAIGN_TARGET { string id PK string displayName string position string customTitle int order boolean active }
   DRAFT { string uid PK string campaignId string state json answers json touchedScoreKeys }
   BALLOT { string uid PK string campaignId string rubricVersion json answers string submittedAt }

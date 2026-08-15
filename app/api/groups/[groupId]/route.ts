@@ -32,25 +32,32 @@ export async function POST(request: Request, context: RouteContext): Promise<Nex
       if (!groupSnapshot.exists) notFound();
       const group = groupSnapshot.data() ?? {};
       requireAdminOrGroupOwner(token, group.ownerUid);
-      const [memberSnapshot, codeSnapshot] = await Promise.all([
-        transaction.get(db.collection(`committees/${groupId}/members`)),
-        transaction.get(db.collection("joinCodes").where("committeeId", "==", groupId)),
-      ]);
-
       transaction.update(groupRef, { name, updatedAt: FieldValue.serverTimestamp() });
-      memberSnapshot.docs.forEach((member) => {
-        transaction.set(db.doc(`users/${member.id}/memberships/${groupId}`), {
-          groupName: name,
-          updatedAt: FieldValue.serverTimestamp(),
-        }, { merge: true });
-      });
-      codeSnapshot.docs.forEach((code) => {
-        transaction.update(code.ref, {
-          label: `${name} join code`,
-          updatedAt: FieldValue.serverTimestamp(),
-        });
-      });
     });
+
+    // The group document is authoritative. Fan out denormalized labels after
+    // that fixed-size transaction so a supported 1,000-member roster cannot
+    // exceed Firestore's 500-write transaction limit. A retry is idempotent.
+    const [memberSnapshot, codeSnapshot] = await Promise.all([
+      db.collection(`committees/${groupId}/members`).get(),
+      db.collection("joinCodes").where("committeeId", "==", groupId).get(),
+    ]);
+    const writer = db.bulkWriter();
+    const fanoutWrites: Promise<unknown>[] = [];
+    memberSnapshot.docs.forEach((member) => {
+      fanoutWrites.push(writer.set(db.doc(`users/${member.id}/memberships/${groupId}`), {
+        groupName: name,
+        updatedAt: FieldValue.serverTimestamp(),
+      }, { merge: true }));
+    });
+    codeSnapshot.docs.forEach((code) => {
+      fanoutWrites.push(writer.update(code.ref, {
+        label: `${name} join code`,
+        updatedAt: FieldValue.serverTimestamp(),
+      }));
+    });
+    await writer.close();
+    await Promise.all(fanoutWrites);
 
     return NextResponse.json({ id: groupId, name });
   } catch (error) {

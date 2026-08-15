@@ -8,6 +8,7 @@ import {
   eventCampaignId,
   isActiveJoinCode,
   safeId,
+  timestampMillis,
   validPosition,
 } from "../../../../../../lib/server/domain";
 import {
@@ -113,6 +114,7 @@ export async function POST(request: Request, context: RouteContext): Promise<Nex
           minRespondents: Number.isInteger(rubricSource.minRespondents) && Number(rubricSource.minRespondents) >= 5
             ? rubricSource.minRespondents
             : 5,
+          ...(timestampMillis(rubricSource.endsAt) == null ? {} : { endsAt: rubricSource.endsAt }),
           rosterVersion: 1,
           status: "draft",
           manualOverride: null,

@@ -34,8 +34,11 @@ Vercel Function usage is metered separately.
   campaign cannot be selected. The fixed-size campaign/group mutation commits
   transactionally; retryable BulkWriter fan-out then refreshes current-view
   hints for any roster size without consuming the transaction write ceiling.
+  A valid source-campaign `endsAt` is inherited by a newly created event
+  campaign, so selecting an event cannot silently remove its closing deadline.
 - `POST /api/groups/[groupId]` — leader/admin rename; updates membership and
-  code labels without rewriting frozen targets.
+  code labels without rewriting frozen targets. The authoritative group name
+  commits first, followed by idempotent BulkWriter label fan-out.
 - `GET /api/groups/[groupId]/invite` — leader/admin; returns only the currently
   active, unexpired code so historical membership metadata is never reshared.
 - `POST /api/profile` — self rename; updates the private profile and reusable
@@ -58,7 +61,8 @@ Vercel Function usage is metered separately.
   submission progress only.
 - `GET /api/events/[eventId]/results` — admin-only; pools global-officer rows,
   accepts only the earliest submitted ballot per Firebase UID for that event,
-  and returns suppressed criterion and overall averages.
+  and returns suppressed criterion and overall averages. Every criterion applies
+  the threshold to its own respondent count even when group rubrics differ.
 
 ## 3. Domain model
 

@@ -37,6 +37,13 @@ verified in the running app.
 - Group and event lists refresh when a leader opens a group, invite fragments
   remount the join dialog reliably, and joins resolve the group's current event
   campaign rather than treating an older invite pointer as authoritative.
+- Group renames now commit the authoritative name first and update membership
+  and invite labels through retryable bulk writes, so large supported rosters do
+  not exceed Firestore's transaction limit.
+- Global-officer event results apply the five-respondent privacy threshold to
+  every criterion independently, including when groups use different rubric
+  IDs. Event campaigns also inherit a valid configured closing deadline from
+  their source campaign.
 
 ### Verified
 
