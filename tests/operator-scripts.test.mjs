@@ -344,3 +344,21 @@ test("naming yourself is its own required step, not a side effect of joining", a
   assert.match(access, /export function NameYourselfView/);
   assert.match(access, /required\s*\n\s*minLength=\{3\}/);
 });
+
+test("desktop scoring is typed, touch scoring stays a swipe", async () => {
+  const evaluate = await source("app/components/evaluate.tsx");
+  const shell = await source("app/components/shell.tsx");
+  const css = await source("app/globals.css");
+
+  // A swipe track is a touch idiom; with a mouse it is a scroll region you
+  // have to nudge rather than a number you can just type.
+  assert.match(shell, /\(min-width: 901px\) and \(pointer: fine\)/);
+  assert.match(evaluate, /if \(finePointer\) \{/);
+  assert.match(evaluate, /type="number"/);
+  assert.match(evaluate, /min=\{1\}[\s\S]*?max=\{10\}/);
+  // A half-typed entry must never write a score.
+  assert.match(evaluate, /!Number\.isInteger\(parsed\) \|\| parsed < 1 \|\| parsed > 10/);
+  // The swipe track survives for touch.
+  assert.match(evaluate, /className="score-scroller-track"/);
+  assert.match(css, /\.score-input-field \{/);
+});

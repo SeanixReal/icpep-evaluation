@@ -208,6 +208,8 @@ export interface AdminUserList {
    * placeholders. The directory itself still comes back.
    */
   accessUnavailable: boolean;
+  /** Firebase error code explaining why Auth could not be read. */
+  accessErrorCode?: string;
 }
 
 export interface AdminProfile {

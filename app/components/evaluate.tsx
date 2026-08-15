@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Icon } from "./icons";
-import { initials } from "./shell";
+import { initials, useFinePointer } from "./shell";
 import { DEFAULT_SCORE } from "../../lib/evaluation";
 import type {
   BallotAnswers,
@@ -574,8 +574,19 @@ function ScoreScroller({
   onCommit: (score: number) => void;
 }) {
   const [draft, setDraft] = useState(value);
+  const [typed, setTyped] = useState(String(value));
+  const finePointer = useFinePointer();
   const scrollerRef = useRef<HTMLDivElement>(null);
   const settleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Adjusted during render rather than in an effect: syncing committed state
+  // back into the field from useEffect triggers a second render pass every
+  // time a score is saved.
+  const [lastValue, setLastValue] = useState(value);
+  if (value !== lastValue) {
+    setLastValue(value);
+    setTyped(String(value));
+  }
 
   useEffect(() => {
     const scroller = scrollerRef.current;
@@ -618,6 +629,48 @@ function ScoreScroller({
     }
     select(closestScore);
   };
+
+  /**
+   * Typing beats dragging when there is a keyboard. The value still clamps to
+   * 1-10 and only commits once it is a whole number in range, so a half-typed
+   * entry never writes a score.
+   */
+  const commitTyped = (raw: string) => {
+    const parsed = Number(raw);
+    if (!Number.isInteger(parsed) || parsed < 1 || parsed > 10) {
+      setTyped(String(draft));
+      return;
+    }
+    setDraft(parsed);
+    if (parsed !== value) onCommit(parsed);
+  };
+
+  if (finePointer) {
+    return (
+      <div className={changed ? "score-input score-input--changed" : "score-input"}>
+        <input
+          className="input score-input-field"
+          type="number"
+          inputMode="numeric"
+          min={1}
+          max={10}
+          step={1}
+          aria-label={label}
+          disabled={disabled}
+          value={typed}
+          onChange={(event) => setTyped(event.target.value)}
+          onBlur={(event) => commitTyped(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") {
+              event.preventDefault();
+              commitTyped((event.target as HTMLInputElement).value);
+            }
+          }}
+        />
+        <span className="score-input-scale" aria-hidden="true">/ 10</span>
+      </div>
+    );
+  }
 
   return (
     <div className={changed ? "score-scroller score-scroller--changed" : "score-scroller"}>

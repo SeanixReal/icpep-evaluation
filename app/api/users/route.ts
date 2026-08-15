@@ -55,6 +55,7 @@ export async function GET(request: Request): Promise<NextResponse> {
       .map((snapshot) => [snapshot.id, snapshot.data() ?? {}]));
     const authById = new Map<string, UserRecord>();
     let accessUnavailable = false;
+    let accessErrorCode = "";
     try {
       let pageToken: string | undefined;
       do {
@@ -64,10 +65,15 @@ export async function GET(request: Request): Promise<NextResponse> {
         }
         pageToken = page.pageToken;
       } while (pageToken && authById.size < USER_LIMIT);
-    } catch {
-      // Deliberately no detail in the log: identity values are the thing being
-      // protected. Fall back to profiles so the directory still lists someone.
-      console.error("users route: auth listing unavailable");
+    } catch (error) {
+      // The error code says why (a missing IAM role reads as
+      // auth/insufficient-permission) and names nobody, so it is safe to
+      // report. Without it an administrator is told only that something is
+      // wrong, which is the position this route was in.
+      accessErrorCode = typeof (error as { code?: unknown })?.code === "string"
+        ? (error as { code: string }).code
+        : "unknown";
+      console.error(`users route: auth listing unavailable (${accessErrorCode})`);
       accessUnavailable = true;
     }
 
@@ -132,7 +138,8 @@ export async function GET(request: Request): Promise<NextResponse> {
     }).sort((left, right) => left.displayName.localeCompare(right.displayName, undefined, { sensitivity: "base" }) ||
       left.uid.localeCompare(right.uid));
 
-    const payload: AdminUserList = { users, truncated, accessUnavailable };
+    const payload: AdminUserList = { users, truncated, accessUnavailable,
+      ...(accessErrorCode ? { accessErrorCode } : {}) };
     return NextResponse.json(payload);
   } catch (error) {
     return sendError(error, "users route");
