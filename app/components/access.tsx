@@ -36,6 +36,84 @@ export function AccessView({
 }
 
 /**
+ * The first thing a new account is asked, before anything else.
+ *
+ * A name used to arrive as a side effect of joining a group, so anyone who
+ * signed in without a code had no way to identify themselves and no way
+ * forward. Naming yourself is its own step now, and a required one: every
+ * roster, every score sheet and every result reads by name, so an account
+ * without one cannot take part.
+ */
+export function NameYourselfView({
+  email,
+  busy,
+  error,
+  onSave,
+  onSignOut,
+}: {
+  email: string;
+  busy: boolean;
+  error: string;
+  onSave: (fullName: string) => void;
+  onSignOut: () => void;
+}) {
+  const [fullName, setFullName] = useState("");
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    inputRef.current?.focus();
+  }, []);
+
+  return (
+    <main className="access" id="main-content">
+      <div className="access-card">
+        <div className="access-brand">
+          {/* Supplied club artwork is a local static identity asset. */}
+          <Image src="/brand/icpeplogo.jpg" alt="" width={36} height={36} priority />
+          <span>
+            <strong>ICpEP</strong>
+            <span>Member evaluation</span>
+          </span>
+        </div>
+        <h1>What&apos;s your name?</h1>
+        <p>This is how you appear on your group&apos;s roster and score sheets.</p>
+        {error ? <p className="notice notice--error" role="alert" style={{ marginTop: 18 }}>{error}</p> : null}
+        <form
+          style={{ display: "grid", gap: 14, marginTop: 22 }}
+          onSubmit={(event) => {
+            event.preventDefault();
+            onSave(fullName);
+          }}
+        >
+          <label className="field">
+            <span>Your full name</span>
+            <input
+              ref={inputRef}
+              className="input"
+              required
+              minLength={3}
+              maxLength={120}
+              autoComplete="name"
+              value={fullName}
+              onChange={(event) => setFullName(event.target.value)}
+              placeholder="Jamie Dela Cruz"
+            />
+            <small>First and last name.</small>
+          </label>
+          <button className="btn btn--primary btn--block" type="submit" disabled={busy}>
+            {busy ? "Saving…" : "Continue"}
+          </button>
+        </form>
+        <div className="access-foot">
+          <span>{email}</span>
+          <button className="link-quiet" type="button" onClick={onSignOut}>Sign out</button>
+        </div>
+      </div>
+    </main>
+  );
+}
+
+/**
  * Entering a code is the job almost everyone has. Creating a group is the
  * exception behind a link, so a new member is never asked to invent one.
  */

@@ -9,6 +9,7 @@ export type AnalyticsEvent =
   | "group_joined"
   | "group_renamed"
   | "profile_renamed"
+  | "profile_named"
   | "event_created"
   | "event_selected"
   | "evaluation_opened"

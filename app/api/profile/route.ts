@@ -4,7 +4,6 @@ import { validateOnboarding } from "../../../lib/evaluation";
 import { getAdminDb } from "../../../lib/server/admin";
 import { safeId } from "../../../lib/server/domain";
 import {
-  ApiError,
   badRequest,
   readJsonObject,
   requireGoogleIdentity,
@@ -14,7 +13,16 @@ import {
 
 export const runtime = "nodejs";
 
-/** Rename the signed-in account and every reusable group roster copy. */
+/**
+ * Set the signed-in account's name, creating the profile if this is the first
+ * time, and carry the name into every reusable group roster copy.
+ *
+ * Naming yourself used to be impossible until you had joined or created a
+ * group, because the join API was the only thing that wrote a profile. That
+ * made "who are you" a side effect of "which group are you in", so anyone who
+ * signed in without a code was stuck with no way forward and no name — and was
+ * invisible to administrators, since the directory had nothing to list.
+ */
 export async function POST(request: Request): Promise<NextResponse> {
   try {
     const token = await verifyBearerToken(request);
@@ -32,12 +40,28 @@ export async function POST(request: Request): Promise<NextResponse> {
 
     const db = getAdminDb();
     const profileRef = db.doc(`users/${token.uid}`);
+    let created = false;
     await db.runTransaction(async (transaction) => {
       const profileSnapshot = await transaction.get(profileRef);
-      if (!profileSnapshot.exists) throw new ApiError(409, "Finish joining or creating a group before renaming your account.");
-
+      created = !profileSnapshot.exists;
+      if (created) {
+        // Same shape the join API writes, minus the group pointers: this
+        // account has an identity and a name, and no group yet.
+        transaction.set(profileRef, {
+          displayName,
+          email,
+          role: "member",
+          authProvider: "google.com",
+          ...(typeof token.picture === "string" && token.picture ? { photoURL: token.picture } : {}),
+          createdAt: FieldValue.serverTimestamp(),
+          updatedAt: FieldValue.serverTimestamp(),
+        });
+        return;
+      }
       transaction.update(profileRef, { displayName, updatedAt: FieldValue.serverTimestamp() });
     });
+
+    if (created) return NextResponse.json({ displayName, created });
 
     // The private profile is authoritative. Resolve existing roster copies in
     // bounded read chunks, then update them outside the transaction so an
@@ -58,7 +82,7 @@ export async function POST(request: Request): Promise<NextResponse> {
     await writer.close();
     await Promise.all(fanoutWrites);
 
-    return NextResponse.json({ displayName });
+    return NextResponse.json({ displayName, created });
   } catch (error) {
     return sendError(error, "profile rename route");
   }

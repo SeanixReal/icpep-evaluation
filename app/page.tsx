@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AccessView, JoinGroupDialog, ShareInviteDialog } from "./components/access";
+import { AccessView, JoinGroupDialog, NameYourselfView, ShareInviteDialog } from "./components/access";
 import { AdminConsole, type AdminResults } from "./components/admin";
 import {
   DonePanel,
@@ -557,6 +557,22 @@ export default function Home() {
     }
   };
 
+  const handleSaveName = async (fullName: string) => {
+    setProfileBusy(true);
+    setAccessError("");
+    try {
+      const saved = await renameCurrentProfile(fullName);
+      setProfileName(saved.displayName);
+      setHasProfile(true);
+      captureAnalytics("profile_named");
+      setMemberships(await listMyGroups());
+    } catch (error) {
+      setAccessError(friendlyError(error, "That name wasn't saved."));
+    } finally {
+      setProfileBusy(false);
+    }
+  };
+
   const handleToggleJoinCode = async (active: boolean) => {
     if (!activeGroupId) return;
     setLeaderBusy(true);
@@ -721,6 +737,22 @@ export default function Home() {
     // either way, and a disabled "Opening Google…" on first paint reads as if
     // something is already happening.
     return <AccessView onGoogle={handleGoogle} busy={accessBusy} error={accessError} />;
+  }
+
+  // Signing in proves who the account is; it does not say who the person is.
+  // Every roster and score sheet reads by name, so the app does not open
+  // until there is one. This is also the only way an account without a group
+  // can exist at all, which is what makes it visible to administrators.
+  if (!hasProfile) {
+    return (
+      <NameYourselfView
+        email={authUser.email}
+        busy={profileBusy}
+        error={accessError}
+        onSave={(fullName) => void handleSaveName(fullName)}
+        onSignOut={handleSignOut}
+      />
+    );
   }
 
   const status = statusChip(campaignState);
