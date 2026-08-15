@@ -288,6 +288,30 @@ export const DEFAULT_RUBRIC_CRITERIA: RubricCriterion[] = [
 ].map(([id, label, prompt], order) => ({ id, label, prompt, order, active: true, min: 1 as const, max: 10 as const }));
 
 /**
+ * The score every cell starts on before anyone touches it.
+ *
+ * Sitting at the top of the scale made the picker look like a number box:
+ * there was nothing to the right of the starting value, so the swipe had no
+ * visible room to move into. Starting mid-scale puts numbers on both sides,
+ * which is what makes it read as a scale you drag.
+ */
+export const DEFAULT_SCORE = 7;
+
+/**
+ * Written onto a draft so a stored answer map can always be read back against
+ * the baseline it was created with. Drafts started under the old top-of-scale
+ * default carry `explicit-score-10` and stay valid.
+ */
+export const DEFAULT_SCORE_POLICY = `explicit-score-${DEFAULT_SCORE}` as const;
+export const LEGACY_DEFAULT_SCORE_POLICIES = ["explicit-score-10"] as const;
+
+/** Every policy a draft may legitimately carry, current or historical. */
+export const ACCEPTED_DEFAULT_SCORE_POLICIES: readonly string[] = [
+  DEFAULT_SCORE_POLICY,
+  ...LEGACY_DEFAULT_SCORE_POLICIES,
+];
+
+/**
  * Explicitly initialise every active target/criterion cell for a new draft.
  * The value is persisted by the client; server rules still require every
  * submitted cell to be an integer 1–10 and never infer a missing value.
@@ -295,7 +319,7 @@ export const DEFAULT_RUBRIC_CRITERIA: RubricCriterion[] = [
 export function createDefaultBallotAnswers(
   targets: readonly CampaignTarget[],
   criteria: readonly RubricCriterion[],
-  defaultScore = 10,
+  defaultScore: number = DEFAULT_SCORE,
 ): BallotAnswers {
   if (!Number.isInteger(defaultScore) || defaultScore < 1 || defaultScore > 10) {
     throw new RangeError("defaultScore must be an integer from 1 to 10.");

@@ -226,7 +226,9 @@ service cloud.firestore {
         data.rubricVersion == campaign(campaignId).data.rubricVersion &&
         data.startedAt is timestamp &&
         data.updatedAt == request.time &&
-        data.defaultInitializationPolicy == 'explicit-score-10' &&
+        // Drafts started before the default moved down the scale carry the
+        // old policy and stay valid; only these two values are ever accepted.
+        data.defaultInitializationPolicy in ['explicit-score-7', 'explicit-score-10'] &&
         data.defaultInitializationVersion == '1' &&
         data.defaultInitializedAt is timestamp &&
         data.untouchedDefaultCount is int && data.untouchedDefaultCount >= 0 &&

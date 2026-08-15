@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Icon } from "./icons";
+import { DEFAULT_SCORE } from "../../lib/evaluation";
 import type {
   BallotAnswers,
   CampaignStatus,
@@ -498,7 +499,7 @@ export function ScoreSheet({
             <p>{targetTitle(target)} · person {targetIndex + 1} of {targets.length}</p>
           </div>
           <span className={changedHere ? "chip chip--accent" : "chip"}>
-            {changedHere ? `${changedHere} changed` : "All 10s"}
+            {changedHere ? `${changedHere} changed` : `All ${DEFAULT_SCORE}s`}
           </span>
         </div>
 
@@ -513,14 +514,14 @@ export function ScoreSheet({
           </thead>
           <tbody>
             {criteria.map((criterion, index) => {
-              const score = answers[target.id]?.[criterion.id] ?? 10;
+              const score = answers[target.id]?.[criterion.id] ?? DEFAULT_SCORE;
               const isChanged = changed.has(scoreKey(target.id, criterion.id));
               return (
                 <tr key={criterion.id}>
                   <td>{index + 1}</td>
                   <th scope="row">
                     {criterion.label}
-                    {isChanged ? <small className="changed-note">changed from 10</small> : null}
+                    {isChanged ? <small className="changed-note">changed from {DEFAULT_SCORE}</small> : null}
                   </th>
                   <td>
                     <ScoreScroller
@@ -619,6 +620,10 @@ function ScoreScroller({
 
   return (
     <div className={changed ? "score-scroller score-scroller--changed" : "score-scroller"}>
+      {/* The frosted track is its own element: backdrop-filter and the edge
+          mask fight when they share one box, and the mask is what signals
+          there is more scale to swipe into. */}
+      <div className="score-scroller-track">
       <div
         ref={scrollerRef}
         className="score-scroller-window"
@@ -670,6 +675,7 @@ function ScoreScroller({
           </button>
         ))}
       </div>
+      </div>
       <output aria-live="polite">{draft}</output>
     </div>
   );
@@ -716,7 +722,7 @@ export function ReviewPanel({
           <table className="table score-table">
             <tbody>
               {criteria.map((criterion, index) => {
-                const score = answers[target.id]?.[criterion.id] ?? 10;
+                const score = answers[target.id]?.[criterion.id] ?? DEFAULT_SCORE;
                 const isChanged = changed.has(scoreKey(target.id, criterion.id));
                 return (
                   <tr key={criterion.id}>

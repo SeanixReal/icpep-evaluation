@@ -65,7 +65,7 @@ test("groups, scoring, and admin controls exist in the client surface", async ()
   // The internal collection keeps its name, so only visible copy is asserted.
   assert.match(source, /Submit evaluation/i);
   assert.match(source, /<h1>Evaluation submitted<\/h1>/i);
-  assert.match(source, /All 10s|changed from 10/i);
+  assert.match(source, /All \$\{DEFAULT_SCORE\}s|changed from \{DEFAULT_SCORE\}/);
 
   // A group leader runs their own group without an administrator. Creating a
   // group is the exception behind a link, not a step every member is asked for.
