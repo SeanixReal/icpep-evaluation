@@ -32,8 +32,9 @@ export interface CommitteeRecord {
   id: string;
   name: string;
   active: boolean;
-  /** The evaluation this group runs. Each group owns exactly one campaign. */
+  /** The currently selected event campaign for this reusable group. */
   campaignId?: string;
+  currentEventId?: string;
   /**
    * The group's leader. They share the code, watch the roster fill up, and
    * open/pause/close this group's evaluation without an administrator.
@@ -46,6 +47,42 @@ export interface CommitteeRecord {
 
 /** Alias used by group-facing surfaces; the collection is still `committees`. */
 export type GroupRecord = CommitteeRecord;
+
+export interface EventRecord {
+  id: string;
+  title: string;
+  active: boolean;
+  createdBy?: string;
+  createdAt?: TimestampLike;
+  updatedAt?: TimestampLike;
+}
+
+export interface EventOfficerCriterionResult {
+  criterionId: string;
+  label: string;
+  respondentCount: number | null;
+  mean: number | null;
+  suppressed: boolean;
+}
+
+export interface EventOfficerResult {
+  globalTargetId: string;
+  displayName: string;
+  title: string;
+  respondentCount: number | null;
+  overallMean: number | null;
+  suppressed: boolean;
+  criteria: EventOfficerCriterionResult[];
+}
+
+export interface EventResults {
+  eventId: string;
+  eventTitle: string;
+  minimumRespondents: number;
+  uniqueRespondentCount: number | null;
+  suppressed: boolean;
+  people: EventOfficerResult[];
+}
 
 export interface JoinCodeRecord {
   /** The normalised code is also the Firestore document ID. */
@@ -109,10 +146,15 @@ export type GroupMembershipWithId = GroupMembershipRecord & { groupId: string };
  */
 export interface GlobalTargetRecord {
   displayName: string;
+  /** Free-form officer title shown in rosters and event results. */
+  title?: string;
   /** Club-wide people are officers; `member` is reserved for group rosters. */
   position: Exclude<MemberPosition, "member">;
   active: boolean;
   order: number;
+  /** Admin-only identity link; never copied into campaign targets/results. */
+  linkedEmail?: string;
+  linkedUid?: string;
   createdBy?: string;
   createdAt?: TimestampLike;
   updatedAt?: TimestampLike;
@@ -169,11 +211,16 @@ export interface CampaignRecord extends CampaignWindow {
   expectedScoreKeys: string[];
   rubricVersion: number;
   minRespondents: number;
+  /** Event identity keeps ratings separate across reusable-group evaluations. */
+  eventId?: string;
   createdBy: string;
   /** Set by the trusted open transition after copying active group members. */
   rosterCommitteeId?: string;
   rosterFrozenAt?: TimestampLike;
   rosterVersion?: number;
+  /** Privacy-safe audit record for the first roster-freezing open action. */
+  rosterConfirmedByRole?: "leader" | "admin";
+  rosterConfirmedAt?: TimestampLike;
   createdAt?: TimestampLike;
   updatedAt?: TimestampLike;
 }

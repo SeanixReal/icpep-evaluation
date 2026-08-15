@@ -7,16 +7,17 @@ criteria from 1 to 10. Ballots are confidential; only aggregates are reported.
 
 ## How it works
 
-1. Someone creates a group. The group gets its own evaluation and invite link,
-   and whoever created it becomes the **group leader**.
+1. Someone creates a reusable group. Its leader immediately receives an invite
+   link and fallback code; the same group, roster, and rubric can be used again.
 2. Members open the link and sign in with Google. The group code is carried in
    the URL fragment and filled automatically; manual code entry remains as a
    fallback. Everyone with the same code lands on the same roster. One person
    can hold several groups at once.
-3. The leader watches the roster fill and opens the evaluation when everyone
-   has joined — no waiting on an admin. Opening freezes the roster: whoever has
-   joined by then is the list everyone scores, plus the club-wide people.
-4. Members score each person, review, and submit one ballot per evaluation.
+3. An admin creates an event. The group leader selects that event, confirms
+   that the roster is complete, and opens the evaluation. The confirmation is
+   recorded and opening freezes that event's roster.
+4. Members swipe an inline horizontal 1–10 number scroller for each criterion, review,
+   and submit one ballot for that group and event.
 5. The leader sees how many have submitted. Score averages appear after five
    distinct members submit; five refers to respondents, not roster targets.
 
@@ -31,9 +32,12 @@ criteria from 1 to 10. Ballots are confidential; only aggregates are reported.
 A leader's authority never reaches another group. Both the state route and the
 results route check `ownerUid` server-side; the client only carries the token.
 
-**Club-wide people** are officers — the chapter president and ExeCom — who are
-evaluated by every group. They are managed once in the admin console and are
-appended to each group's roster when it opens, skipping anyone already on it.
+**Club-wide people** are officers with free-form titles such as President,
+Ex-President, or VP for Research. An admin may link an officer to a Google
+account after it signs in once. Linked officers appear only once if they also
+belong to a group. Admin Console → Events shows their per-criterion and overall
+average for one event; one Google UID contributes at most once to those global
+results even if it belongs to several groups.
 
 ## Stack
 
@@ -55,6 +59,12 @@ Firebase supplies identity and data:
 | --- | --- | --- |
 | `POST /api/groups/join` | any signed-in member | Joins a group by code. Creates the profile on the first join. |
 | `POST /api/groups` | any signed-in member | Creates a group with its evaluation, rubric, and code. Caller becomes its leader. |
+| `POST /api/groups/[groupId]` | that group's leader, or admin | Renames a reusable group and its membership/code labels. |
+| `POST /api/profile` | signed-in account | Renames the private profile and future-event roster copies. |
+| `POST /api/events` | admin | Creates an event. |
+| `POST /api/groups/[groupId]/events/[eventId]` | that group's leader, or admin | Selects or creates the one isolated campaign for the group/event pair. |
+| `GET /api/events/[eventId]/results` | admin | Global-officer criterion and overall averages, deduplicated by UID and suppressed below `k=5`. |
+| `POST /api/global-targets` | admin | Adds an officer with a free-form title and optional verified Google-account link. |
 | `POST /api/campaigns/[campaignId]/state` | that group's leader, or admin | `open` / `paused` / `closed`. Opening freezes the roster. |
 | `GET /api/campaigns/[campaignId]/results` | that group's leader, or admin | Suppressed aggregates, plus unsuppressed submission counts. |
 | `POST /api/ballots/submit` | member | The one immutable ballot. `campaignId + uid` is the key. |
@@ -68,8 +78,9 @@ groupOwners/{uid}                  server-only count for the per-leader group ca
 committees/{groupId}               group metadata, its campaignId, and ownerUid (leader)
 committees/{groupId}/members/{uid} PII-free roster entry (name, position, active)
 joinCodes/{CODE}                   invite code → one group + one campaign
-globalTargets/{id}                 club-wide people added to every roster on open
-campaigns/{campaignId}             window, rubric metadata, frozen roster pointers
+events/{eventId}                    admin-created evaluation event
+globalTargets/{id}                 officers, custom title, optional private UID/email link
+campaigns/{campaignId}             one event+group window and frozen roster pointers
 campaigns/{id}/targets|criteria    the frozen list and the ten criteria
 campaigns/{id}/drafts/{uid}        private, resumable, owner-only
 campaigns/{id}/ballots/{uid}       final ballot, server-written, never client-readable
@@ -80,6 +91,11 @@ A member can belong to many groups, so eligibility is proven by their own
 Invite URLs use `/#join=CODE`, so the join key stays in the browser fragment and
 is not sent with page requests. The authenticated join route still validates
 the code; the link grants no role or access by itself.
+
+PostHog uses the US ingestion host for coarse product analytics. Autocapture,
+page URLs, session replay, exception capture, text, and element attributes are
+disabled. Only fixed lifecycle names are sent and identified by opaque Firebase
+UID; evaluation data and human-readable identity never enter analytics.
 
 ## Quick start
 

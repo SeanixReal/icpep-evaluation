@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { Icon } from "./icons";
-import { positionLabel, statusChip } from "./evaluate";
+import { InlineRename, positionLabel, RosterConfirmationDialog, statusChip, targetTitle } from "./evaluate";
 import { buildGroupInviteUrl } from "../../lib/invites";
 import type {
   CampaignRecord,
@@ -11,6 +11,8 @@ import type {
   CommitteeMemberWithId,
   CommitteeRecord,
   CriterionAggregate,
+  EventRecord,
+  EventResults,
   GlobalTargetWithId,
   JoinCodeRecord,
   RubricCriterion,
@@ -42,6 +44,8 @@ export function AdminConsole({
   criteria,
   results,
   globalTargets,
+  events,
+  eventResults,
   error,
   onSelectGroup,
   onCreateGroup,
@@ -49,6 +53,10 @@ export function AdminConsole({
   onAddGlobalTarget,
   onToggleGlobalTarget,
   onRemoveGlobalTarget,
+  onCreateEvent,
+  onSelectEvent,
+  onLoadEventResults,
+  onRenameGroup,
 }: {
   groups: readonly CommitteeRecord[];
   joinCodes: readonly JoinCodeRecord[];
@@ -60,18 +68,29 @@ export function AdminConsole({
   criteria: readonly RubricCriterion[];
   results: AdminResults | null;
   globalTargets: readonly GlobalTargetWithId[];
+  events: readonly EventRecord[];
+  eventResults: EventResults | null;
   error: string;
   onSelectGroup: (groupId: string) => void;
   onCreateGroup: (name: string) => void;
-  onStateChange: (state: "open" | "paused" | "closed") => void;
-  onAddGlobalTarget: (input: { displayName: string; position: "president" | "execom" }) => void;
+  onStateChange: (state: "open" | "paused" | "closed", rosterConfirmed?: boolean) => void;
+  onAddGlobalTarget: (input: { displayName: string; title: string; email?: string }) => void;
   onToggleGlobalTarget: (targetId: string, active: boolean) => void;
   onRemoveGlobalTarget: (targetId: string) => void;
+  onCreateEvent: (title: string) => void;
+  onSelectEvent: (eventId: string) => void;
+  onLoadEventResults: (eventId: string) => void;
+  onRenameGroup: (name: string) => void;
 }) {
   const [groupName, setGroupName] = useState("");
   const [personName, setPersonName] = useState("");
-  const [personPosition, setPersonPosition] = useState<"president" | "execom">("execom");
+  const [personTitle, setPersonTitle] = useState("");
+  const [personEmail, setPersonEmail] = useState("");
+  const [eventTitle, setEventTitle] = useState("");
+  const [selectedEvent, setSelectedEvent] = useState("");
+  const [resultsEvent, setResultsEvent] = useState("");
   const [copied, setCopied] = useState("");
+  const [confirmingRoster, setConfirmingRoster] = useState(false);
 
   const selectedGroup = groups.find((group) => group.id === selectedGroupId) ?? null;
   const selectedCode = joinCodes.find((code) => code.committeeId === selectedGroupId && code.active)
@@ -88,9 +107,18 @@ export function AdminConsole({
 
   const submitPerson = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!personName.trim()) return;
-    onAddGlobalTarget({ displayName: personName, position: personPosition });
+    if (!personName.trim() || !personTitle.trim()) return;
+    onAddGlobalTarget({ displayName: personName, title: personTitle, ...(personEmail.trim() ? { email: personEmail } : {}) });
     setPersonName("");
+    setPersonTitle("");
+    setPersonEmail("");
+  };
+
+  const submitEvent = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!eventTitle.trim()) return;
+    onCreateEvent(eventTitle);
+    setEventTitle("");
   };
 
   const copyValue = async (value: string, key: string) => {
@@ -116,6 +144,63 @@ export function AdminConsole({
       </div>
 
       {error ? <p className="notice notice--error" role="alert">{error}</p> : null}
+
+      <div className="panel">
+        <div className="panel-head">
+          <div>
+            <h2>Events</h2>
+            <p>Create an event once, then each reusable group selects it.</p>
+          </div>
+          <span className="chip">{events.length}</span>
+        </div>
+        <div className="panel-body">
+          <form className="inline-form" onSubmit={submitEvent}>
+            <label className="field">
+              <span>New event</span>
+              <input className="input" value={eventTitle} onChange={(event) => setEventTitle(event.target.value)} placeholder="General Assembly 2026" maxLength={120} required />
+            </label>
+            <button className="btn btn--primary" type="submit"><Icon name="plus" size={16} />Create event</button>
+          </form>
+        </div>
+        <div className="panel-body" style={{ borderTop: "1px solid var(--line)" }}>
+          <form className="inline-form" onSubmit={(event) => { event.preventDefault(); if (resultsEvent) onLoadEventResults(resultsEvent); }}>
+            <label className="field">
+              <span>Global officer results</span>
+              <select className="select" value={resultsEvent} onChange={(event) => setResultsEvent(event.target.value)} required>
+                <option value="">Select an event</option>
+                {events.map((event) => <option key={event.id} value={event.id}>{event.title}</option>)}
+              </select>
+            </label>
+            <button className="btn" type="submit">View results</button>
+          </form>
+          {eventResults ? (
+            <div className="event-results">
+              <p className="table-note">
+                <strong>{eventResults.eventTitle}</strong> · {eventResults.uniqueRespondentCount ?? "Hidden"} unique respondents · one response per Google account
+              </p>
+              {eventResults.people.length ? eventResults.people.map((person) => (
+                <div className="result-person" key={person.globalTargetId}>
+                  <div className="panel-head">
+                    <div><h3>{person.displayName}</h3><p>{person.title}</p></div>
+                    <span className="chip chip--accent">Overall {person.overallMean == null ? "—" : person.overallMean.toFixed(1)}</span>
+                  </div>
+                  <table className="table">
+                    <thead><tr><th scope="col">Criterion</th><th scope="col">Responses</th><th scope="col">Average</th></tr></thead>
+                    <tbody>{person.criteria.map((criterion) => (
+                      <tr key={criterion.criterionId}>
+                        <th scope="row">{criterion.label}</th>
+                        <td>{criterion.respondentCount ?? "Hidden"}</td>
+                        <td className="num">{criterion.mean == null ? "—" : criterion.mean.toFixed(1)}</td>
+                      </tr>
+                    ))}</tbody>
+                  </table>
+                </div>
+              )) : <p className="table-note">No officer ratings have been submitted for this event.</p>}
+              {eventResults.suppressed ? <p className="notice notice--info">Averages remain hidden until at least {eventResults.minimumRespondents} unique respondents submit.</p> : null}
+            </div>
+          ) : null}
+        </div>
+      </div>
 
       <div className="panel">
         <div className="panel-head">
@@ -212,6 +297,22 @@ export function AdminConsole({
               </div>
               <span className={status.className}><span className="dot" />{status.label}</span>
             </div>
+            <div className="panel-body panel-body--compact">
+              <InlineRename label="Group name" value={selectedGroup.name} busy={false} onRename={onRenameGroup} />
+            </div>
+            <div className="panel-body" style={{ borderBottom: "1px solid var(--line)" }}>
+              <form className="inline-form" onSubmit={(event) => { event.preventDefault(); if (selectedEvent) onSelectEvent(selectedEvent); }}>
+                <label className="field">
+                  <span>Evaluation event</span>
+                  <select className="select" value={selectedEvent || selectedGroup.currentEventId || ""} onChange={(event) => setSelectedEvent(event.target.value)} required>
+                    <option value="">Select an event</option>
+                    {events.filter((event) => event.active).map((event) => <option key={event.id} value={event.id}>{event.title}</option>)}
+                  </select>
+                </label>
+                <button className="btn btn--primary" type="submit">Use event</button>
+              </form>
+              <p className="field"><small>Members and criteria are reused; ratings stay separate for each event.</small></p>
+            </div>
             <div className="admin-grid">
               {STATE_CONTROLS.map((control) => (
                 <button
@@ -220,7 +321,10 @@ export function AdminConsole({
                   type="button"
                   aria-pressed={campaignState === control.id}
                   disabled={campaignState === control.id}
-                  onClick={() => onStateChange(control.id)}
+                  onClick={() => {
+                    if (control.id === "open" && !campaign?.rosterFrozenAt) setConfirmingRoster(true);
+                    else onStateChange(control.id);
+                  }}
                 >
                   <strong>{control.label}</strong>
                   <small>{control.note}</small>
@@ -252,7 +356,7 @@ export function AdminConsole({
                   {targets.map((target) => (
                     <tr key={target.id}>
                       <th scope="row">{target.displayName}</th>
-                      <td>{positionLabel(target.role)}</td>
+                      <td>{targetTitle(target)}</td>
                       <td>{target.metadata?.source === "global" ? "Club-wide" : "This group"}</td>
                     </tr>
                   ))}
@@ -363,7 +467,7 @@ export function AdminConsole({
               {globalTargets.map((person) => (
                 <tr key={person.id}>
                   <th scope="row">{person.displayName}</th>
-                  <td>{positionLabel(person.position)}</td>
+                  <td>{person.title ?? positionLabel(person.position)}</td>
                   <td>
                     <button
                       className="btn btn--sm"
@@ -386,7 +490,7 @@ export function AdminConsole({
         ) : (
           <div className="empty">
             <h2>No club-wide people</h2>
-            <p>Add your president and ExeCom here.</p>
+            <p>Add officers with any title, such as President, Ex-President, or VP for Research.</p>
           </div>
         )}
         <div className="panel-body" style={{ borderTop: "1px solid var(--line)" }}>
@@ -401,16 +505,13 @@ export function AdminConsole({
                 maxLength={120}
               />
             </label>
-            <label className="field" style={{ flex: "0 1 160px" }}>
-              <span>Position</span>
-              <select
-                className="select"
-                value={personPosition}
-                onChange={(event) => setPersonPosition(event.target.value === "president" ? "president" : "execom")}
-              >
-                <option value="execom">ExeCom</option>
-                <option value="president">President</option>
-              </select>
+            <label className="field">
+              <span>Title</span>
+              <input className="input" value={personTitle} onChange={(event) => setPersonTitle(event.target.value)} placeholder="Ex-President" maxLength={120} required />
+            </label>
+            <label className="field">
+              <span>Google email <small>(optional)</small></span>
+              <input className="input" type="email" value={personEmail} onChange={(event) => setPersonEmail(event.target.value)} placeholder="officer@gmail.com" maxLength={254} />
             </label>
             <button className="btn btn--primary" type="submit">
               <Icon name="plus" size={16} />
@@ -418,10 +519,22 @@ export function AdminConsole({
             </button>
           </form>
           <p className="field" style={{ marginTop: 10 }}>
-            <small>Applies the next time a group opens. Open rounds keep the list they froze.</small>
+            <small>The title is free-form. If an email is provided, that Google account must sign in once before it can be linked. Changes apply to the next event opening.</small>
           </p>
         </div>
       </div>
+
+      {confirmingRoster ? (
+        <RosterConfirmationDialog
+          memberCount={members.length}
+          busy={false}
+          onCancel={() => setConfirmingRoster(false)}
+          onConfirm={() => {
+            setConfirmingRoster(false);
+            onStateChange("open", true);
+          }}
+        />
+      ) : null}
     </>
   );
 }

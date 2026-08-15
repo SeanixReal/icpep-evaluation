@@ -24,7 +24,7 @@
 - [ ] No roster email, UID, or identifying join appears in URLs, logs, results,
   or screenshots.
 
-## Workbook and picker
+## Workbook and inline score scroller
 
 - [ ] Horizontal rail has reachable buttons, active member, position, and changed
   state; Previous/Next is available without a swipe.
@@ -32,10 +32,11 @@
   200% zoom without page-level horizontal scrolling.
 - [ ] Every score visibly starts at 10; changed cells remain marked even if set
   back to 10.
-- [ ] Picker traps focus, names criterion/current value, exposes 1–10 endpoints,
-  supports keyboard arrows/Enter/Escape, and restores focus to the score button.
-- [ ] Native select/stepper remains usable with reduced motion/transparency and
-  screen readers.
+- [ ] Every criterion has an inline horizontal snap scroller named by the
+  criterion, exposes spinbutton 1–10/value text, and supports touch, arrows,
+  Home, and End while showing only nearby numbers around the centered score.
+- [ ] Score-scroller touch gestures do not bubble into person-to-person swipe navigation;
+  vertical page scrolling remains available outside the horizontal control.
 
 ## Visual and responsive
 
@@ -45,7 +46,7 @@
   authored themes.
 - [ ] Mobile safe areas, touch targets, text reflow, orientation, and keyboard
   navigation work at 320px, 390px, desktop, and 200% zoom.
-- [ ] Reduced-motion users receive immediate rail/picker changes and no forced
+- [ ] Reduced-motion users receive immediate rail/scroller changes and no forced
   animation.
 
 ## Privacy and test evidence

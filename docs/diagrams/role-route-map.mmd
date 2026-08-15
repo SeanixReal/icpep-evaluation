@@ -12,9 +12,15 @@ flowchart LR
   ROSTER --> DRAFT[Firestore Rules\nown draft writes]
   DRAFT --> SUBMIT[POST /api/ballots/submit\ncomplete 1-10 map + acknowledgement]
   ADMIN[Trusted admin claim] --> STATE[POST /api/campaigns/:id/state]
+  ADMIN --> CREATE_EVENT[POST /api/events]
+  CREATE_EVENT --> SELECT_EVENT[POST /api/groups/:groupId/events/:eventId]
+  LEADER --> SELECT_EVENT
+  SELECT_EVENT --> STATE
   LEADER --> STATE
   STATE --> FREEZE[Open = freeze active group roster]
   ADMIN --> RESULTS[GET /api/campaigns/:id/results]
+  ADMIN --> EVENT_RESULTS[GET /api/events/:eventId/results]
+  EVENT_RESULTS --> DEDUPE[One UID per event<br/>criterion + overall averages]
   RESULTS --> SAFE[Threshold-suppressed aggregates]
   VERCEL[Next/Vercel Hobby route handlers] --> ONBOARD
   VERCEL --> SUBMIT

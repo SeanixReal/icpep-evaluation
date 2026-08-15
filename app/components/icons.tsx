@@ -5,6 +5,7 @@ export type IconName =
   | "chevron-right"
   | "close"
   | "copy"
+  | "edit"
   | "group"
   | "lock"
   | "link"
@@ -21,6 +22,7 @@ const PATHS: Record<IconName, React.ReactNode> = {
   "chevron-right": <path d="m9 6 6 6-6 6" />,
   close: <><path d="m6 6 12 12" /><path d="M18 6 6 18" /></>,
   copy: <><rect x="9" y="9" width="11" height="11" rx="2" /><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" /></>,
+  edit: <><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z" /></>,
   group: <><circle cx="9" cy="8" r="3.2" /><path d="M3 19a6 6 0 0 1 12 0" /><path d="M16 6.2a3 3 0 0 1 0 5.6" /><path d="M17.5 19a5.5 5.5 0 0 0-2-4.3" /></>,
   lock: <><rect x="4" y="10" width="16" height="10.5" rx="2" /><path d="M8 10V7a4 4 0 0 1 8 0v3" /></>,
   link: <><path d="M10.5 13.5a4 4 0 0 0 5.7.1l2-2a4 4 0 0 0-5.7-5.7l-1.1 1.1" /><path d="M13.5 10.5a4 4 0 0 0-5.7-.1l-2 2a4 4 0 0 0 5.7 5.7l1.1-1.1" /></>,

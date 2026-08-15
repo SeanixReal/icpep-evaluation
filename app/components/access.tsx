@@ -13,7 +13,6 @@ export function AccessView({
   busy: boolean;
   error: string;
 }) {
-  const [adminNote, setAdminNote] = useState(false);
   return (
     <main className="access" id="main-content">
       <div className="access-card">
@@ -31,16 +30,6 @@ export function AccessView({
           <Image src="/brand/google-g-logo.png" alt="" width={18} height={18} />
           {busy ? "Opening Google…" : "Continue with Google"}
         </button>
-        <div className="access-foot">
-          <button className="link-quiet" type="button" onClick={() => setAdminNote((open) => !open)}>
-            Are you an admin?
-          </button>
-        </div>
-        {adminNote ? (
-          <p className="notice notice--info" style={{ marginTop: 12 }} role="status">
-            Sign in the same way. The console appears in your sidebar.
-          </p>
-        ) : null}
       </div>
     </main>
   );
@@ -197,6 +186,72 @@ export function JoinGroupDialog({
             </button>
           </div>
         </form>
+      </div>
+    </div>
+  );
+}
+
+export function ShareInviteDialog({
+  groupName,
+  joinCode,
+  inviteUrl,
+  onClose,
+}: {
+  groupName: string;
+  joinCode: string;
+  inviteUrl: string;
+  onClose: () => void;
+}) {
+  const [copied, setCopied] = useState<"link" | "code" | "">("");
+  const closeRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    closeRef.current?.focus();
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  const copy = async (value: string, kind: "link" | "code") => {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopied(kind);
+    } catch {
+      setCopied("");
+    }
+  };
+
+  return (
+    <div className="dialog-backdrop" role="presentation" onMouseDown={(event) => {
+      if (event.target === event.currentTarget) onClose();
+    }}>
+      <div className="dialog" role="dialog" aria-modal="true" aria-labelledby="share-invite-title">
+        <div className="dialog-head">
+          <div>
+            <h2 id="share-invite-title">{groupName} is ready</h2>
+            <p>Share the link with members. The code remains available as a fallback.</p>
+          </div>
+        </div>
+        <div className="dialog-body">
+          <label className="field">
+            <span>Invite link</span>
+            <input className="input" value={inviteUrl} readOnly onFocus={(event) => event.currentTarget.select()} />
+          </label>
+          <button className="btn btn--primary btn--block" type="button" onClick={() => void copy(inviteUrl, "link")}>
+            <Icon name="link" size={16} />{copied === "link" ? "Invite link copied" : "Copy invite link"}
+          </button>
+          <div className="code-row">
+            <code className="code">{joinCode}</code>
+            <button className="btn" type="button" onClick={() => void copy(joinCode, "code")}>
+              <Icon name="copy" size={14} />{copied === "code" ? "Code copied" : "Copy code"}
+            </button>
+          </div>
+        </div>
+        <div className="dialog-foot">
+          <button ref={closeRef} className="btn btn--primary" type="button" onClick={onClose}>Open group</button>
+        </div>
       </div>
     </div>
   );

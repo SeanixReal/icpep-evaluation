@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Icon } from "./icons";
 import type {
   BallotAnswers,
   CampaignStatus,
   CampaignTarget,
   CommitteeMemberWithId,
+  EventRecord,
   GroupMembershipWithId,
   RubricCriterion,
 } from "../../lib/types";
@@ -32,12 +33,20 @@ export function statusChip(status: CampaignStatus): { label: string; className: 
 
 export function GroupsDashboard({
   groups,
+  displayName,
+  busy,
+  error,
   onOpen,
   onJoin,
+  onRenameProfile,
 }: {
   groups: readonly GroupMembershipWithId[];
+  displayName: string;
+  busy: boolean;
+  error: string;
   onOpen: (groupId: string) => void;
   onJoin: () => void;
+  onRenameProfile: (name: string) => void;
 }) {
   return (
     <>
@@ -45,11 +54,15 @@ export function GroupsDashboard({
         <div>
           <h1>Your groups</h1>
         </div>
-        <button className="btn" type="button" onClick={onJoin}>
-          <Icon name="plus" size={16} />
-          Join a group
-        </button>
+        <div className="page-actions">
+          <InlineRename label="Full name" value={displayName} busy={busy} onRename={onRenameProfile} />
+          <button className="btn" type="button" onClick={onJoin}>
+            <Icon name="plus" size={16} />
+            Join a group
+          </button>
+        </div>
       </div>
+      {error ? <p className="notice notice--error" role="alert">{error}</p> : null}
       {groups.length === 0 ? (
         <div className="panel">
           <div className="empty">
@@ -90,7 +103,7 @@ export function RosterPanel({
       <div className="panel-head">
         <div>
           <h2>{title ?? "Roster"}</h2>
-          {frozen ? <p>Locked for this round.</p> : null}
+          {frozen ? <p>Locked for this event.</p> : null}
         </div>
         <span className="chip">{members.length} {members.length === 1 ? "person" : "people"}</span>
       </div>
@@ -114,11 +127,158 @@ export function RosterPanel({
   );
 }
 
+export function InlineRename({
+  label,
+  value,
+  busy,
+  onRename,
+}: {
+  label: string;
+  value: string;
+  busy: boolean;
+  onRename: (value: string) => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(value);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (editing) inputRef.current?.focus();
+  }, [editing]);
+
+  const submit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const normalized = draft.trim().replace(/\s+/g, " ");
+    if (normalized.length < 2 || normalized === value) {
+      setEditing(false);
+      setDraft(value);
+      return;
+    }
+    onRename(normalized);
+    setEditing(false);
+  };
+
+  if (!editing) {
+    return (
+      <button className="btn btn--ghost btn--sm" type="button" onClick={() => { setDraft(value); setEditing(true); }} disabled={busy}>
+        <Icon name="edit" size={14} />
+        Rename {label.toLowerCase()}
+      </button>
+    );
+  }
+
+  return (
+    <form className="rename-form" onSubmit={submit}>
+      <label className="sr-only" htmlFor={`rename-${label.replace(/\s+/g, "-").toLowerCase()}`}>{label}</label>
+      <input
+        ref={inputRef}
+        id={`rename-${label.replace(/\s+/g, "-").toLowerCase()}`}
+        className="input input--compact"
+        value={draft}
+        minLength={2}
+        maxLength={120}
+        required
+        onChange={(event) => setDraft(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === "Escape") {
+            setDraft(value);
+            setEditing(false);
+          }
+        }}
+      />
+      <button className="btn btn--primary btn--sm" type="submit" disabled={busy}>Save</button>
+      <button className="btn btn--ghost btn--sm" type="button" onClick={() => { setDraft(value); setEditing(false); }}>Cancel</button>
+    </form>
+  );
+}
+
+export function targetTitle(target: Pick<CampaignTarget, "role" | "metadata">): string {
+  return target.metadata?.positionTitle?.trim() || positionLabel(target.role);
+}
+
+export function RosterConfirmationDialog({
+  memberCount,
+  busy,
+  onCancel,
+  onConfirm,
+}: {
+  memberCount: number;
+  busy: boolean;
+  onCancel: () => void;
+  onConfirm: () => void;
+}) {
+  const [confirmed, setConfirmed] = useState(false);
+  const confirmationRef = useRef<HTMLInputElement>(null);
+  const empty = memberCount === 0;
+
+  useEffect(() => {
+    confirmationRef.current?.focus();
+  }, []);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !busy) {
+        event.preventDefault();
+        onCancel();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [busy, onCancel]);
+
+  return (
+    <div className="dialog-backdrop" role="presentation" onMouseDown={(event) => {
+      if (event.target === event.currentTarget && !busy) onCancel();
+    }}>
+      <div className="dialog" role="dialog" aria-modal="true" aria-labelledby="roster-confirm-title" aria-describedby="roster-confirm-description">
+        <div className="dialog-head">
+          <div>
+            <h2 id="roster-confirm-title">Confirm the roster</h2>
+            <p id="roster-confirm-description">
+              Opening freezes the current list. Anyone who joins later will not be included in this event.
+            </p>
+          </div>
+        </div>
+        <div className="dialog-body">
+          <p className={`notice ${empty ? "notice--error" : "notice--info"}`} role="status">
+            {empty
+              ? "At least one group member must join before opening."
+              : `${memberCount} group ${memberCount === 1 ? "member" : "members"} will be included. Club-wide people are added automatically.`}
+          </p>
+          <div className="check">
+            <input
+              ref={confirmationRef}
+              id="confirm-roster-complete"
+              type="checkbox"
+              checked={confirmed}
+              disabled={busy || empty}
+              onChange={(event) => setConfirmed(event.target.checked)}
+            />
+            <label htmlFor="confirm-roster-complete">
+              I confirm everyone in this group who should participate has joined.
+              <small>This confirmation is recorded with the frozen roster.</small>
+            </label>
+          </div>
+        </div>
+        <div className="dialog-foot">
+          <button className="btn" type="button" onClick={onCancel} disabled={busy}>Go back</button>
+          <button className="btn btn--primary" type="button" onClick={onConfirm} disabled={busy || empty || !confirmed}>
+            {busy ? "Opening…" : "Confirm and open"}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /**
  * The group leader's controls, shown inside their own group. Leaders open,
  * pause, and close their evaluation without waiting for an administrator.
  */
 export function LeaderPanel({
+  groupName,
+  events,
+  currentEventId,
   status,
   frozen,
   joined,
@@ -130,30 +290,40 @@ export function LeaderPanel({
   onCopyCode,
   inviteCopied,
   codeCopied,
+  onRenameGroup,
+  onSelectEvent,
 }: {
+  groupName: string;
+  events: readonly EventRecord[];
+  currentEventId?: string;
   status: CampaignStatus;
   frozen: boolean;
   joined: number;
   progress: { eligible: number; started: number; submitted: number } | null;
   joinCode: string | null;
   busy: boolean;
-  onStateChange: (state: "open" | "paused" | "closed") => void;
+  onStateChange: (state: "open" | "paused" | "closed", rosterConfirmed?: boolean) => void;
   onCopyInvite: () => void;
   onCopyCode: () => void;
   inviteCopied: boolean;
   codeCopied: boolean;
+  onRenameGroup: (name: string) => void;
+  onSelectEvent: (eventId: string) => void;
 }) {
+  const [confirmingRoster, setConfirmingRoster] = useState(false);
+  const [selectedEvent, setSelectedEvent] = useState("");
   const controls = [
     { id: "open", label: status === "paused" ? "Resume" : "Open", note: "People can score and submit." },
     { id: "paused", label: "Pause", note: "Saved scores stay, submitting stops." },
     { id: "closed", label: "Close", note: "Ends the evaluation for good." },
   ] as const;
   return (
+    <>
     <div className="panel">
       <div className="panel-head">
         <div>
           <h2>You lead this group</h2>
-          <p>{frozen ? "The roster is locked for this round." : "Opening locks the roster as it stands."}</p>
+          <p>{frozen ? "The roster is locked for this event." : "Opening locks the roster as it stands."}</p>
         </div>
         <span className="chip chip--accent">Leader</span>
       </div>
@@ -175,6 +345,26 @@ export function LeaderPanel({
           </div>
         </div>
       ) : null}
+      <div className="panel-body panel-body--compact">
+        <InlineRename label="Group name" value={groupName} busy={busy} onRename={onRenameGroup} />
+      </div>
+      <div className="panel-body" style={{ borderBottom: "1px solid var(--line)" }}>
+        <form className="inline-form" onSubmit={(event) => {
+          event.preventDefault();
+          const eventId = selectedEvent || currentEventId;
+          if (eventId) onSelectEvent(eventId);
+        }}>
+          <label className="field">
+            <span>Evaluation event</span>
+            <select className="select" value={selectedEvent || currentEventId || ""} onChange={(event) => setSelectedEvent(event.target.value)} required disabled={busy}>
+              <option value="">Select an event</option>
+              {events.filter((event) => event.active).map((event) => <option key={event.id} value={event.id}>{event.title}</option>)}
+            </select>
+          </label>
+          <button className="btn btn--primary" type="submit" disabled={busy || !(selectedEvent || currentEventId)}>Use event</button>
+        </form>
+        <p className="field"><small>Pick a new event after closing the current one. This group and its criteria are reused.</small></p>
+      </div>
       <div className="admin-grid">
         {controls.map((control) => (
           <button
@@ -183,7 +373,10 @@ export function LeaderPanel({
             type="button"
             aria-pressed={status === control.id}
             disabled={busy || status === control.id || (control.id !== "open" && status !== "open" && status !== "paused")}
-            onClick={() => onStateChange(control.id)}
+            onClick={() => {
+              if (control.id === "open" && !frozen) setConfirmingRoster(true);
+              else onStateChange(control.id);
+            }}
           >
             <strong>{control.label}</strong>
             <small>{control.note}</small>
@@ -197,6 +390,18 @@ export function LeaderPanel({
         </p>
       ) : null}
     </div>
+    {confirmingRoster ? (
+      <RosterConfirmationDialog
+        memberCount={joined}
+        busy={busy}
+        onCancel={() => setConfirmingRoster(false)}
+        onConfirm={() => {
+          setConfirmingRoster(false);
+          onStateChange("open", true);
+        }}
+      />
+    ) : null}
+    </>
   );
 }
 
@@ -212,7 +417,7 @@ export function ScoreSheet({
   disabledMessage,
   slideFrom,
   onSelectTarget,
-  onOpenPicker,
+  onScoreChange,
   onPrevious,
   onNext,
   onReview,
@@ -228,7 +433,7 @@ export function ScoreSheet({
   disabledMessage: string;
   slideFrom: number;
   onSelectTarget: (index: number) => void;
-  onOpenPicker: (criterion: RubricCriterion, trigger: HTMLButtonElement) => void;
+  onScoreChange: (criterionId: string, score: number) => void;
   onPrevious: () => void;
   onNext: () => void;
   onReview: () => void;
@@ -253,7 +458,7 @@ export function ScoreSheet({
               onClick={() => onSelectTarget(index)}
             >
               <strong>{person.displayName}</strong>
-              <span>{count ? `${count} changed` : positionLabel(person.role)}</span>
+              <span>{count ? `${count} changed` : targetTitle(person)}</span>
             </button>
           );
         })}
@@ -275,7 +480,7 @@ export function ScoreSheet({
         <div className="sheet-head">
           <div>
             <h2 tabIndex={-1}>{target.displayName}</h2>
-            <p>{positionLabel(target.role)} · person {targetIndex + 1} of {targets.length}</p>
+            <p>{targetTitle(target)} · person {targetIndex + 1} of {targets.length}</p>
           </div>
           <span className={changedHere ? "chip chip--accent" : "chip"}>
             {changedHere ? `${changedHere} changed` : "All 10s"}
@@ -303,15 +508,13 @@ export function ScoreSheet({
                     {isChanged ? <small className="changed-note">changed from 10</small> : null}
                   </th>
                   <td>
-                    <button
-                      className={isChanged ? "score-btn score-btn--changed" : "score-btn"}
-                      type="button"
+                    <ScoreScroller
+                      label={criterion.label}
+                      value={score}
+                      changed={isChanged}
                       disabled={disabled}
-                      onClick={(event) => onOpenPicker(criterion, event.currentTarget)}
-                      aria-label={`${criterion.label}: ${score} out of 10. ${isChanged ? "Changed." : "Default."}`}
-                    >
-                      {score}
-                    </button>
+                      onCommit={(nextScore) => onScoreChange(criterion.id, nextScore)}
+                    />
                   </td>
                 </tr>
               );
@@ -339,73 +542,99 @@ export function ScoreSheet({
   );
 }
 
-export function ScorePicker({
-  criterion,
+function ScoreScroller({
+  label,
   value,
-  onCancel,
-  onSet,
+  changed,
+  disabled,
+  onCommit,
 }: {
-  criterion: RubricCriterion;
+  label: string;
   value: number;
-  onCancel: () => void;
-  onSet: (score: number) => void;
+  changed: boolean;
+  disabled: boolean;
+  onCommit: (score: number) => void;
 }) {
   const [draft, setDraft] = useState(value);
-  const selectRef = useRef<HTMLSelectElement>(null);
+  const scrollerRef = useRef<HTMLDivElement>(null);
+  const settleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const itemStep = 52;
 
   useEffect(() => {
-    selectRef.current?.focus();
-  }, []);
-
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") { event.preventDefault(); onCancel(); }
-      else if (event.key === "ArrowUp" || event.key === "ArrowRight") { event.preventDefault(); setDraft((score) => Math.min(10, score + 1)); }
-      else if (event.key === "ArrowDown" || event.key === "ArrowLeft") { event.preventDefault(); setDraft((score) => Math.max(1, score - 1)); }
-      else if (event.key === "Enter") { event.preventDefault(); onSet(draft); }
+    const scroller = scrollerRef.current;
+    if (scroller) scroller.scrollLeft = (value - 1) * itemStep;
+    return () => {
+      if (settleTimer.current) clearTimeout(settleTimer.current);
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [draft, onCancel, onSet]);
+  }, [value]);
+
+  const select = (score: number, smooth = true) => {
+    const safe = Math.max(1, Math.min(10, score));
+    setDraft(safe);
+    scrollerRef.current?.scrollTo({ left: (safe - 1) * itemStep, behavior: smooth ? "smooth" : "auto" });
+    if (safe !== value) onCommit(safe);
+  };
+
+  const settle = () => {
+    const scroller = scrollerRef.current;
+    if (!scroller) return;
+    const score = Math.max(1, Math.min(10, Math.round(scroller.scrollLeft / itemStep) + 1));
+    select(score);
+  };
 
   return (
-    <div className="dialog-backdrop" role="presentation" onMouseDown={(event) => {
-      if (event.target === event.currentTarget) onCancel();
-    }}>
-      <div className="dialog" role="dialog" aria-modal="true" aria-labelledby="picker-title" aria-describedby="picker-prompt">
-        <div className="dialog-head">
-          <div>
-            <h2 id="picker-title">{criterion.label}</h2>
-            <p id="picker-prompt">{criterion.prompt}</p>
-          </div>
-        </div>
-        <div className="dialog-body">
-          <div className="wheel">
-            <button className="step" type="button" aria-label="Lower the score" onClick={() => setDraft((score) => Math.max(1, score - 1))}>−</button>
-            <span className="wheel-value" aria-live="polite">{draft}</span>
-            <button className="step" type="button" aria-label="Raise the score" onClick={() => setDraft((score) => Math.min(10, score + 1))}>+</button>
-          </div>
-          <div className="scale-row"><span>1 · needs work</span><span>10 · excellent</span></div>
-          <label className="field">
-            <span>Score</span>
-            <select
-              ref={selectRef}
-              className="select"
-              value={draft}
-              onChange={(event) => setDraft(Number(event.target.value))}
-              aria-label={`Score for ${criterion.label}`}
-            >
-              {Array.from({ length: 10 }, (_, index) => index + 1).map((score) => (
-                <option key={score} value={score}>{score}</option>
-              ))}
-            </select>
-          </label>
-        </div>
-        <div className="dialog-foot">
-          <button className="btn" type="button" onClick={onCancel}>Cancel</button>
-          <button className="btn btn--primary" type="button" onClick={() => onSet(draft)}>Set score</button>
-        </div>
+    <div className={changed ? "score-scroller score-scroller--changed" : "score-scroller"}>
+      <div
+        ref={scrollerRef}
+        className="score-scroller-window"
+        role="spinbutton"
+        tabIndex={disabled ? -1 : 0}
+        aria-label={label}
+        aria-valuemin={1}
+        aria-valuemax={10}
+        aria-valuenow={draft}
+        aria-valuetext={`${draft} out of 10`}
+        aria-disabled={disabled}
+        onKeyDown={(event) => {
+          if (disabled) return;
+          if (event.key === "ArrowLeft" || event.key === "ArrowDown") {
+            event.preventDefault();
+            select(draft - 1);
+          } else if (event.key === "ArrowRight" || event.key === "ArrowUp") {
+            event.preventDefault();
+            select(draft + 1);
+          } else if (event.key === "Home") {
+            event.preventDefault();
+            select(1);
+          } else if (event.key === "End") {
+            event.preventDefault();
+            select(10);
+          }
+        }}
+        onScroll={() => {
+          if (disabled) return;
+          if (settleTimer.current) clearTimeout(settleTimer.current);
+          settleTimer.current = setTimeout(settle, 100);
+        }}
+        onTouchStart={(event) => event.stopPropagation()}
+        onTouchEnd={(event) => event.stopPropagation()}
+      >
+        {Array.from({ length: 10 }, (_, index) => index + 1).map((score) => (
+          <button
+            key={score}
+            className="score-scroller-number"
+            type="button"
+            tabIndex={-1}
+            aria-hidden="true"
+            disabled={disabled}
+            data-selected={score === draft ? "true" : "false"}
+            onClick={() => select(score)}
+          >
+            {score}
+          </button>
+        ))}
       </div>
+      <output aria-live="polite">{draft}</output>
     </div>
   );
 }
@@ -446,7 +675,7 @@ export function ReviewPanel({
         <div className="panel" key={target.id}>
           <div className="panel-head">
             <h2>{target.displayName}</h2>
-            <span className="chip">{positionLabel(target.role)}</span>
+            <span className="chip">{targetTitle(target)}</span>
           </div>
           <table className="table score-table">
             <tbody>

@@ -11,8 +11,10 @@ import {
   validPosition,
 } from "../../../../../lib/server/domain";
 import {
+  ApiError,
   badRequest,
   conflict,
+  isAdmin,
   notFound,
   readJsonObject,
   requireAdminOrGroupOwner,
@@ -50,6 +52,8 @@ export async function POST(request: Request, context: RouteContext): Promise<Nex
     const body = await readJsonObject(request);
     const state = body.state;
     if (state !== "open" && state !== "paused" && state !== "closed") badRequest();
+    if (body.rosterConfirmed !== undefined && typeof body.rosterConfirmed !== "boolean") badRequest();
+    const rosterConfirmed = body.rosterConfirmed === true;
 
     const db = getAdminDb();
     const campaignRef = db.doc(`campaigns/${campaignId}`);
@@ -75,10 +79,15 @@ export async function POST(request: Request, context: RouteContext): Promise<Nex
       if (!campaignSnapshot.exists) notFound();
       const campaign = campaignSnapshot.data() ?? {};
       if (campaign.status === "archived") conflict();
+      if (state === "open" && campaign.rosterFrozenAt &&
+          (campaign.status === "closed" || campaign.manualOverride === "closed")) {
+        throw new ApiError(409, "Select a new event instead of reopening a closed evaluation.");
+      }
 
       let frozenTargetCount: number | undefined;
       const needsFreeze = state === "open" && (!campaign.rosterFrozenAt ||
         !Array.isArray(campaign.targetIds) || campaign.targetIds.length === 0);
+      if (needsFreeze && !rosterConfirmed) badRequest();
 
       let update: Record<string, unknown> = {
         status: state,
@@ -92,6 +101,9 @@ export async function POST(request: Request, context: RouteContext): Promise<Nex
       };
 
       if (needsFreeze) {
+        if (!safeId(campaign.eventId)) {
+          throw new ApiError(409, "Select an event before opening this evaluation.");
+        }
         // Never rewrite a live campaign whose response collections already
         // contain data without a trusted roster snapshot. This protects the
         // historical campaign while requiring a new campaign for migration.
@@ -145,41 +157,56 @@ export async function POST(request: Request, context: RouteContext): Promise<Nex
         // someone with the same name already joined this group so nobody is
         // listed twice.
         const globalSnapshot = await transaction.get(db.collection("globalTargets").where("active", "==", true));
-        const memberNames = new Set(members.map((member) => member.displayName.toLowerCase()));
-        const globalPeople: { id: string; displayName: string; position: "president" | "execom"; order: number }[] = [];
+        const memberByName = new Map(members.map((member) => [member.displayName.toLowerCase(), member.uid]));
+        const memberUids = new Set(members.map((member) => member.uid));
+        const matchedMemberUids = new Set<string>();
+        const globalPeople: { id: string; displayName: string; title: string; position: "president" | "execom"; order: number; memberUid?: string }[] = [];
         for (const snapshot of globalSnapshot.docs) {
           const data = snapshot.data() ?? {};
           const displayName = normaliseDisplayName(data.displayName);
+          const title = normaliseDisplayName(data.title) ?? (data.position === "president" ? "President" : "ExeCom");
           const position = data.position;
           if (!displayName || (position !== "president" && position !== "execom")) continue;
-          if (memberNames.has(displayName.toLowerCase())) continue;
+          const linkedMemberUid = typeof data.linkedUid === "string" && memberUids.has(data.linkedUid)
+            ? data.linkedUid
+            : memberByName.get(displayName.toLowerCase());
+          const memberUid = linkedMemberUid && !matchedMemberUids.has(linkedMemberUid) ? linkedMemberUid : undefined;
+          if (memberUid) matchedMemberUids.add(memberUid);
           globalPeople.push({
             id: snapshot.id,
             displayName,
+            title,
             position,
             order: Number.isInteger(data.order) ? Number(data.order) : 0,
+            ...(memberUid ? { memberUid } : {}),
           });
         }
         globalPeople.sort((left, right) => left.order - right.order ||
           left.displayName.localeCompare(right.displayName, undefined, { sensitivity: "base" }));
 
         const targets: CampaignTarget[] = [
-          ...members.map((member) => ({
-            // Committee ID is operational metadata; no source UID or email is
-            // copied into a campaign target document.
-            id: opaqueTargetId(campaignId, member.uid),
-            displayName: member.displayName,
-            role: member.position as CampaignTarget["role"],
-            metadata: { committeeId },
-          })),
-          ...globalPeople.map((person) => ({
+          ...members.map((member): Omit<CampaignTarget, "order" | "active"> => {
+            const officer = globalPeople.find((person) => person.memberUid === member.uid);
+            const metadata: Record<string, string> = officer
+              ? { committeeId, source: "global", globalTargetId: officer.id, positionTitle: officer.title }
+              : { committeeId };
+            return {
+              // Committee ID is operational metadata; no source UID or email
+              // is copied into a campaign target document.
+              id: opaqueTargetId(campaignId, member.uid),
+              displayName: officer?.displayName ?? member.displayName,
+              role: officer?.position ?? member.position as CampaignTarget["role"],
+              metadata,
+            };
+          }),
+          ...globalPeople.filter((person) => !person.memberUid).map((person) => ({
             id: opaqueTargetId(campaignId, `global:${person.id}`),
             displayName: person.displayName,
             role: person.position as CampaignTarget["role"],
             // globalTargetId is what lets one officer's rows be recognised
             // across every group's campaign. Without it recorded at freeze
             // time, a frozen campaign can never be pooled later.
-            metadata: { committeeId, source: "global", globalTargetId: person.id },
+            metadata: { committeeId, source: "global", globalTargetId: person.id, positionTitle: person.title },
           })),
         ].map((target, order) => ({ ...target, order, active: true }));
         const targetIds = targets.map((target) => target.id);
@@ -208,6 +235,8 @@ export async function POST(request: Request, context: RouteContext): Promise<Nex
           rosterCommitteeId: committeeId,
           rosterVersion,
           rosterFrozenAt: FieldValue.serverTimestamp(),
+          rosterConfirmedByRole: isAdmin(token) ? "admin" : "leader",
+          rosterConfirmedAt: FieldValue.serverTimestamp(),
         };
         frozenTargetCount = targets.length;
       }

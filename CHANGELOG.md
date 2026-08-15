@@ -4,6 +4,37 @@ This changelog records product/documentation decisions and implementation
 milestones. It is intentionally honest about what is a target versus what is
 verified in the running app.
 
+## 2026-08-15 — Event evaluations, reusable groups, inline scoring, and private analytics
+
+### Added
+
+- Admin-created events and deterministic one-campaign-per-group/event selection
+  let a group reuse its invite, members, and ten criteria without mixing ratings
+  between events.
+- Opening a new event requires an explicit leader/admin roster confirmation,
+  recorded without a user identifier. A closed event campaign cannot reopen.
+- Global officers now accept free-form titles and an optional verified Google
+  account link. Event results show every criterion average and one overall
+  average, count a Google UID once per event across groups, and remain hidden
+  below five unique respondents.
+- Group leaders/admins can rename a reusable group. Signed-in members can rename
+  their full name for future event snapshots.
+- Group creation now immediately presents its invite link and fallback code.
+- PostHog product analytics is configured for US Cloud in local, Preview, and
+  Production environments with fixed lifecycle events only. Autocapture, URLs,
+  replay, exceptions, text, attributes, scores, names, emails, IDs, and codes
+  are excluded.
+
+### Changed
+
+- The score popup is replaced by a horizontal snap scroller on each criterion.
+  It centers the selected score, reveals only the nearest numbers at each side,
+  and keeps the live value visible at the right; keyboard arrows/Home/End remain available.
+- Sidebar group rows now use a stable group icon instead of a disclosure chevron.
+- “Research and Development Committee” replaces the publicity placeholder.
+- The redundant “Are you an admin?” access-page disclosure is removed because
+  every role uses the same Google sign-in and claims decide the destination.
+
 ## 2026-08-15 — Shareable group invites and post-merge PR #2 fixes
 
 ### Added

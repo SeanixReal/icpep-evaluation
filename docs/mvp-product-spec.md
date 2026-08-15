@@ -6,10 +6,11 @@ trusted Vercel API routes
 
 ## 1. Scope
 
-The MVP is a phone-first ICpEP peer-evaluation workbook. Members enter one
-campaign-scoped group code, join a shared roster, and evaluate every person in
-the roster after the facilitator opens/freezes it. Positions are `member`,
-`president`, or `execom`; this is peer evaluation, not course/faculty grading.
+The MVP is a phone-first ICpEP peer-evaluation workbook. Members join reusable
+groups, while admins create events and group leaders select the event they are
+evaluating. Opening freezes a confirmed roster into the unique event+group
+campaign. Global officers use free-form titles; legacy internal role values are
+not a title dropdown.
 
 Billing, multi-tenant administration, free text, identifying joins, offline
 submission, and multiple ballots per campaign are out of scope. Firebase Spark
@@ -33,6 +34,11 @@ accepted.
 | FR-11 | Aggregate privacy | Admin results route returns target/criterion aggregates only; suppress any slice below `k=5` submitted ballots. The threshold counts distinct respondents, not evaluation targets; smaller groups may submit but do not reveal score aggregates. |
 | FR-12 | Cost boundary | No billing account, Blaze upgrade, or Functions runtime; server-only route credentials and Vercel Hobby quota note are documented. |
 | FR-13 | Visual direction | Explicit Inter, Here-reference soft elevated surfaces, ICpEP navy/electric-blue hero, responsive safe-area shell, and logo-only identity treatment. |
+| FR-14 | Reusable event evaluations | Admin creates events; leader selects one; deterministic group+event campaign keeps ballots and ratings separate while reusing roster, criteria, and invite code. |
+| FR-15 | Roster confirmation | First open requires an explicit leader/admin confirmation recorded by role and timestamp without UID. |
+| FR-16 | Global officer grading | Admin sees criterion and overall averages per event; the same Firebase UID contributes at most once across groups and results remain suppressed below `k=5`. |
+| FR-17 | Rename | Leader/admin can rename a group; each signed-in member can rename their own full name for future frozen snapshots. |
+| FR-18 | Privacy-limited analytics | PostHog receives fixed lifecycle event names and opaque UID only; no URLs, replay, UI text, identity text, codes, criteria, or score data. |
 
 ## 3. Default rubric
 
@@ -47,7 +53,9 @@ accepted.
 9. Creative approach
 10. Knowledge and understanding of project
 
-Each criterion uses inclusive integer scale 1 (lowest) through 10 (highest).
+Each criterion uses an inline horizontal snapping number scroller with an
+inclusive integer scale 1 (lowest) through 10 (highest). Only neighboring
+numbers surround the centered value, while the current number remains visible.
 Campaigns store rubric version and expected score keys.
 
 ## 4. Actors and permissions

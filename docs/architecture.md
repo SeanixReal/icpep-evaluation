@@ -9,12 +9,16 @@
 | Next.js 16 App Router on Vercel | Render mobile workbook and expose trusted route handlers. | Public client plus server route boundary |
 | Firebase Web SDK | Google Auth, token acquisition, Rules-guarded reads, and draft writes. | Authenticated client; untrusted input |
 | Firebase Authentication | Google-only identity. Email/Password and anonymous providers are disabled. | Identity authority |
-| Cloud Firestore Standard (Singapore) | Private profiles, groups, PII-free group members, campaigns, frozen targets, drafts, ballots, and approved aggregates. | Data authority; Rules guard client access |
+| Cloud Firestore Standard (Singapore) | Private profiles, reusable groups, events, PII-free group members, event campaigns, frozen targets, drafts, ballots, and approved aggregates. | Data authority; Rules guard client access |
 | Next/Vercel API routes | Verify Firebase ID tokens; onboard members; submit ballots; transition campaign state/freeze roster; return admin aggregates. | Privileged server boundary |
 | Vercel Hobby + Firebase Spark | Zero-cost operational baseline. No billing account, Blaze upgrade, or Functions deploy. | Quotas/limits, not authorization |
 
 The server-only `FIREBASE_ADMIN_CREDENTIALS` JSON string is available only to
 route handlers. It is never a `NEXT_PUBLIC_*` value or browser bundle secret.
+This Firebase service account is why the Firebase project shows a Vercel-facing
+server identity with database access. Admin SDK calls bypass client Security
+Rules, but still consume the same Firestore storage/read/write/transfer quotas;
+Vercel Function usage is metered separately.
 
 ## 2. Route contracts
 
@@ -23,17 +27,31 @@ route handlers. It is never a `NEXT_PUBLIC_*` value or browser bundle secret.
   The creator becomes the group's leader (`committees/{groupId}.ownerUid`).
   Validates the Google user, active campaign-scoped code, and writes private
   profile + PII-free `committees/{groupId}/members/{uid}` entry.
+- `POST /api/events` — admin-only; creates an active event.
+- `POST /api/groups/[groupId]/events/[eventId]` — leader/admin; creates or
+  selects the deterministic event+group campaign and points reusable codes and
+  memberships at it. A live event must close before switching.
+- `POST /api/groups/[groupId]` — leader/admin rename; updates membership and
+  code labels without rewriting frozen targets.
+- `POST /api/profile` — self rename; updates the private profile and reusable
+  roster copies, not already-frozen targets.
+- `POST /api/global-targets` — admin; adds an officer with a free-form title and
+  optional verified Google identity link that stays admin-only.
 - `POST /api/ballots/submit` — bearer token; body `{campaignId, committeeId,
   rubricVersion, reviewAcknowledged:true, answers, touchedScoreKeys}`. Rechecks
   group eligibility, frozen target/criterion snapshot, open state, integer 1–10
   values, and deterministic `campaignId + uid` idempotency.
 - `POST /api/campaigns/[campaignId]/state` — that group's leader or an admin;
-  body `{state: open|paused|closed}`. Opening copies active group members into
+  body `{state: open|paused|closed, rosterConfirmed?}`. First opening requires
+  a selected event and explicit confirmation, then copies group members into
   campaign targets, records `rosterFrozenAt`, `rosterCommitteeId`, and
   `rosterVersion`, and locks the snapshot.
 - `GET /api/campaigns/[campaignId]/results` — that group's leader or an admin;
   returns threshold-suppressed target/criterion aggregates and anonymous
   submission progress only.
+- `GET /api/events/[eventId]/results` — admin-only; pools global-officer rows,
+  accepts only the earliest submitted ballot per Firebase UID for that event,
+  and returns suppressed criterion and overall averages.
 
 ## 3. Domain model
 
@@ -46,7 +64,9 @@ route handlers. It is never a `NEXT_PUBLIC_*` value or browser bundle secret.
   The migration backfills it from authoritative `committees.ownerUid` values.
 - **Group member:** PII-free display name + position (`member`, `president`, or
   `execom`) under a group subcollection. Email remains in private user profile.
-- **Campaign:** schedule/manual state, group eligibility, frozen target IDs,
+- **Event:** admin-created evaluation context. Each group/event pair has one
+  deterministic campaign; a closed event remains historical and immutable.
+- **Campaign:** event identity, manual state, group eligibility, frozen target IDs,
   rubric version, expected score keys, and privacy threshold.
 - **Frozen target:** campaign snapshot of a group member. Edits after open create
   a new campaign/version; they do not reinterpret ballots.
@@ -66,8 +86,8 @@ route handlers. It is never a `NEXT_PUBLIC_*` value or browser bundle secret.
    name; the name is not copied from Google.
 3. The member reads their PII-free group roster. Before open, the UI shows the
    live list or an actionable empty state and explains that open freezes it.
-4. The group leader or an admin opens via the state route. The server copies
-   active group members to campaign targets and sets the freeze metadata
+4. The group leader or an admin confirms the roster and opens via the state
+   route. The server copies active group members to event campaign targets and sets the freeze metadata
    atomically with the open state. Explicit open clears the open override and
    any future start while retaining `endsAt`; Rules always reject writes at or
    after that deadline.
@@ -77,6 +97,8 @@ route handlers. It is never a `NEXT_PUBLIC_*` value or browser bundle secret.
    The route validates server time and snapshot/version and writes once.
 7. A group leader or admin calls the results route; suppression is applied
    before score data crosses the trust boundary.
+8. Event officer results deduplicate Firebase UID across groups and never return
+   the private officer identity link.
 
 ## 5. Security and privacy
 
@@ -88,7 +110,15 @@ position. Join-code documents are not client-readable; only the authenticated
 onboarding route resolves a submitted code. Do not log names, emails, UIDs,
 tokens, raw scores, or group rosters.
 
-## 6. Operating modes and cost guardrails
+## 6. Product analytics boundary
+
+PostHog uses its US ingestion host through `instrumentation-client.ts`.
+Autocapture, page URLs, page leave, exceptions, session recording, text, and
+attributes are disabled. Explicit events carry no properties. Firebase's opaque
+UID is the only analytics identity; names, emails, group/event titles, invite
+codes, criteria, scores, answers, and officer links are excluded.
+
+## 7. Operating modes and cost guardrails
 
 Local fixtures are deterministic and never write. Production uses Firebase
 Spark and Vercel Hobby only and exposes no environment-status labels. Billing

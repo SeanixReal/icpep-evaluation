@@ -30,7 +30,7 @@ test("the signed-out page is a Google-only door with no member or admin surface"
   const html = await response.text();
   assert.match(html, /<title>ICpEP Member Evaluation<\/title>/i);
   assert.match(html, /Continue with Google/i);
-  assert.match(html, /Are you an admin\?/i);
+  assert.doesNotMatch(html, /Are you an admin\?/i);
   assert.match(html, /\/brand\/icpeplogo\.jpg/i);
 
   // No email/password affordance and no registration form.
@@ -73,11 +73,25 @@ test("groups, scoring, and admin controls exist in the client surface", async ()
   assert.match(source, /Copy invite link/i);
   assert.match(source, /Invite link ready/i);
   assert.match(source, /Use a different code/i);
+  assert.match(source, /Confirm the roster/i);
+  assert.match(source, /I confirm everyone in this group who should participate has joined/i);
+  assert.match(source, /Confirm and open/i);
+  assert.match(source, /role="spinbutton"/i);
+  assert.match(source, /aria-valuetext/i);
+  assert.doesNotMatch(source, /Set score|picker-title/i);
+  assert.match(source, /label="Full name"/i);
+  assert.match(source, /label="Group name"/i);
+  assert.match(source, /is ready/i);
   assert.match(source, /submitted/i);
 
   // Admin, including the club-wide roster that joins every group.
   assert.match(source, /Admin console/i);
   assert.match(source, /Club-wide people/i);
+  assert.match(source, /Global officer results/i);
+  assert.match(source, /Ex-President/i);
+  assert.match(source, /Google email/i);
+  assert.match(source, /Create event/i);
+  assert.match(source, /Evaluation event/i);
   assert.match(source, /Create group/i);
   assert.match(source, /Open|Pause|Close/);
 

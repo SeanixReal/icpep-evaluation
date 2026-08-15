@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AccessView, JoinGroupDialog } from "./components/access";
+import { AccessView, JoinGroupDialog, ShareInviteDialog } from "./components/access";
 import { AdminConsole, type AdminResults } from "./components/admin";
 import {
   DonePanel,
@@ -9,7 +9,6 @@ import {
   LeaderPanel,
   ReviewPanel,
   RosterPanel,
-  ScorePicker,
   ScoreSheet,
   scoreKey,
   statusChip,
@@ -17,17 +16,21 @@ import {
 import { Icon } from "./components/icons";
 import { Sidebar, TopBar } from "./components/shell";
 import { createDefaultBallotAnswers, effectiveCampaignStatus } from "../lib/evaluation";
+import { captureAnalytics, identifyAnalytics, resetAnalytics } from "../lib/analytics";
 import { buildGroupInviteUrl, inviteCodeFromHash, locationWithoutInvite } from "../lib/invites";
 import {
   addGlobalTarget,
+  createEvent,
   createGroup,
   getCampaignResults,
+  getEventResults,
   getCurrentMemberProfile,
   getGroup,
   isAdminClaim,
   joinAnotherGroup,
   joinGroupWithCode,
   listCommittees,
+  listEvents,
   listGlobalTargets,
   listGroupMembers,
   listJoinCodes,
@@ -35,7 +38,10 @@ import {
   loadCampaignWorkspace,
   observeAuth,
   removeGlobalTarget,
+  renameCurrentProfile,
+  renameGroup,
   saveCampaignDraft,
+  selectGroupEvent,
   setGlobalTargetActive,
   signInWithGoogle,
   signOutCurrentUser,
@@ -49,6 +55,8 @@ import type {
   CampaignTarget,
   CommitteeMemberWithId,
   CommitteeRecord,
+  EventRecord,
+  EventResults,
   GlobalTargetWithId,
   GroupMembershipWithId,
   JoinCodeRecord,
@@ -122,6 +130,7 @@ export default function Home() {
   const [joinOpen, setJoinOpen] = useState(false);
   const [joinBusy, setJoinBusy] = useState(false);
   const [joinError, setJoinError] = useState("");
+  const [createdInvite, setCreatedInvite] = useState<{ groupName: string; joinCode: string } | null>(null);
 
   const [activeGroupId, setActiveGroupId] = useState<string | null>(null);
   const [groupView, setGroupView] = useState<GroupView>("roster");
@@ -135,7 +144,6 @@ export default function Home() {
   const [activeIndex, setActiveIndex] = useState(0);
   const [slideFrom, setSlideFrom] = useState(8);
   const [saveState, setSaveState] = useState<SaveState>("idle");
-  const [picker, setPicker] = useState<{ criterion: RubricCriterion; targetId: string } | null>(null);
   const [acknowledged, setAcknowledged] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
@@ -147,10 +155,13 @@ export default function Home() {
   const [leaderBusy, setLeaderBusy] = useState(false);
   const [codeCopied, setCodeCopied] = useState(false);
   const [inviteCopied, setInviteCopied] = useState(false);
+  const [profileBusy, setProfileBusy] = useState(false);
 
   const [groups, setGroups] = useState<CommitteeRecord[]>([]);
   const [joinCodes, setJoinCodes] = useState<JoinCodeRecord[]>([]);
   const [globalTargets, setGlobalTargets] = useState<GlobalTargetWithId[]>([]);
+  const [events, setEvents] = useState<EventRecord[]>([]);
+  const [eventResults, setEventResults] = useState<EventResults | null>(null);
   const [adminGroupId, setAdminGroupId] = useState<string | null>(null);
   const [adminCampaign, setAdminCampaign] = useState<CampaignRecord | null>(null);
   const [adminTargets, setAdminTargets] = useState<CampaignTarget[]>([]);
@@ -159,21 +170,22 @@ export default function Home() {
   const [adminResults, setAdminResults] = useState<AdminResults | null>(null);
   const [adminError, setAdminError] = useState("");
 
-  const pickerTrigger = useRef<HTMLButtonElement | null>(null);
   const draftQueue = useRef<Promise<void>>(Promise.resolve());
   const openGroupToken = useRef(0);
   const inviteCodeRef = useRef(inviteCode);
 
   const loadAdmin = useCallback(async () => {
     try {
-      const [nextGroups, nextCodes, nextGlobals] = await Promise.all([
+      const [nextGroups, nextCodes, nextGlobals, nextEvents] = await Promise.all([
         listCommittees(),
         listJoinCodes(),
         listGlobalTargets(),
+        listEvents(),
       ]);
       setGroups(nextGroups);
       setJoinCodes(nextCodes);
       setGlobalTargets(nextGlobals);
+      setEvents(nextEvents);
       setAdminError("");
     } catch (error) {
       setAdminError(friendlyError(error, "Admin data didn't load."));
@@ -206,13 +218,16 @@ export default function Home() {
           return;
         }
         setAuthUser({ uid: user.uid, displayName: user.displayName ?? "", email: user.email ?? "" });
+        identifyAnalytics(user.uid);
+        captureAnalytics("signed_in");
         try {
           const admin = await isAdminClaim(user, true);
-          const [profile, myGroups] = await Promise.all([getCurrentMemberProfile(), listMyGroups()]);
+          const [profile, myGroups, nextEvents] = await Promise.all([getCurrentMemberProfile(), listMyGroups(), listEvents()]);
           setAdminClaim(admin);
           setHasProfile(Boolean(profile));
           setProfileName(profile?.displayName ?? user.displayName ?? "");
           setMemberships(myGroups);
+          setEvents(nextEvents);
           setView(admin && myGroups.length === 0 ? "admin" : "dashboard");
           setPhase("ready");
           // A member with nothing to open has exactly one next step, so ask
@@ -268,6 +283,8 @@ export default function Home() {
 
   const handleSignOut = async () => {
     try {
+      captureAnalytics("signed_out");
+      resetAnalytics();
       await signOutCurrentUser();
     } catch (error) {
       setAccessError(friendlyError(error, "Sign out failed."));
@@ -366,12 +383,16 @@ export default function Home() {
     }
   }, [memberships, uid]);
 
-  const handleLeaderState = async (next: "open" | "paused" | "closed") => {
+  const handleLeaderState = async (
+    next: "open" | "paused" | "closed",
+    rosterConfirmed = false,
+  ) => {
     if (!activeMembership || !activeGroupId) return;
     setLeaderBusy(true);
     setGroupError("");
     try {
-      await updateCampaignState(activeMembership.campaignId, next);
+      await updateCampaignState(activeMembership.campaignId, next, { rosterConfirmed });
+      captureAnalytics(next === "open" ? "evaluation_opened" : next === "paused" ? "evaluation_paused" : "evaluation_closed");
       await openGroup(activeGroupId);
     } catch (error) {
       setGroupError(friendlyError(error, "That didn't work."));
@@ -395,6 +416,8 @@ export default function Home() {
       setHasProfile(true);
       if (!profileName && fullName.trim()) setProfileName(fullName.trim());
       setJoinOpen(false);
+      setCreatedInvite({ groupName: created.group.name, joinCode: created.joinCode });
+      captureAnalytics("group_created");
       if (myGroups.some((item) => item.groupId === created.group.id)) {
         await openGroup(created.group.id, myGroups);
       }
@@ -427,10 +450,62 @@ export default function Home() {
         );
       }
       await openGroup(result.group.id, myGroups);
+      captureAnalytics("group_joined");
     } catch (error) {
       setJoinError(friendlyError(error, "That code didn't work. Check it with your facilitator."));
     } finally {
       setJoinBusy(false);
+    }
+  };
+
+  const handleRenameProfile = async (displayName: string) => {
+    setProfileBusy(true);
+    setAccessError("");
+    try {
+      const updated = await renameCurrentProfile(displayName);
+      setProfileName(updated.displayName);
+      captureAnalytics("profile_renamed");
+      if (activeGroupId) await openGroup(activeGroupId);
+    } catch (error) {
+      setAccessError(friendlyError(error, "Your name wasn't changed."));
+    } finally {
+      setProfileBusy(false);
+    }
+  };
+
+  const handleRenameGroup = async (name: string) => {
+    if (!activeGroupId) return;
+    setLeaderBusy(true);
+    setGroupError("");
+    try {
+      await renameGroup(activeGroupId, name);
+      captureAnalytics("group_renamed");
+      const myGroups = await listMyGroups();
+      setMemberships(myGroups);
+      await openGroup(activeGroupId, myGroups);
+      if (adminClaim) await loadAdmin();
+    } catch (error) {
+      setGroupError(friendlyError(error, "The group name wasn't changed."));
+    } finally {
+      setLeaderBusy(false);
+    }
+  };
+
+  const handleSelectEvent = async (eventId: string) => {
+    if (!activeGroupId) return;
+    setLeaderBusy(true);
+    setGroupError("");
+    try {
+      await selectGroupEvent(activeGroupId, eventId);
+      captureAnalytics("event_selected");
+      const myGroups = await listMyGroups();
+      setMemberships(myGroups);
+      await openGroup(activeGroupId, myGroups);
+      if (adminClaim) await loadAdmin();
+    } catch (error) {
+      setGroupError(friendlyError(error, "The event couldn't be selected."));
+    } finally {
+      setLeaderBusy(false);
     }
   };
 
@@ -496,6 +571,7 @@ export default function Home() {
         touchedScoreKeys: [...changed],
       });
       setAnswers(complete);
+      captureAnalytics("ballot_submitted");
       setGroupView("done");
     } catch (error) {
       setSubmitError(friendlyError(error, "Your ballot didn't send. Try again."));
@@ -506,11 +582,11 @@ export default function Home() {
 
   /* ---------- admin ---------- */
 
-  const selectAdminGroup = useCallback(async (groupId: string) => {
+  const selectAdminGroup = useCallback(async (groupId: string, campaignOverride?: string) => {
     setAdminGroupId(groupId);
     setAdminError("");
     setAdminResults(null);
-    const campaignId = groups.find((group) => group.id === groupId)?.campaignId
+    const campaignId = campaignOverride ?? groups.find((group) => group.id === groupId)?.campaignId
       ?? joinCodes.find((code) => code.committeeId === groupId)?.campaignId;
     if (!campaignId) {
       setAdminError("This group has no evaluation attached.");
@@ -590,8 +666,12 @@ export default function Home() {
           {view === "dashboard" ? (
             <GroupsDashboard
               groups={memberships}
+              displayName={profileName || authUser.displayName}
+              busy={profileBusy}
+              error={accessError}
               onOpen={(groupId) => void openGroup(groupId)}
               onJoin={() => { setJoinError(""); setJoinOpen(true); }}
+              onRenameProfile={(name) => void handleRenameProfile(name)}
             />
           ) : view === "admin" ? (
             <AdminConsole
@@ -605,17 +685,48 @@ export default function Home() {
               criteria={adminCriteria}
               results={adminResults}
               globalTargets={globalTargets}
+              events={events}
+              eventResults={eventResults}
               error={adminError}
               onSelectGroup={(groupId) => void selectAdminGroup(groupId)}
               onCreateGroup={(name) => void adminAction(() => createGroup({ name }))}
-              onStateChange={(next) => void adminAction(async () => {
+              onStateChange={(next, rosterConfirmed) => void adminAction(async () => {
                 const campaignId = adminCampaign?.id;
                 if (!campaignId) throw new Error("Pick a group first.");
-                await updateCampaignState(campaignId, next);
+                await updateCampaignState(campaignId, next, { rosterConfirmed });
+                captureAnalytics(next === "open" ? "evaluation_opened" : next === "paused" ? "evaluation_paused" : "evaluation_closed");
               })}
-              onAddGlobalTarget={(input) => void adminAction(() => addGlobalTarget(input))}
+              onAddGlobalTarget={(input) => void adminAction(async () => {
+                await addGlobalTarget(input);
+                captureAnalytics("global_officer_added");
+              })}
               onToggleGlobalTarget={(targetId, active) => void adminAction(() => setGlobalTargetActive(targetId, active))}
               onRemoveGlobalTarget={(targetId) => void adminAction(() => removeGlobalTarget(targetId))}
+              onCreateEvent={(title) => void adminAction(async () => {
+                await createEvent(title);
+                captureAnalytics("event_created");
+              })}
+              onSelectEvent={(eventId) => void (async () => {
+                if (!adminGroupId) {
+                  setAdminError("Pick a group first.");
+                  return;
+                }
+                try {
+                  const selected = await selectGroupEvent(adminGroupId, eventId);
+                  captureAnalytics("event_selected");
+                  await loadAdmin();
+                  await selectAdminGroup(adminGroupId, selected.campaignId);
+                } catch (error) {
+                  setAdminError(friendlyError(error, "The event couldn't be selected."));
+                }
+              })()}
+              onLoadEventResults={(eventId) => void getEventResults(eventId).then(setEventResults).catch((error) => {
+                setAdminError(friendlyError(error, "Event results didn't load."));
+              })}
+              onRenameGroup={(name) => void adminAction(async () => {
+                if (!adminGroupId) throw new Error("Pick a group first.");
+                await renameGroup(adminGroupId, name);
+              })}
             />
           ) : groupView === "done" ? (
             <DonePanel
@@ -655,13 +766,16 @@ export default function Home() {
 
               {leadsActiveGroup ? (
                 <LeaderPanel
+                  groupName={activeMembership?.groupName ?? "Group"}
+                  events={events}
+                  currentEventId={campaign?.eventId}
                   status={campaignState}
                   frozen={Boolean(campaign?.rosterFrozenAt)}
                   joined={members.length}
                   progress={leaderProgress}
                   joinCode={activeMembership?.joinedByCodeId ?? null}
                   busy={leaderBusy}
-                  onStateChange={(next) => void handleLeaderState(next)}
+                  onStateChange={(next, rosterConfirmed) => void handleLeaderState(next, rosterConfirmed)}
                   onCopyInvite={() => {
                     const code = activeMembership?.joinedByCodeId;
                     if (!code) return;
@@ -681,6 +795,8 @@ export default function Home() {
                   }}
                   inviteCopied={inviteCopied}
                   codeCopied={codeCopied}
+                  onRenameGroup={(name) => void handleRenameGroup(name)}
+                  onSelectEvent={(eventId) => void handleSelectEvent(eventId)}
                 />
               ) : null}
 
@@ -697,10 +813,7 @@ export default function Home() {
                   disabledMessage="Scoring is closed right now."
                   slideFrom={slideFrom}
                   onSelectTarget={goToTarget}
-                  onOpenPicker={(criterion, trigger) => {
-                    pickerTrigger.current = trigger;
-                    setPicker({ criterion, targetId: activeTarget.id });
-                  }}
+                  onScoreChange={(criterionId, score) => setScore(activeTarget.id, criterionId, score)}
                   onPrevious={() => goToTarget(activeIndex - 1)}
                   onNext={() => goToTarget(activeIndex + 1)}
                   onReview={() => setGroupView("review")}
@@ -733,21 +846,15 @@ export default function Home() {
         />
       ) : null}
 
-      {picker ? (
-        <ScorePicker
-          criterion={picker.criterion}
-          value={answers[picker.targetId]?.[picker.criterion.id] ?? 10}
-          onCancel={() => {
-            setPicker(null);
-            window.requestAnimationFrame(() => pickerTrigger.current?.focus());
-          }}
-          onSet={(score) => {
-            setScore(picker.targetId, picker.criterion.id, score);
-            setPicker(null);
-            window.requestAnimationFrame(() => pickerTrigger.current?.focus());
-          }}
+      {createdInvite ? (
+        <ShareInviteDialog
+          groupName={createdInvite.groupName}
+          joinCode={createdInvite.joinCode}
+          inviteUrl={buildGroupInviteUrl(window.location.origin, createdInvite.joinCode)}
+          onClose={() => setCreatedInvite(null)}
         />
       ) : null}
+
     </div>
   );
 }
