@@ -2,7 +2,6 @@ import { NextResponse } from "next/server";
 import type { BallotWithCommittee, CampaignTarget, RubricCriterion } from "../../../../../lib/types";
 import { getAdminDb } from "../../../../../lib/server/admin";
 import {
-  activeCommittee,
   privacySafeMetrics,
   safeId,
   validateActiveRubric,
@@ -76,58 +75,50 @@ export async function GET(_request: Request, context: RouteContext): Promise<Nex
       : [];
     if (eligibleCommitteeIds.length === 0) conflict();
 
-    const committeeSnapshots = await db.getAll(
-      ...eligibleCommitteeIds.map((id) => db.doc(`committees/${id}`)),
-    );
-    const activeCommittees = new Set(committeeSnapshots
-      .filter((snapshot) => snapshot.exists && activeCommittee(snapshot.data()))
-      .map((snapshot) => snapshot.id));
-
-    const memberSnapshots = await Promise.all([...activeCommittees].map(async (committeeId) => ({
+    // Frozen campaign activity is historical authority. Current membership
+    // campaign pointers change when the reusable group selects its next event
+    // and must never erase valid drafts or ballots from this result.
+    const memberSnapshots = await Promise.all(eligibleCommitteeIds.map(async (committeeId) => ({
       committeeId,
       snapshot: await db.collection(`committees/${committeeId}/members`).where("active", "==", true).get(),
     })));
-    const rosterCandidates = memberSnapshots.flatMap(({ committeeId, snapshot }) =>
-      snapshot.docs.map((member) => ({ uid: member.id, committeeId })));
-
-    // A member can belong to several groups, so eligibility comes from their
-    // own membership document for this group rather than a profile field.
-    const [profileSnapshots, membershipSnapshots] = rosterCandidates.length
-      ? await Promise.all([
-        db.getAll(...rosterCandidates.map(({ uid }) => db.doc(`users/${uid}`))),
-        db.getAll(...rosterCandidates.map(({ uid, committeeId }) =>
-          db.doc(`users/${uid}/memberships/${committeeId}`))),
-      ])
-      : [[], []];
-    const eligibleUidToCommittee = new Map<string, string>();
-    rosterCandidates.forEach((candidate, index) => {
-      const profileSnapshot = profileSnapshots[index];
-      const membershipSnapshot = membershipSnapshots[index];
-      const profile = profileSnapshot?.data() ?? {};
-      const membership = membershipSnapshot?.data() ?? {};
-      if (profileSnapshot?.exists && profile.role === "member" && profile.authProvider === "google.com" &&
-          membershipSnapshot?.exists && membership.active === true &&
-          membership.groupId === candidate.committeeId && membership.campaignId === campaignId) {
-        eligibleUidToCommittee.set(candidate.uid, candidate.committeeId);
-      }
-    });
+    const currentRosterUids = new Set(memberSnapshots.flatMap(({ snapshot }) =>
+      snapshot.docs.map((member) => member.id)));
 
     const [draftSnapshot, ballotSnapshot] = await Promise.all([
       db.collection(`campaigns/${campaignId}/drafts`).get(),
       db.collection(`campaigns/${campaignId}/ballots`).get(),
     ]);
-    const ballots: BallotWithCommittee[] = ballotSnapshot.docs
-      .filter((snapshot) => eligibleUidToCommittee.has(snapshot.id) && snapshot.data()?.state === "submitted")
+    const submittedBallotSnapshots = ballotSnapshot.docs.filter((snapshot) => {
+      const data = snapshot.data() ?? {};
+      return data.state === "submitted" &&
+        (typeof data.committeeId !== "string" || eligibleCommitteeIds.includes(data.committeeId));
+    });
+    const ballots: BallotWithCommittee[] = submittedBallotSnapshots
       .map((snapshot) => {
         const data = snapshot.data() ?? {};
         return {
           answers: data.answers,
           committeeId: typeof data.committeeId === "string"
             ? data.committeeId
-            : eligibleUidToCommittee.get(snapshot.id) ?? "unknown",
+            : eligibleCommitteeIds[0],
         } as BallotWithCommittee;
       });
-    const startedCount = draftSnapshot.docs.filter((snapshot) => eligibleUidToCommittee.has(snapshot.id)).length;
+    const startedUids = new Set(draftSnapshot.docs.filter((snapshot) => {
+      const committeeId = snapshot.data()?.committeeId;
+      return typeof committeeId !== "string" || eligibleCommitteeIds.includes(committeeId);
+    }).map((snapshot) => snapshot.id));
+    const observedVoterUids = new Set([
+      ...startedUids,
+      ...submittedBallotSnapshots.map((snapshot) => snapshot.id),
+    ]);
+    const frozenEligibleCount = Number.isInteger(campaign.eligibleVoterCount) && campaign.eligibleVoterCount > 0
+      ? Number(campaign.eligibleVoterCount)
+      : null;
+    const eligibleCount = frozenEligibleCount == null
+      ? Math.max(currentRosterUids.size, observedVoterUids.size)
+      : Math.max(frozenEligibleCount, observedVoterUids.size);
+    const startedCount = startedUids.size;
     const minRespondents = Number.isInteger(campaign.minRespondents) && campaign.minRespondents >= 5
       ? campaign.minRespondents
       : 5;
@@ -135,7 +126,7 @@ export async function GET(_request: Request, context: RouteContext): Promise<Nex
       rubric.targets,
       rubric.criteria,
       ballots,
-      { eligibleCount: eligibleUidToCommittee.size, startedCount },
+      { eligibleCount, startedCount },
       minRespondents,
     );
     return NextResponse.json({
@@ -144,7 +135,7 @@ export async function GET(_request: Request, context: RouteContext): Promise<Nex
       // Participation only, so a leader can tell whether the group has
       // finished. Carries no score and never names a respondent.
       progress: {
-        eligible: eligibleUidToCommittee.size,
+        eligible: eligibleCount,
         started: startedCount,
         submitted: ballots.length,
       },

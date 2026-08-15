@@ -58,21 +58,32 @@ export async function POST(request: Request): Promise<NextResponse> {
       if (!isActiveJoinCode({ ...joinCodeData, id: joinCode })) badRequest();
 
       const committeeId = typeof joinCodeData.committeeId === "string" ? joinCodeData.committeeId : "";
-      const campaignId = typeof joinCodeData.campaignId === "string" ? joinCodeData.campaignId : "";
-      if (!safeId(committeeId) || !safeId(campaignId)) badRequest();
+      if (!safeId(committeeId)) badRequest();
+
+      // The reusable group owns the current event pointer. A join code keeps
+      // its original campaign only as a migration fallback, so event selection
+      // never has to fan out writes across codes or existing memberships.
+      const committeeRef = db.doc(`committees/${committeeId}`);
+      const committeeSnapshot = await transaction.get(committeeRef);
+      if (!committeeSnapshot.exists || !activeCommittee(committeeSnapshot.data())) badRequest();
+      const committee = committeeSnapshot.data() ?? {};
+      const campaignId = safeId(committee.campaignId)
+        ? committee.campaignId
+        : typeof joinCodeData.campaignId === "string" && safeId(joinCodeData.campaignId)
+          ? joinCodeData.campaignId
+          : "";
+      if (!campaignId) badRequest();
 
       const membershipRef = db.doc(`users/${token.uid}/memberships/${committeeId}`);
       const rosterRef = db.doc(`committees/${committeeId}/members/${token.uid}`);
-      const [committeeSnapshot, campaignSnapshot, userSnapshot, membershipSnapshot, rosterSnapshot] =
+      const [campaignSnapshot, userSnapshot, membershipSnapshot, rosterSnapshot] =
         await transaction.getAll(
-          db.doc(`committees/${committeeId}`),
           db.doc(`campaigns/${campaignId}`),
           userRef,
           membershipRef,
           rosterRef,
         );
 
-      if (!committeeSnapshot.exists || !activeCommittee(committeeSnapshot.data())) badRequest();
       if (!campaignSnapshot.exists) badRequest();
       const campaign = campaignSnapshot.data() ?? {};
       if (!Array.isArray(campaign.eligibleCommitteeIds) ||
@@ -98,8 +109,8 @@ export async function POST(request: Request): Promise<NextResponse> {
       const photoURL = typeof token.picture === "string" && /^https:\/\//.test(token.picture)
         ? token.picture.slice(0, 2048)
         : null;
-      const groupName = typeof committeeSnapshot.data()?.name === "string"
-        ? String(committeeSnapshot.data()?.name).slice(0, 200)
+      const groupName = typeof committee.name === "string"
+        ? String(committee.name).slice(0, 200)
         : committeeId;
 
       transaction.set(userRef, {

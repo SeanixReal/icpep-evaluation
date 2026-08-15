@@ -334,8 +334,12 @@ export default function Home() {
     setCodeCopied(false);
     setInviteCopied(false);
     try {
-      const workspace = await loadCampaignWorkspace(membership.campaignId);
+      const [workspace, nextEvents] = await Promise.all([
+        loadCampaignWorkspace(membership.campaignId),
+        listEvents(),
+      ]);
       if (!current()) return;
+      setEvents(nextEvents);
       const nextTargets = workspace.targets.filter((target) => target.active).sort((a, b) => a.order - b.order);
       const nextCriteria = workspace.criteria.filter((item) => item.active).sort((a, b) => a.order - b.order);
       const defaults = createDefaultBallotAnswers(nextTargets, nextCriteria);
@@ -408,17 +412,21 @@ export default function Home() {
 
   const handleLeaderState = async (
     next: "open" | "paused" | "closed",
-    rosterConfirmed = false,
+    rosterMemberIds?: readonly string[],
   ) => {
     if (!activeMembership || !activeGroupId) return;
     setLeaderBusy(true);
     setGroupError("");
     try {
-      await updateCampaignState(activeMembership.campaignId, next, { rosterConfirmed });
+      await updateCampaignState(activeMembership.campaignId, next, { rosterMemberIds });
       captureAnalytics(next === "open" ? "evaluation_opened" : next === "paused" ? "evaluation_paused" : "evaluation_closed");
       await openGroup(activeGroupId);
     } catch (error) {
-      setGroupError(friendlyError(error, "That didn't work."));
+      const message = friendlyError(error, "That didn't work.");
+      // A failed roster confirmation usually means somebody joined/left after
+      // the dialog opened. Reload first, then keep the actionable error visible.
+      await openGroup(activeGroupId);
+      setGroupError(message);
     } finally {
       setLeaderBusy(false);
     }
@@ -637,7 +645,9 @@ export default function Home() {
       await loadAdmin();
       if (adminGroupId) await selectAdminGroup(adminGroupId);
     } catch (error) {
-      setAdminError(friendlyError(error, "That didn't work."));
+      const message = friendlyError(error, "That didn't work.");
+      if (adminGroupId) await selectAdminGroup(adminGroupId);
+      setAdminError(message);
     }
   };
 
@@ -713,10 +723,10 @@ export default function Home() {
               error={adminError}
               onSelectGroup={(groupId) => void selectAdminGroup(groupId)}
               onCreateGroup={(name) => void adminAction(() => createGroup({ name }))}
-              onStateChange={(next, rosterConfirmed) => void adminAction(async () => {
+              onStateChange={(next, rosterMemberIds) => void adminAction(async () => {
                 const campaignId = adminCampaign?.id;
                 if (!campaignId) throw new Error("Pick a group first.");
-                await updateCampaignState(campaignId, next, { rosterConfirmed });
+                await updateCampaignState(campaignId, next, { rosterMemberIds });
                 captureAnalytics(next === "open" ? "evaluation_opened" : next === "paused" ? "evaluation_paused" : "evaluation_closed");
               })}
               onAddGlobalTarget={(input) => void adminAction(async () => {
@@ -795,11 +805,11 @@ export default function Home() {
                   currentEventId={campaign?.eventId}
                   status={campaignState}
                   frozen={Boolean(campaign?.rosterFrozenAt)}
-                  joined={members.length}
+                  memberIds={members.map((member) => member.uid)}
                   progress={leaderProgress}
                   joinCode={leaderJoinCode}
                   busy={leaderBusy}
-                  onStateChange={(next, rosterConfirmed) => void handleLeaderState(next, rosterConfirmed)}
+                  onStateChange={(next, rosterMemberIds) => void handleLeaderState(next, rosterMemberIds)}
                   onCopyInvite={() => {
                     const code = leaderJoinCode;
                     if (!code) return;
@@ -860,6 +870,7 @@ export default function Home() {
 
       {joinOpen ? (
         <JoinGroupDialog
+          key={inviteCode || "manual"}
           needsName={!hasProfile}
           initialJoinCode={inviteCode}
           busy={joinBusy}

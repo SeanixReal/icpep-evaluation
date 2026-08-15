@@ -74,7 +74,7 @@ export function AdminConsole({
   error: string;
   onSelectGroup: (groupId: string) => void;
   onCreateGroup: (name: string) => void;
-  onStateChange: (state: "open" | "paused" | "closed", rosterConfirmed?: boolean) => void;
+  onStateChange: (state: "open" | "paused" | "closed", rosterMemberIds?: readonly string[]) => void;
   onAddGlobalTarget: (input: { displayName: string; title: string; email?: string }) => void;
   onToggleGlobalTarget: (targetId: string, active: boolean) => void;
   onRemoveGlobalTarget: (targetId: string) => void;
@@ -535,12 +535,12 @@ export function AdminConsole({
 
       {confirmingRoster ? (
         <RosterConfirmationDialog
-          memberCount={members.length}
+          memberIds={members.map((member) => member.uid)}
           busy={false}
           onCancel={() => setConfirmingRoster(false)}
           onConfirm={() => {
             setConfirmingRoster(false);
-            onStateChange("open", true);
+            onStateChange("open", members.map((member) => member.uid));
           }}
         />
       ) : null}

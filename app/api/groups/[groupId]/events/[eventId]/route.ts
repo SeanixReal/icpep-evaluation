@@ -47,6 +47,9 @@ export async function POST(request: Request, context: RouteContext): Promise<Nex
       const event = eventSnapshot.data() ?? {};
       if (group.active !== true || event.active !== true || typeof event.title !== "string") conflict();
       requireAdminOrGroupOwner(token, group.ownerUid);
+      if (selectedCampaignSnapshot.exists && selectedCampaignSnapshot.data()?.status === "archived") {
+        throw new ApiError(409, "This event evaluation is archived and cannot be selected.");
+      }
 
       // Early seeded groups stored the campaign pointer only on their join
       // code. Read both sources so those groups can select their first event
@@ -96,10 +99,6 @@ export async function POST(request: Request, context: RouteContext): Promise<Nex
       if (!selectedCampaignSnapshot.exists &&
           (criteria.length !== 10 || !criterionIds.every((id, index) => criteria[index]?.id === id))) conflict();
 
-      const memberSnapshot = await transaction.get(db.collection(`committees/${groupId}/members`));
-      const activeCode = activeCodeSnapshot?.id ?? codeSnapshot.docs[0]?.id;
-      if (!activeCode) conflict();
-
       if (!selectedCampaignSnapshot.exists) {
         transaction.create(campaignRef, {
           title: event.title,
@@ -132,29 +131,60 @@ export async function POST(request: Request, context: RouteContext): Promise<Nex
         currentEventId: eventId,
         updatedAt: FieldValue.serverTimestamp(),
       });
-      for (const code of codeSnapshot.docs) {
-        transaction.update(code.ref, { campaignId, updatedAt: FieldValue.serverTimestamp() });
-      }
-      for (const member of memberSnapshot.docs) {
-        const data = member.data() ?? {};
-        if (data.active !== true || !validPosition(data.position)) continue;
-        transaction.set(db.doc(`users/${member.id}/memberships/${groupId}`), {
-          groupId,
-          groupName: typeof group.name === "string" ? group.name : groupId,
-          campaignId,
-          position: data.position,
-          role: member.id === group.ownerUid ? "leader" : "member",
-          joinedByCodeId: typeof data.joinedByCodeId === "string" ? data.joinedByCodeId : activeCode,
-          active: true,
-          joinedAt: data.joinedAt ?? FieldValue.serverTimestamp(),
-          updatedAt: FieldValue.serverTimestamp(),
-        }, { merge: true });
-      }
 
-      return { campaignId, eventId, eventTitle: event.title, created: !selectedCampaignSnapshot.exists };
+      return {
+        campaignId,
+        eventId,
+        eventTitle: event.title,
+        created: !selectedCampaignSnapshot.exists,
+        groupName: typeof group.name === "string" ? group.name : groupId,
+        ownerUid: typeof group.ownerUid === "string" ? group.ownerUid : "",
+      };
     });
 
-    return NextResponse.json(result, { status: result.created ? 201 : 200 });
+    // Keep dashboard hints and legacy join-code pointers compatible without
+    // putting one write per member inside Firestore's 500-write transaction
+    // ceiling. BulkWriter coordinates and retries this scalable fan-out; a
+    // route retry is idempotent if it is interrupted after the core commit.
+    const [memberSnapshot, codeSnapshot] = await Promise.all([
+      db.collection(`committees/${groupId}/members`).where("active", "==", true).get(),
+      db.collection("joinCodes").where("committeeId", "==", groupId).get(),
+    ]);
+    const activeCode = codeSnapshot.docs.find((snapshot) =>
+      isActiveJoinCode({ id: snapshot.id, ...snapshot.data() }))?.id;
+    const writer = db.bulkWriter();
+    const fanoutWrites: Promise<unknown>[] = [];
+    for (const code of codeSnapshot.docs) {
+      fanoutWrites.push(writer.update(code.ref, {
+        campaignId: result.campaignId,
+        updatedAt: FieldValue.serverTimestamp(),
+      }));
+    }
+    for (const member of memberSnapshot.docs) {
+      const data = member.data() ?? {};
+      if (!validPosition(data.position)) continue;
+      const joinedByCodeId = typeof data.joinedByCodeId === "string" ? data.joinedByCodeId : activeCode;
+      fanoutWrites.push(writer.set(db.doc(`users/${member.id}/memberships/${groupId}`), {
+        groupId,
+        groupName: result.groupName,
+        campaignId: result.campaignId,
+        position: data.position,
+        role: member.id === result.ownerUid ? "leader" : "member",
+        ...(joinedByCodeId ? { joinedByCodeId } : {}),
+        active: true,
+        joinedAt: data.joinedAt ?? FieldValue.serverTimestamp(),
+        updatedAt: FieldValue.serverTimestamp(),
+      }, { merge: true }));
+    }
+    await writer.close();
+    await Promise.all(fanoutWrites);
+
+    return NextResponse.json({
+      campaignId: result.campaignId,
+      eventId: result.eventId,
+      eventTitle: result.eventTitle,
+      created: result.created,
+    }, { status: result.created ? 201 : 200 });
   } catch (error) {
     return sendError(error, "group event select route");
   }

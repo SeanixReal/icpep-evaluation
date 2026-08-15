@@ -35,10 +35,10 @@ test("opening a campaign clears the override and preserves the closing deadline"
   const route = await source("app/api/campaigns/[campaignId]/state/route.ts");
   const rules = await source("firestore.rules");
   const client = await source("lib/firebase.ts");
-  assert.match(route, /needsFreeze && !rosterConfirmed/);
+  assert.match(route, /needsFreeze && \(!rosterConfirmed \|\| !rosterMemberIds\)/);
   assert.match(route, /rosterConfirmedByRole: isAdmin\(token\) \? "admin" : "leader"/);
   assert.match(route, /rosterConfirmedAt: FieldValue\.serverTimestamp\(\)/);
-  assert.match(client, /options\.rosterConfirmed \? \{ rosterConfirmed: true \}/);
+  assert.match(client, /rosterMemberIds: \[\.\.\.options\.rosterMemberIds\]/);
   assert.match(route, /manualOverride: state === "open" \? null : state/);
   assert.match(route, /startsAt: FieldValue\.delete\(\)/);
   assert.match(rules, /end == null \|\| request\.time < end/);
@@ -127,4 +127,26 @@ test("PR review invariants remain enforced across invites, lifecycle, identity, 
   assert.match(globals, /\^\(\?:\(\?:icpep\|chapter\)/);
   assert.match(admin, /eventChoice\?\.groupId === selectedGroup\.id/);
   assert.match(evaluate, /item\.offsetLeft \+ item\.offsetWidth \/ 2 - viewportCenter/);
+});
+
+test("event reuse binds roster confirmation and preserves scalable historical eligibility", async () => {
+  const page = await source("app/page.tsx");
+  const state = await source("app/api/campaigns/[campaignId]/state/route.ts");
+  const selection = await source("app/api/groups/[groupId]/events/[eventId]/route.ts");
+  const joining = await source("app/api/groups/join/route.ts");
+  const results = await source("app/api/campaigns/[campaignId]/results/route.ts");
+  const rules = await source("firestore.rules");
+  const admin = await source("app/components/admin.tsx");
+
+  assert.match(page, /key=\{inviteCode \|\| "manual"\}/);
+  assert.match(page, /loadCampaignWorkspace\(membership\.campaignId\),\s*listEvents\(\)/);
+  assert.match(state, /frozenMemberIds[\s\S]*confirmedMemberIds/);
+  assert.match(state, /eligibleVoterCount: members\.length/);
+  assert.match(selection, /status === "archived"/);
+  assert.match(selection, /db\.bulkWriter\(\)/);
+  assert.match(joining, /safeId\(committee\.campaignId\)/);
+  assert.doesNotMatch(results, /membership\.campaignId === campaignId/);
+  assert.match(results, /campaign\.eligibleVoterCount/);
+  assert.doesNotMatch(rules, /data\.campaignId == campaignId/);
+  assert.match(admin, /isJoinCodeUsable\(code\)/);
 });

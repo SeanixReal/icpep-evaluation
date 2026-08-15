@@ -218,6 +218,8 @@ export interface CampaignRecord extends CampaignWindow {
   rosterCommitteeId?: string;
   rosterFrozenAt?: TimestampLike;
   rosterVersion?: number;
+  /** Number of eligible group voters captured at the roster freeze. */
+  eligibleVoterCount?: number;
   /** Privacy-safe audit record for the first roster-freezing open action. */
   rosterConfirmedByRole?: "leader" | "admin";
   rosterConfirmedAt?: TimestampLike;

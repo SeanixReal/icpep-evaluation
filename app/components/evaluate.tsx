@@ -197,18 +197,19 @@ export function targetTitle(target: Pick<CampaignTarget, "role" | "metadata">): 
 }
 
 export function RosterConfirmationDialog({
-  memberCount,
+  memberIds,
   busy,
   onCancel,
   onConfirm,
 }: {
-  memberCount: number;
+  memberIds: readonly string[];
   busy: boolean;
   onCancel: () => void;
   onConfirm: () => void;
 }) {
   const [confirmed, setConfirmed] = useState(false);
   const confirmationRef = useRef<HTMLInputElement>(null);
+  const memberCount = memberIds.length;
   const empty = memberCount === 0;
 
   useEffect(() => {
@@ -281,7 +282,7 @@ export function LeaderPanel({
   currentEventId,
   status,
   frozen,
-  joined,
+  memberIds,
   progress,
   joinCode,
   busy,
@@ -298,11 +299,11 @@ export function LeaderPanel({
   currentEventId?: string;
   status: CampaignStatus;
   frozen: boolean;
-  joined: number;
+  memberIds: readonly string[];
   progress: { eligible: number; started: number; submitted: number } | null;
   joinCode: string | null;
   busy: boolean;
-  onStateChange: (state: "open" | "paused" | "closed", rosterConfirmed?: boolean) => void;
+  onStateChange: (state: "open" | "paused" | "closed", rosterMemberIds?: readonly string[]) => void;
   onCopyInvite: () => void;
   onCopyCode: () => void;
   inviteCopied: boolean;
@@ -312,6 +313,7 @@ export function LeaderPanel({
 }) {
   const [confirmingRoster, setConfirmingRoster] = useState(false);
   const [selectedEvent, setSelectedEvent] = useState("");
+  const joined = memberIds.length;
   const controls = [
     { id: "open", label: status === "paused" ? "Resume" : "Open", note: "People can score and submit." },
     { id: "paused", label: "Pause", note: "Saved scores stay, submitting stops." },
@@ -392,12 +394,12 @@ export function LeaderPanel({
     </div>
     {confirmingRoster ? (
       <RosterConfirmationDialog
-        memberCount={joined}
+        memberIds={memberIds}
         busy={busy}
         onCancel={() => setConfirmingRoster(false)}
         onConfirm={() => {
           setConfirmingRoster(false);
-          onStateChange("open", true);
+          onStateChange("open", memberIds);
         }}
       />
     ) : null}

@@ -30,7 +30,10 @@ Vercel Function usage is metered separately.
 - `POST /api/events` — admin-only; creates an active event.
 - `POST /api/groups/[groupId]/events/[eventId]` — leader/admin; creates or
   selects the deterministic event+group campaign and points reusable codes and
-  memberships at it. A live event must close before switching.
+  memberships at it. A live event must close before switching, and an archived
+  campaign cannot be selected. The fixed-size campaign/group mutation commits
+  transactionally; retryable BulkWriter fan-out then refreshes current-view
+  hints for any roster size without consuming the transaction write ceiling.
 - `POST /api/groups/[groupId]` — leader/admin rename; updates membership and
   code labels without rewriting frozen targets.
 - `GET /api/groups/[groupId]/invite` — leader/admin; returns only the currently
@@ -44,10 +47,12 @@ Vercel Function usage is metered separately.
   group eligibility, frozen target/criterion snapshot, open state, integer 1–10
   values, and deterministic `campaignId + uid` idempotency.
 - `POST /api/campaigns/[campaignId]/state` — that group's leader or an admin;
-  body `{state: open|paused|closed, rosterConfirmed?}`. First opening requires
-  a selected event and explicit confirmation, then copies group members into
-  campaign targets, records `rosterFrozenAt`, `rosterCommitteeId`, and
-  `rosterVersion`, and locks the snapshot.
+  body `{state: open|paused|closed, rosterConfirmed?, rosterMemberIds?}`. First
+  opening requires a selected event and the exact member UID set displayed in
+  the confirmation UI. The server re-reads and compares that set before it
+  copies group members into campaign targets, records `rosterFrozenAt`,
+  `rosterCommitteeId`, `rosterVersion`, and `eligibleVoterCount`, and locks the
+  snapshot.
 - `GET /api/campaigns/[campaignId]/results` — that group's leader or an admin;
   returns threshold-suppressed target/criterion aggregates and anonymous
   submission progress only.
@@ -69,7 +74,9 @@ Vercel Function usage is metered separately.
 - **Event:** admin-created evaluation context. Each group/event pair has one
   deterministic campaign; a closed event remains historical and immutable.
 - **Campaign:** event identity, manual state, group eligibility, frozen target IDs,
-  rubric version, expected score keys, and privacy threshold.
+  rubric version, expected score keys, frozen eligible-voter count, and privacy
+  threshold. Its drafts and ballots remain the historical authority after the
+  reusable group points at a later event.
 - **Frozen target:** campaign snapshot of a group member. Edits after open create
   a new campaign/version; they do not reinterpret ballots.
 - **Draft:** one private resumable score map per member/campaign.
@@ -89,8 +96,10 @@ Vercel Function usage is metered separately.
 3. The member reads their PII-free group roster. Before open, the UI shows the
    live list or an actionable empty state and explains that open freezes it.
 4. The group leader or an admin confirms the roster and opens via the state
-   route. The server copies active group members to event campaign targets and sets the freeze metadata
-   atomically with the open state. Explicit open clears the open override and
+   route. The request carries the exact displayed member IDs; the server
+   re-reads the active list and rejects a stale confirmation. It then copies
+   active group members to event campaign targets and sets the freeze metadata
+   and eligible count atomically with the open state. Explicit open clears the open override and
    any future start while retaining `endsAt`; the state route rejects opening
    at/after that deadline, all non-archived lifecycle states resolve to closed,
    and Rules reject score writes at/after it.
@@ -98,8 +107,10 @@ Vercel Function usage is metered separately.
    and save drafts through Rules-guarded writes while open.
 6. Final review acknowledgement and complete scores go to `/api/ballots/submit`.
    The route validates server time and snapshot/version and writes once.
-7. A group leader or admin calls the results route; suppression is applied
-   before score data crosses the trust boundary.
+7. A group leader or admin calls the results route. The frozen eligible count
+   and that campaign's drafts/ballots determine historical participation, not
+   a membership's current campaign pointer; suppression is applied before score
+   data crosses the trust boundary.
 8. Event officer results deduplicate Firebase UID across groups and never return
    the private officer identity link.
 

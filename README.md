@@ -14,8 +14,9 @@ criteria from 1 to 10. Ballots are confidential; only aggregates are reported.
    fallback. Everyone with the same code lands on the same roster. One person
    can hold several groups at once.
 3. An admin creates an event. The group leader selects that event, confirms
-   that the roster is complete, and opens the evaluation. The confirmation is
-   recorded and opening freezes that event's roster.
+   that the exact roster shown is complete, and opens the evaluation. If the
+   member list changes during confirmation, it must be reviewed again. Opening
+   freezes that event's roster and stores its eligible-voter count.
 4. Members swipe an inline horizontal 1–10 number scroller for each criterion, review,
    and submit one ballot for that group and event.
 5. The leader sees how many have submitted. Score averages appear after five
@@ -63,10 +64,10 @@ Firebase supplies identity and data:
 | `GET /api/groups/[groupId]/invite` | that group's leader, or admin | Returns the current active, unexpired invite code for sharing. |
 | `POST /api/profile` | signed-in account | Renames the private profile and future-event roster copies. |
 | `POST /api/events` | admin | Creates an event. |
-| `POST /api/groups/[groupId]/events/[eventId]` | that group's leader, or admin | Selects or creates the one isolated campaign for the group/event pair. |
+| `POST /api/groups/[groupId]/events/[eventId]` | that group's leader, or admin | Selects or creates the one isolated campaign for the group/event pair; archived campaigns cannot be selected. |
 | `GET /api/events/[eventId]/results` | admin | Global-officer criterion and overall averages, deduplicated by UID and suppressed below `k=5`. |
 | `POST /api/global-targets` | admin | Adds an officer with a free-form title and optional verified Google-account link. |
-| `POST /api/campaigns/[campaignId]/state` | that group's leader, or admin | `open` / `paused` / `closed`. Opening freezes the roster. |
+| `POST /api/campaigns/[campaignId]/state` | that group's leader, or admin | `open` / `paused` / `closed`. First open sends the exact confirmed member IDs and freezes that roster. |
 | `GET /api/campaigns/[campaignId]/results` | that group's leader, or admin | Suppressed aggregates, plus unsuppressed submission counts. |
 | `POST /api/ballots/submit` | member | The one immutable ballot. `campaignId + uid` is the key. |
 
@@ -74,11 +75,11 @@ Firebase supplies identity and data:
 
 ```text
 users/{uid}                        private profile (name, email, role)
-users/{uid}/memberships/{groupId}  the member's own list of groups — authoritative
+users/{uid}/memberships/{groupId}  authoritative enrollment; campaignId is a current-view hint
 groupOwners/{uid}                  server-only count for the per-leader group cap
-committees/{groupId}               group metadata, its campaignId, and ownerUid (leader)
+committees/{groupId}               reusable group; campaignId is the current event pointer
 committees/{groupId}/members/{uid} PII-free roster entry (name, position, active)
-joinCodes/{CODE}                   invite code → one group + one campaign
+joinCodes/{CODE}                   reusable invite → one group; campaignId is a compatibility hint
 events/{eventId}                    admin-created evaluation event
 globalTargets/{id}                 officers, custom title, optional private UID/email link
 campaigns/{campaignId}             one event+group window and frozen roster pointers
@@ -89,6 +90,11 @@ campaigns/{id}/ballots/{uid}       final ballot, server-written, never client-re
 
 A member can belong to many groups, so eligibility is proven by their own
 `memberships/{groupId}` document rather than by a single field on the profile.
+The reusable group document chooses the campaign currently shown to members;
+membership and invite-code campaign IDs are synchronized navigation hints, not
+historical authority. Each campaign keeps its own frozen eligible count, drafts,
+and immutable ballots, so changing the group's current event cannot replace or
+duplicate ratings from an earlier event.
 Invite URLs use `/#join=CODE`, so the join key stays in the browser fragment and
 is not sent with page requests. The authenticated join route still validates
 the code; the link grants no role or access by itself.

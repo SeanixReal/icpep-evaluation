@@ -27,15 +27,20 @@ authorization, and roster freezing.
 3. Keep the campaign in draft/scheduled while correcting membership. The UI
    must tell members that opening freezes this list.
 4. The leader/admin must check the explicit roster-complete confirmation. The
-   route records confirmation role and timestamp without a UID.
+   client sends the exact displayed member IDs; the route records confirmation
+   role and timestamp without storing the confirmer UID. If the roster changed,
+   the request fails and the refreshed list must be reviewed again.
 
 ## Open and freeze
 
 1. Call `POST /api/campaigns/<campaignId>/state` with
-   `{ "state": "open", "rosterConfirmed": true }` using a trusted bearer token.
+   `{ "state": "open", "rosterConfirmed": true, "rosterMemberIds": ["<uid>"] }`
+   using a trusted bearer token. Include every active member UID exactly once;
+   the app UI constructs this list from the roster being confirmed.
 2. Verify the response and campaign document include `rosterFrozenAt`,
    `rosterCommitteeId`, `rosterVersion`, frozen `targetIds`, and expected score
-   keys and `eventId`. The target snapshot is now immutable for this event.
+   keys, `eligibleVoterCount`, and `eventId`. The target snapshot is now
+   immutable for this event.
 3. Announce the open window and expected completion time. Members should see
    the frozen roster and the same people in their horizontal rail.
 
@@ -57,6 +62,9 @@ authorization, and roster freezing.
 3. Confirm aggregates are target/criterion only, groups/slices below `k=5` submitted ballots are
    suppressed. Event officer results count one ballot per Firebase UID across
    groups and return no email, UID, roster row, or raw score array.
+   A reusable group switching to another event must not remove this campaign's
+   history; participation comes from its frozen eligible count, drafts, and
+   ballots rather than the group's current campaign pointer.
 4. Store only approved aggregate exports under the retention policy. Do not
    export or screenshot the live roster.
 

@@ -108,8 +108,7 @@ service cloud.firestore {
     function memberOfCampaign(campaignId, uid) {
       return signedIn() &&
         campaign(campaignId).data.eligibleCommitteeIds.hasAny([campaignCommittee(campaignId)]) &&
-        activeEnrolledMember(campaignCommittee(campaignId), uid) &&
-        get(membershipPath(uid, campaignCommittee(campaignId))).data.campaignId == campaignId;
+        activeEnrolledMember(campaignCommittee(campaignId), uid);
     }
 
     function currentMemberOfCampaign(campaignId) {
@@ -133,7 +132,7 @@ service cloud.firestore {
           'status', 'manualOverride', 'startsAt', 'endsAt', 'createdBy',
           'createdAt', 'updatedAt', 'rosterCommitteeId', 'rosterFrozenAt',
           'rosterVersion', 'rosterConfirmedByRole', 'rosterConfirmedAt',
-          'eventId'
+          'eligibleVoterCount', 'eventId'
         ]) &&
         data.title is string && data.title.size() > 0 && data.title.size() <= 200 &&
         data.eligibleCommitteeIds is list && data.eligibleCommitteeIds.size() > 0 &&
@@ -158,6 +157,8 @@ service cloud.firestore {
           (data.rosterCommitteeId is string && data.rosterCommitteeId.size() > 0 && data.rosterCommitteeId.size() <= 128)) &&
         (!('rosterFrozenAt' in data) || data.rosterFrozenAt is timestamp) &&
         (!('rosterVersion' in data) || (data.rosterVersion is int && data.rosterVersion > 0)) &&
+        (!('eligibleVoterCount' in data) ||
+          (data.eligibleVoterCount is int && data.eligibleVoterCount > 0 && data.eligibleVoterCount <= 1000)) &&
         ((!('rosterConfirmedByRole' in data) && !('rosterConfirmedAt' in data)) ||
           (data.rosterConfirmedByRole in ['leader', 'admin'] && data.rosterConfirmedAt is timestamp));
     }
@@ -313,7 +314,8 @@ service cloud.firestore {
            request.resource.data.eligibleCommitteeIds == resource.data.eligibleCommitteeIds &&
            request.resource.data.get('rosterCommitteeId', null) == resource.data.get('rosterCommitteeId', null) &&
            request.resource.data.get('rosterFrozenAt', null) == resource.data.get('rosterFrozenAt', null) &&
-           request.resource.data.get('rosterVersion', null) == resource.data.get('rosterVersion', null))) &&
+           request.resource.data.get('rosterVersion', null) == resource.data.get('rosterVersion', null) &&
+           request.resource.data.get('eligibleVoterCount', null) == resource.data.get('eligibleVoterCount', null))) &&
         request.resource.data.updatedAt == request.time;
       allow delete: if admin() && resource.data.status == 'draft';
 

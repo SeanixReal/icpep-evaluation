@@ -55,6 +55,14 @@ export async function POST(request: Request, context: RouteContext): Promise<Nex
     if (state !== "open" && state !== "paused" && state !== "closed") badRequest();
     if (body.rosterConfirmed !== undefined && typeof body.rosterConfirmed !== "boolean") badRequest();
     const rosterConfirmed = body.rosterConfirmed === true;
+    const rosterMemberIds = body.rosterMemberIds === undefined
+      ? null
+      : Array.isArray(body.rosterMemberIds)
+        ? body.rosterMemberIds
+        : badRequest();
+    if (rosterMemberIds && (rosterMemberIds.length > 1000 ||
+        rosterMemberIds.some((uid) => typeof uid !== "string" || !safeId(uid)) ||
+        new Set(rosterMemberIds).size !== rosterMemberIds.length)) badRequest();
 
     const db = getAdminDb();
     const campaignRef = db.doc(`campaigns/${campaignId}`);
@@ -91,7 +99,7 @@ export async function POST(request: Request, context: RouteContext): Promise<Nex
       let frozenTargetCount: number | undefined;
       const needsFreeze = state === "open" && (!campaign.rosterFrozenAt ||
         !Array.isArray(campaign.targetIds) || campaign.targetIds.length === 0);
-      if (needsFreeze && !rosterConfirmed) badRequest();
+      if (needsFreeze && (!rosterConfirmed || !rosterMemberIds)) badRequest();
 
       let update: Record<string, unknown> = {
         status: state,
@@ -143,6 +151,12 @@ export async function POST(request: Request, context: RouteContext): Promise<Nex
         // frozen snapshot. The route does not impose a separate roster-size
         // policy; operators may decide whether a one-person group is useful.
         if (members.length === 0) conflict();
+        const frozenMemberIds = members.map((member) => member.uid).sort();
+        const confirmedMemberIds = [...(rosterMemberIds ?? [])].sort();
+        if (frozenMemberIds.length !== confirmedMemberIds.length ||
+            frozenMemberIds.some((uid, index) => uid !== confirmedMemberIds[index])) {
+          throw new ApiError(409, "The roster changed. Review the updated member list and confirm again.");
+        }
 
         const criterionIds = Array.isArray(campaign.criterionIds)
           ? campaign.criterionIds.filter((id: unknown): id is string => safeId(id))
@@ -242,6 +256,7 @@ export async function POST(request: Request, context: RouteContext): Promise<Nex
           expectedScoreKeys,
           rosterCommitteeId: committeeId,
           rosterVersion,
+          eligibleVoterCount: members.length,
           rosterFrozenAt: FieldValue.serverTimestamp(),
           rosterConfirmedByRole: isAdmin(token) ? "admin" : "leader",
           rosterConfirmedAt: FieldValue.serverTimestamp(),

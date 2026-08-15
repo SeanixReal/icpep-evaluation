@@ -95,9 +95,9 @@ export async function POST(request: Request): Promise<NextResponse> {
         conflict();
       }
 
-      // Eligibility comes from the member's own membership document, so a
-      // member who belongs to several groups can only submit to the group this
-      // campaign belongs to.
+      // Eligibility comes from active enrollment in the campaign's group.
+      // membership.campaignId is only a dashboard hint: changing the group's
+      // current event must not invalidate a still-open or historical campaign.
       const rosterRef = db.doc(`committees/${committeeId}/members/${token.uid}`);
       const membershipRef = db.doc(`users/${token.uid}/memberships/${committeeId}`);
       const [rosterSnapshot, membershipSnapshot] = await transaction.getAll(rosterRef, membershipRef);
@@ -105,7 +105,7 @@ export async function POST(request: Request): Promise<NextResponse> {
       const membership = membershipSnapshot.data() ?? {};
       if (!rosterSnapshot.exists || roster.active !== true ||
           !membershipSnapshot.exists || membership.active !== true ||
-          membership.groupId !== committeeId || membership.campaignId !== campaignId) {
+          membership.groupId !== committeeId) {
         throw new ApiError(403, "Only eligible members can submit.");
       }
 

@@ -13,6 +13,8 @@ stateDiagram-v2
   Paused --> Closed: close
   Closed --> Archived: retention policy
   note right of Open
+    exact rosterMemberIds rechecked before freeze
     rosterFrozenAt, rosterCommitteeId,
-    rosterVersion, targetIds and expectedScoreKeys
+    rosterVersion, eligibleVoterCount,
+    targetIds and expectedScoreKeys
   end note

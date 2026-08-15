@@ -25,10 +25,22 @@ verified in the running app.
   singleton President title receives the president classification.
 - PostHog's pre-send privacy filter removes all URL, path, host, referrer, and
   hash properties, protecting invite fragments on explicit analytics events.
+- Opening now binds the leader/admin confirmation to the exact active member
+  UID set shown in the dialog. If anybody joins or leaves before the request is
+  committed, the route rejects it and refreshes the roster for confirmation.
+- Reusable-group event selection rejects archived campaigns and keeps its core
+  campaign switch transactional while moving membership/code pointer fan-out
+  to retryable bulk writes, avoiding Firestore's transaction write ceiling.
+- Historical event results now derive eligibility from the frozen campaign and
+  its drafts/ballots instead of the group's current campaign pointer. Switching
+  the reusable group to a later event no longer hides or duplicates old ratings.
+- Group and event lists refresh when a leader opens a group, invite fragments
+  remount the join dialog reliably, and joins resolve the group's current event
+  campaign rather than treating an older invite pointer as authoritative.
 
 ### Verified
 
-- Production build, TypeScript, lint, and 32 tests pass.
+- Production build, TypeScript, lint, and 33 tests pass.
 
 ## 2026-08-15 — Event evaluations, reusable groups, inline scoring, and private analytics
 

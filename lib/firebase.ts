@@ -272,9 +272,20 @@ export async function listMyGroups(): Promise<GroupMembershipWithId[]> {
   if (!user) return [];
   const { db } = getFirebaseServices();
   const snapshot = await getDocs(collection(db, firebasePaths.users, user.uid, firebasePaths.memberships));
-  return snapshot.docs
+  const memberships = snapshot.docs
     .map((item) => ({ ...item.data(), groupId: item.id }) as GroupMembershipWithId)
-    .filter((membership) => membership.active !== false)
+    .filter((membership) => membership.active !== false);
+  const groupSnapshots = await Promise.all(memberships.map((membership) =>
+    getDoc(doc(db, firebasePaths.committees, membership.groupId))));
+  return memberships
+    .map((membership, index) => {
+      const group = groupSnapshots[index]?.data() as Partial<CommitteeRecord> | undefined;
+      return {
+        ...membership,
+        groupName: typeof group?.name === "string" ? group.name : membership.groupName,
+        campaignId: typeof group?.campaignId === "string" ? group.campaignId : membership.campaignId,
+      };
+    })
     .sort((left, right) => left.groupName.localeCompare(right.groupName));
 }
 
@@ -550,12 +561,15 @@ export type CampaignAdminState = "open" | "paused" | "closed";
 export async function updateCampaignState(
   campaignId: string,
   state: CampaignAdminState,
-  options: { rosterConfirmed?: boolean } = {},
+  options: { rosterMemberIds?: readonly string[] } = {},
 ): Promise<void> {
   requireCurrentUser();
   await authenticatedJsonRequest<{ campaign: CampaignRecord; frozenTargetCount?: number }>(`/api/campaigns/${encodeURIComponent(campaignId)}/state`, {
     state,
-    ...(options.rosterConfirmed ? { rosterConfirmed: true } : {}),
+    ...(options.rosterMemberIds ? {
+      rosterConfirmed: true,
+      rosterMemberIds: [...options.rosterMemberIds],
+    } : {}),
   });
 }
 
