@@ -424,3 +424,18 @@ test("an in-app browser is told sign-in cannot work there", async () => {
   // Client-only fact, so the server snapshot is false rather than a mismatch.
   assert.match(access, /useSyncExternalStore\(subscribeNothing, isInAppBrowser, \(\) => false\)/);
 });
+
+test("the app does not promise anonymity it cannot keep", async () => {
+  const evaluate = await source("app/components/evaluate.tsx");
+  const admin = await source("app/components/admin.tsx");
+
+  // Results are no longer withheld below five respondents, so in a small
+  // group an average can be worked back to one person. These two lines used
+  // to promise otherwise.
+  assert.doesNotMatch(evaluate, /Nobody sees them next to your name/);
+  assert.doesNotMatch(admin, /No score is tied to who gave it/);
+
+  // What still holds: individual responses are never displayed.
+  assert.match(evaluate, /combined into averages, never shown one by one/);
+  assert.match(admin, /never individual responses/);
+});

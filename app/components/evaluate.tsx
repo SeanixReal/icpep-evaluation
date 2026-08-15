@@ -905,7 +905,10 @@ export function DonePanel({ groupName, onBack }: { groupName: string; onBack: ()
       <div className="done">
         <span className="done-mark"><Icon name="check" size={24} /></span>
         <h1>Evaluation submitted</h1>
-        <p>Your scores for {groupName} are in. Nobody sees them next to your name.</p>
+        {/* Not "nobody sees them next to your name": results are no longer
+            withheld below five respondents, and in a small group an average
+            can be worked back to one person. Promise what still holds. */}
+        <p>Your scores for {groupName} are in. They are combined into averages, never shown one by one.</p>
         <button className="btn" type="button" onClick={onBack}>Back to your groups</button>
       </div>
     </div>

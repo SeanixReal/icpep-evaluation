@@ -663,7 +663,10 @@ export function AdminConsole({
             <div className="panel-head">
               <div>
                 <h2>Results</h2>
-                <p>Averages only. No score is tied to who gave it.</p>
+                {/* Individual responses are still never shown. With only a
+                    few respondents an average can be worked back to one of
+                    them, so this no longer claims otherwise. */}
+                <p>Averages only, never individual responses. With few respondents an average can still point to one.</p>
               </div>
               <span className="chip chip--warn">Hidden under {campaign?.minRespondents ?? 5}</span>
             </div>
