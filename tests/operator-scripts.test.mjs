@@ -395,3 +395,16 @@ test("opening asks for an event before it asks about the roster", async () => {
   assert.match(evaluate, /setNeedsEvent\(true\);\s*\n\s*return;/);
   assert.match(evaluate, /Choose an evaluation event and press Use event before opening/);
 });
+
+test("an archived group leaves its members' dashboards", async () => {
+  const client = await source("lib/firebase.ts");
+  const archive = await source("app/api/groups/[groupId]/archive/route.ts");
+
+  // Rules already refuse an archived group's reads and writes, so leaving it
+  // listed only offers a door that opens onto an error.
+  assert.match(client, /\.filter\(\(\{ group \}\) => group\?\.active !== false\)/);
+  // Positively inactive only: a failed read must not empty someone's list.
+  assert.doesNotMatch(client, /group\?\.active === true/);
+  // Archiving is still deactivation, so the group and its results survive.
+  assert.match(archive, /groupRef\.update\(\{ active, updatedAt/);
+});

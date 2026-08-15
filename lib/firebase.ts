@@ -280,14 +280,21 @@ export async function listMyGroups(): Promise<GroupMembershipWithId[]> {
   const groupSnapshots = await Promise.all(memberships.map((membership) =>
     getDoc(doc(db, firebasePaths.committees, membership.groupId))));
   return memberships
-    .map((membership, index) => {
-      const group = groupSnapshots[index]?.data() as Partial<CommitteeRecord> | undefined;
-      return {
-        ...membership,
-        groupName: typeof group?.name === "string" ? group.name : membership.groupName,
-        campaignId: typeof group?.campaignId === "string" ? group.campaignId : membership.campaignId,
-      };
-    })
+    .map((membership, index) => ({
+      membership,
+      group: groupSnapshots[index]?.data() as Partial<CommitteeRecord> | undefined,
+    }))
+    // An archived group is gone as far as its members are concerned: Rules
+    // already refuse their reads and writes, so leaving it on the dashboard
+    // only offers a door that opens onto an error. Dropped only when the group
+    // is positively known to be inactive, so a failed read cannot make
+    // somebody's groups disappear.
+    .filter(({ group }) => group?.active !== false)
+    .map(({ membership, group }) => ({
+      ...membership,
+      groupName: typeof group?.name === "string" ? group.name : membership.groupName,
+      campaignId: typeof group?.campaignId === "string" ? group.campaignId : membership.campaignId,
+    }))
     .sort((left, right) => left.groupName.localeCompare(right.groupName));
 }
 
