@@ -97,6 +97,26 @@ npm run dev
 | `npm run lint` | ESLint. |
 | `npm run firebase:deploy` | Deploy Auth config and Firestore rules/indexes. |
 
+### Upgrading a project that predates multi-group
+
+**Order matters.** The current rules prove membership from
+`users/{uid}/memberships/{groupId}`. Accounts created before that change only
+have the retired `users/{uid}.committeeId`, so deploying the rules first locks
+every existing member out of their own group until the backfill runs.
+
+```bash
+node scripts/migrate-memberships.mjs --dry-run
+```
+
+Check what it reports, run it again without `--dry-run`, and only then:
+
+```bash
+npm run firebase:deploy
+```
+
+The script is idempotent and needs the credential below. A fresh project with no
+existing members can skip it.
+
 Deploying rules needs the Firebase CLI signed in first: `npx firebase-tools login`.
 To sign the CLI out again, run `npx firebase-tools logout`; the credential it
 stores lives in `~/.config/configstore/firebase-tools.json`, which you can

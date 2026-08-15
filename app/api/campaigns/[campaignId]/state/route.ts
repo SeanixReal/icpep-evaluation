@@ -4,7 +4,6 @@ import type { CampaignTarget, RubricCriterion } from "../../../../../lib/types";
 import { getAdminDb } from "../../../../../lib/server/admin";
 import {
   activeRubricCriteria,
-  isActiveJoinCode,
   normaliseDisplayName,
   opaqueTargetId,
   safeId,
@@ -105,33 +104,17 @@ export async function POST(request: Request, context: RouteContext): Promise<Nex
         const committeeSnapshot = await transaction.get(db.doc(`committees/${committeeId}`));
         if (!committeeSnapshot.exists || committeeSnapshot.data()?.active !== true) conflict();
 
-        // Group codes are scoped to campaign + committee. Include all active
-        // codes for this campaign so a code rotation before opening cannot
-        // silently exclude members already enrolled in the same group.
-        const codeQuery = db.collection("joinCodes")
-          .where("campaignId", "==", campaignId);
-        const codeSnapshot = await transaction.get(codeQuery);
-        const codeIds = new Set(codeSnapshot.docs
-          .filter((snapshot) => snapshot.data()?.committeeId === committeeId &&
-            snapshot.data()?.active === true &&
-            isActiveJoinCode({ ...snapshot.data(), id: snapshot.id }))
-          .map((snapshot) => snapshot.id));
-        if (codeIds.size === 0) conflict();
-
+        // The active roster is the authority, not the invite that produced it.
+        // A code is only a way in: once someone is an active member, rotating
+        // or retiring that code must not drop them from the frozen list, since
+        // Rules still let them submit a ballot through their membership.
         const memberQuery = db.collection(`committees/${committeeId}/members`).where("active", "==", true);
         const memberSnapshot = await transaction.get(memberQuery);
         const members = sortRoster(memberSnapshot.docs
           .map((snapshot) => ({
             uid: snapshot.id,
-            displayName: snapshot.data()?.displayName,
+            displayName: normaliseDisplayName(snapshot.data()?.displayName),
             position: snapshot.data()?.position,
-            joinedByCodeId: snapshot.data()?.joinedByCodeId,
-          }))
-          .filter((member) => codeIds.has(member.joinedByCodeId))
-          .map((member) => ({
-            uid: member.uid,
-            displayName: normaliseDisplayName(member.displayName),
-            position: member.position,
           }))
           .filter((member): member is { uid: string; displayName: string; position: unknown } =>
             typeof member.displayName === "string" && validPosition(member.position)));

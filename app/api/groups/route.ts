@@ -66,30 +66,31 @@ export async function POST(request: Request): Promise<NextResponse> {
       ? null
       : normaliseCode(body.joinCode);
     if (body.joinCode !== undefined && body.joinCode !== "" && !requestedCode) badRequest();
-    const startsAt = optionalTimestamp(body.startsAt);
+    // A closing date is useful; a start date is not, because opening is what
+    // freezes the roster and only a person can decide the roster is complete.
     const endsAt = optionalTimestamp(body.endsAt);
-    if (startsAt && endsAt && endsAt.toMillis() <= startsAt.toMillis()) badRequest();
+    if (endsAt && endsAt.toMillis() <= Date.now()) badRequest();
 
     const db = getAdminDb();
     const groupId = groupIdFromName(name);
     const criteria = DEFAULT_RUBRIC_CRITERIA;
     const criterionIds = criteria.map((criterion) => criterion.id);
 
-    if (!admin) {
-      const owned = await db.collection("committees").where("ownerUid", "==", token.uid)
-        .limit(MAX_GROUPS_PER_LEADER).get();
-      if (owned.size >= MAX_GROUPS_PER_LEADER) {
-        throw new ApiError(409, "You already lead the maximum number of groups.");
-      }
-    }
-
     const joinCode = await db.runTransaction(async (transaction) => {
       const groupRef = db.doc(`committees/${groupId}`);
       const campaignRef = db.doc(`campaigns/${groupId}`);
       const profileRef = db.doc(`users/${token.uid}`);
-      const [existingGroup, existingCampaign, profileSnapshot] =
-        await transaction.getAll(groupRef, campaignRef, profileRef);
+      // One contended document per leader. Counting owned groups with a query
+      // before the transaction let concurrent requests each observe a count
+      // under the limit and all create a group anyway.
+      const tallyRef = db.doc(`groupOwners/${token.uid}`);
+      const [existingGroup, existingCampaign, profileSnapshot, tallySnapshot] =
+        await transaction.getAll(groupRef, campaignRef, profileRef, tallyRef);
       if (existingGroup.exists || existingCampaign.exists) conflict();
+      const ownedCount = Number.isInteger(tallySnapshot.data()?.count) ? Number(tallySnapshot.data()?.count) : 0;
+      if (!admin && ownedCount >= MAX_GROUPS_PER_LEADER) {
+        throw new ApiError(409, "You already lead the maximum number of groups.");
+      }
       const profile = profileSnapshot.exists ? (profileSnapshot.data() ?? {}) : null;
       if (profile && profile.role !== "member") {
         // An administrator sets a group up for other people and stays off it.
@@ -124,6 +125,10 @@ export async function POST(request: Request): Promise<NextResponse> {
         createdAt: FieldValue.serverTimestamp(),
         updatedAt: FieldValue.serverTimestamp(),
       });
+      transaction.set(tallyRef, {
+        count: ownedCount + 1,
+        updatedAt: FieldValue.serverTimestamp(),
+      }, { merge: true });
       transaction.create(campaignRef, {
         title: name,
         description: "Confidential peer evaluation.",
@@ -135,9 +140,12 @@ export async function POST(request: Request): Promise<NextResponse> {
         rubricVersion: 1,
         minRespondents: 5,
         rosterVersion: 1,
-        status: startsAt ? "scheduled" : "draft",
+        // Always draft. A scheduled campaign would flip to open on its own
+        // timestamp without anything freezing the roster, leaving a group that
+        // reads as open with nobody to score. Opening is the freeze, so it stays
+        // an explicit act by the leader.
+        status: "draft",
         manualOverride: null,
-        ...(startsAt ? { startsAt } : {}),
         ...(endsAt ? { endsAt } : {}),
         createdBy: token.uid,
         createdAt: FieldValue.serverTimestamp(),
