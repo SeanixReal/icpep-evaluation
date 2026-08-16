@@ -84,6 +84,30 @@ export interface EventResults {
   people: EventOfficerResult[];
 }
 
+/**
+ * One event a group has run, paired with what the signed-in member did about
+ * it. Never says anything about anybody else's participation.
+ */
+export interface MemberEvaluationHistoryEntry {
+  campaignId: string;
+  eventId: string | null;
+  /** The event title this campaign was created from. */
+  title: string;
+  status: CampaignStatus;
+  participation: "submitted" | "in-progress" | "not-started";
+  /** ISO string; set only once this member's own ballot is in. */
+  submittedAt: string | null;
+  /** ISO string of the roster freeze, which is when the event opened. */
+  openedAt: string | null;
+  /** True for the event the group is pointed at right now. */
+  current: boolean;
+}
+
+export interface MemberEvaluationHistory {
+  groupId: string;
+  entries: MemberEvaluationHistoryEntry[];
+}
+
 export interface JoinCodeRecord {
   /** The normalised code is also the Firestore document ID. */
   id: string;

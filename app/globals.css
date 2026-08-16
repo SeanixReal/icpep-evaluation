@@ -319,6 +319,18 @@ p { margin: 0; }
 .roster-row:last-child { border-bottom: 0; }
 .roster-row strong { flex: 1; min-width: 0; font-size: 0.875rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
+.history { display: grid; list-style: none; }
+.history-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+.history-row:last-child { border-bottom: 0; }
+.history-mark {
+  display: grid; place-items: center; flex: 0 0 auto; width: 30px; height: 30px;
+  border-radius: 8px; background: var(--raised); color: var(--muted);
+}
+.history-mark--done { background: var(--ok-soft); color: var(--ok); }
+.history-body { flex: 1; min-width: min(220px, 100%); }
+.history-body strong { display: block; font-size: 0.875rem; font-weight: 650; }
+.history-body span { display: block; margin-top: 2px; color: var(--muted); font-size: 0.8125rem; }
+
 /* ---------- score sheet ---------- */
 
 .people { display: flex; gap: 8px; padding: 12px 16px; overflow-x: auto; scroll-snap-type: x mandatory; }

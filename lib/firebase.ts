@@ -59,6 +59,7 @@ import type {
   GroupMembershipRecord,
   GroupMembershipWithId,
   JoinCodeRecord,
+  MemberEvaluationHistory,
   MemberProfile,
   RubricCriterion,
 } from "./types";
@@ -645,6 +646,19 @@ export async function getGroupInviteCode(groupId: string): Promise<GroupInvite> 
   requireCurrentUser();
   if (!/^[A-Za-z0-9_-]{1,128}$/.test(groupId)) throw new Error("A valid group ID is required.");
   return authenticatedJsonRequest<GroupInvite>(`/api/groups/${encodeURIComponent(groupId)}/invite`);
+}
+
+/**
+ * Every event this group has run, with what the signed-in member did about
+ * each one. A reusable group points at one campaign at a time, so this is the
+ * only way a member can see the events they already answered.
+ */
+export async function listMyGroupEvaluations(groupId: string): Promise<MemberEvaluationHistory> {
+  requireCurrentUser();
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(groupId)) throw new Error("A valid group ID is required.");
+  return authenticatedJsonRequest<MemberEvaluationHistory>(
+    `/api/groups/${encodeURIComponent(groupId)}/history`,
+  );
 }
 
 /**
