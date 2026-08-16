@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "
 import { AccessView, JoinGroupDialog, NameYourselfView, RestoringView, ShareInviteDialog } from "./components/access";
 import { AdminConsole, type AdminResults } from "./components/admin";
 import {
+  ClaimNamePanel,
   DonePanel,
   EvaluationHistoryPanel,
   GroupsDashboard,
@@ -21,6 +22,8 @@ import { captureAnalytics, identifyAnalytics, resetAnalytics } from "../lib/anal
 import { buildGroupInviteUrl, inviteCodeFromHash, locationWithoutInvite } from "../lib/invites";
 import {
   addGlobalTarget,
+  addPlaceholderMember,
+  claimPlaceholderMember,
   closeEventEverywhere,
   createEvent,
   createGroup,
@@ -46,6 +49,7 @@ import {
   observeAuth,
   rememberSessionHint,
   removeGlobalTarget,
+  removePlaceholderMember,
   setUserAdmin,
   setUserGroupMembership,
   transferGroupLeadership,
@@ -179,6 +183,7 @@ export default function Home() {
   const [leaderInvite, setLeaderInvite] = useState<GroupInvite | null>(null);
   const [groupOwnerUid, setGroupOwnerUid] = useState<string | null>(null);
   const [managing, setManaging] = useState(false);
+  const [claimDeclined, setClaimDeclined] = useState(false);
   // A campaign can open or close purely because time passed. Re-render on a
   // slow tick so a page left open does not keep showing a stale window.
   const [, setClockTick] = useState(0);
@@ -210,6 +215,12 @@ export default function Home() {
   const inviteCodeRef = useRef(inviteCode);
   /** The invite code already followed, so it is never joined twice. */
   const joinedInvite = useRef("");
+  /**
+   * The name this person goes by, readable from callbacks that must not list
+   * it as a dependency: openGroup is memoised on the group it opens, and
+   * rebuilding it whenever a name changes defeats that.
+   */
+  const displayNameRef = useRef("");
 
   /**
    * Each panel loads on its own. Promise.all would discard four good results
@@ -269,6 +280,10 @@ export default function Home() {
    * with no way to close their own evaluation.
    */
   const showLeaderPanel = leadsActiveGroup && (groupView !== "score" || managing);
+
+  useEffect(() => {
+    displayNameRef.current = profileName || authUser?.displayName || "";
+  }, [authUser?.displayName, profileName]);
 
   /* ---------- session ---------- */
 
@@ -430,6 +445,7 @@ export default function Home() {
     setCodeCopied(false);
     setInviteCopied(false);
     setManaging(false);
+    setClaimDeclined(false);
     setHistory([]);
     void loadHistory(groupId, current);
     try {
@@ -482,6 +498,26 @@ export default function Home() {
       const [roster, group] = await Promise.all([listGroupMembers(groupId), getGroup(groupId)]);
       if (!current()) return;
       setMembers(roster);
+
+      // Nobody is asked for their name twice. Somebody who typed exactly the
+      // name their leader was holding for them is claimed here, silently, and
+      // never sees the question. Only an exact, single match qualifies: two
+      // people called the same thing is precisely when a person, not a string
+      // comparison, should decide.
+      const myName = displayNameRef.current.trim().toLowerCase();
+      const mine = roster.filter((member) => member.placeholder &&
+        member.displayName.trim().toLowerCase() === myName);
+      const alreadyClaimed = roster.some((item) =>
+        item.uid === uid && typeof item.claimedPlaceholderId === "string");
+      if (myName && mine.length === 1 && !alreadyClaimed) {
+        try {
+          await claimPlaceholderMember(groupId, mine[0].uid, { displayName: displayNameRef.current });
+          if (!current()) return;
+          setMembers(await listGroupMembers(groupId));
+        } catch {
+          // The panel below still offers the choice by hand.
+        }
+      }
       // committees/{groupId}.ownerUid is the same field the server checks, so
       // the panel appears exactly when the routes would accept the action. The
       // membership hint can be stale after a migration or a re-join.
@@ -658,6 +694,68 @@ export default function Home() {
       setAccessError(friendlyError(error, "That name wasn't saved."));
     } finally {
       setProfileBusy(false);
+    }
+  };
+
+  /**
+   * Names the leader added before this person signed in, minus any they have
+   * already taken. Their own row is what says they are done here.
+   */
+  const unclaimedNames = claimDeclined ? [] : members.filter((member) => member.placeholder);
+  const claimedAlready = members.some((member) =>
+    member.uid === uid && typeof member.claimedPlaceholderId === "string");
+
+  const handleClaimName = async (memberId: string) => {
+    if (!activeGroupId) return;
+    setLeaderBusy(true);
+    setGroupError("");
+    try {
+      const claimed = members.find((member) => member.uid === memberId);
+      await claimPlaceholderMember(activeGroupId, memberId, { displayName: displayNameRef.current });
+      // The roster name is the one everybody else is already scoring, so the
+      // profile follows it rather than the other way round. renameCurrentProfile
+      // carries it to every other group this person belongs to.
+      if (claimed && claimed.displayName !== profileName) {
+        const saved = await renameCurrentProfile(claimed.displayName);
+        setProfileName(saved.displayName);
+      }
+      captureAnalytics("placeholder_claimed");
+      setMemberships(await listMyGroups());
+      await openGroup(activeGroupId);
+    } catch (error) {
+      setGroupError(friendlyError(error, "That name wasn't claimed."));
+    } finally {
+      setLeaderBusy(false);
+    }
+  };
+
+  const handleAddPlaceholder = async (displayName: string) => {
+    if (!activeGroupId) return;
+    setLeaderBusy(true);
+    setGroupError("");
+    try {
+      await addPlaceholderMember(activeGroupId, displayName);
+      captureAnalytics("placeholder_added");
+      await openGroup(activeGroupId);
+    } catch (error) {
+      setGroupError(friendlyError(error, "That person wasn't added."));
+    } finally {
+      setLeaderBusy(false);
+    }
+  };
+
+  const handleRemovePlaceholder = async (memberId: string, displayName: string) => {
+    if (!activeGroupId) return;
+    if (!window.confirm(`Remove ${displayName} from this roster?`)) return;
+    setLeaderBusy(true);
+    setGroupError("");
+    try {
+      await removePlaceholderMember(activeGroupId, memberId);
+      await openGroup(activeGroupId);
+    } catch (error) {
+      setGroupError(friendlyError(error, "That person wasn't removed."));
+    } finally {
+      setLeaderBusy(false);
     }
   };
 
@@ -1105,6 +1203,19 @@ export default function Home() {
               {/* Submitting ends the scoring, not the membership. The
                   confirmation is a panel here rather than a page of its own,
                   so the roster and the event history stay reachable. */}
+              {/* Only when there is a question worth asking: names are waiting
+                  and this person has not taken one. A member whose typed name
+                  matched a waiting one was claimed on the way in and never
+                  sees this. */}
+              {unclaimedNames.length > 0 && !claimedAlready && !leadsActiveGroup ? (
+                <ClaimNamePanel
+                  placeholders={unclaimedNames}
+                  busy={leaderBusy}
+                  onClaim={(memberId) => void handleClaimName(memberId)}
+                  onDecline={() => setClaimDeclined(true)}
+                />
+              ) : null}
+
               {groupView === "done" ? (
                 <>
                   <DonePanel />
@@ -1116,6 +1227,8 @@ export default function Home() {
                     busy={leaderBusy}
                     onRemove={(uid, name) => void handleRemoveMember(uid, name)}
                     onTransfer={(uid, name) => void handleTransferLeadership(uid, name)}
+                    onRemovePlaceholder={(memberId, name) => void handleRemovePlaceholder(memberId, name)}
+                    onAddPlaceholder={(name) => void handleAddPlaceholder(name)}
                   />
                 </>
               ) : groupView === "score" && activeTarget ? (
@@ -1152,6 +1265,8 @@ export default function Home() {
                     busy={leaderBusy}
                     onRemove={(uid, name) => void handleRemoveMember(uid, name)}
                     onTransfer={(uid, name) => void handleTransferLeadership(uid, name)}
+                    onRemovePlaceholder={(memberId, name) => void handleRemovePlaceholder(memberId, name)}
+                    onAddPlaceholder={(name) => void handleAddPlaceholder(name)}
                   />
                 </>
               )}

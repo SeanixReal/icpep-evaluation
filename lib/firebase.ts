@@ -237,7 +237,7 @@ function requireCurrentUser(): User {
 async function authenticatedJsonRequest<T>(
   path: string,
   body?: Record<string, unknown>,
-  options: { method?: "POST" | "GET" | "PATCH" } = {},
+  options: { method?: "POST" | "GET" | "PATCH" | "DELETE" } = {},
 ): Promise<T> {
   const user = requireCurrentUser();
   const token = await user.getIdToken();
@@ -710,6 +710,65 @@ export async function transferGroupLeadership(groupId: string, uid: string): Pro
     `/api/groups/${encodeURIComponent(groupId)}/leader`,
     { uid },
     { method: "PATCH" },
+  );
+}
+
+/**
+ * Add somebody to the roster before they have signed in, so a group is not
+ * held up by the last person to make an account. They are scored from the
+ * moment they exist and cannot submit until they claim the row themselves.
+ */
+export async function addPlaceholderMember(
+  groupId: string,
+  displayName: string,
+  position: "member" | "president" | "execom" = "member",
+): Promise<{ id: string; displayName: string }> {
+  requireCurrentUser();
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(groupId)) throw new Error("A valid group ID is required.");
+  const name = displayName.trim().replace(/\s+/g, " ");
+  if (name.length < 2 || name.length > 120) throw new Error("Enter their full name.");
+  return authenticatedJsonRequest<{ id: string; displayName: string }>(
+    `/api/groups/${encodeURIComponent(groupId)}/placeholders`,
+    { displayName: name, position },
+  );
+}
+
+/**
+ * Take over a placeholder. Passing no uid claims it for yourself, which is
+ * the ordinary case; a leader may pass one to correct a wrong claim, or null
+ * to release it.
+ */
+export async function claimPlaceholderMember(
+  groupId: string,
+  memberId: string,
+  options: { uid?: string | null; displayName?: string } = {},
+): Promise<void> {
+  requireCurrentUser();
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(groupId) || !/^[A-Za-z0-9_-]{1,128}$/.test(memberId)) {
+    throw new Error("A valid group and name are required.");
+  }
+  await authenticatedJsonRequest(
+    `/api/groups/${encodeURIComponent(groupId)}/placeholders/${encodeURIComponent(memberId)}`,
+    {
+      ...(options.uid === undefined ? {} : { uid: options.uid }),
+      // Sent so the roster can take this person's own spelling of their name
+      // when it differs from the leader's only by case.
+      ...(options.displayName ? { displayName: options.displayName } : {}),
+    },
+    { method: "PATCH" },
+  );
+}
+
+/** Remove a placeholder nobody has claimed. Leader or administrator only. */
+export async function removePlaceholderMember(groupId: string, memberId: string): Promise<void> {
+  requireCurrentUser();
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(groupId) || !/^[A-Za-z0-9_-]{1,128}$/.test(memberId)) {
+    throw new Error("A valid group and name are required.");
+  }
+  await authenticatedJsonRequest(
+    `/api/groups/${encodeURIComponent(groupId)}/placeholders/${encodeURIComponent(memberId)}`,
+    undefined,
+    { method: "DELETE" },
   );
 }
 

@@ -94,6 +94,8 @@ export function RosterPanel({
   busy = false,
   onRemove,
   onTransfer,
+  onRemovePlaceholder,
+  onAddPlaceholder,
 }: {
   members: readonly CommitteeMemberWithId[];
   frozen: boolean;
@@ -104,6 +106,8 @@ export function RosterPanel({
   busy?: boolean;
   onRemove?: (uid: string, displayName: string) => void;
   onTransfer?: (uid: string, displayName: string) => void;
+  onRemovePlaceholder?: (memberId: string, displayName: string) => void;
+  onAddPlaceholder?: (displayName: string) => void;
 }) {
   return (
     <div className="panel">
@@ -114,10 +118,15 @@ export function RosterPanel({
         </div>
         <span className="chip">{members.length} {members.length === 1 ? "person" : "people"}</span>
       </div>
+      {manageable && onAddPlaceholder ? (
+        <div className="panel-body" style={{ borderBottom: "1px solid var(--line)" }}>
+          <AddPlaceholderForm busy={busy} onAdd={onAddPlaceholder} />
+        </div>
+      ) : null}
       {members.length === 0 ? (
         <div className="empty">
           <h2>Nobody has joined yet</h2>
-          <p>Share the group code.</p>
+          <p>Share the group code, or add people who have not signed in yet.</p>
         </div>
       ) : (
         <div className="roster">
@@ -129,10 +138,22 @@ export function RosterPanel({
                   member/president/execom and is "member" for most leaders, so
                   showing it unconditionally labelled the leader "Member". */}
               {member.uid === ownerUid ? <span className="chip chip--accent">Leader</span> : null}
+              {member.placeholder ? <span className="chip chip--warn">Not signed in yet</span> : null}
               {member.uid !== ownerUid || member.position !== "member" ? (
                 <span className="chip">{positionLabel(member.position)}</span>
               ) : null}
-              {manageable && member.uid !== ownerUid ? (
+              {manageable && member.placeholder ? (
+                <span className="user-actions">
+                  <button
+                    className="btn btn--danger btn--sm"
+                    type="button"
+                    disabled={busy}
+                    onClick={() => onRemovePlaceholder?.(member.uid, member.displayName)}
+                  >
+                    Remove
+                  </button>
+                </span>
+              ) : manageable && member.uid !== ownerUid ? (
                 <span className="user-actions">
                   <button
                     className="btn btn--sm"
@@ -157,6 +178,98 @@ export function RosterPanel({
         </div>
       )}
     </div>
+  );
+}
+
+/**
+ * Names the leader added before these people signed in, offered to whoever
+ * just arrived.
+ *
+ * Nobody is asked for their name twice. A new member types it once on the way
+ * in; if it matches a name waiting here, the claim happens without asking. It
+ * is only when the typed name and the roster disagree -- a nickname, a middle
+ * initial, a marriage -- that there is a question worth putting to them, and
+ * picking an answer renames the profile to match, because the roster name is
+ * the one everybody else is already scoring.
+ */
+export function ClaimNamePanel({
+  placeholders,
+  busy,
+  onClaim,
+  onDecline,
+}: {
+  placeholders: readonly CommitteeMemberWithId[];
+  busy: boolean;
+  onClaim: (memberId: string) => void;
+  onDecline: () => void;
+}) {
+  return (
+    <div className="panel">
+      <div className="panel-head">
+        <div>
+          <h2>Is one of these you?</h2>
+          <p>Your leader added these names before you signed in. Picking yours takes over that
+            place on the roster, so the scores people have already given it are yours.</p>
+        </div>
+      </div>
+      <div className="roster">
+        {placeholders.map((person) => (
+          <div className="roster-row" key={person.uid}>
+            <span className="avatar" aria-hidden="true">{initials(person.displayName)}</span>
+            <strong>{person.displayName}</strong>
+            <span className="user-actions">
+              <button className="btn btn--primary btn--sm" type="button" disabled={busy} onClick={() => onClaim(person.uid)}>
+                That&apos;s me
+              </button>
+            </span>
+          </div>
+        ))}
+      </div>
+      <div className="panel-body">
+        <button className="btn btn--ghost btn--sm" type="button" disabled={busy} onClick={onDecline}>
+          None of these — I joined with my own name
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Adding somebody who has not signed in. The roster stops waiting on the
+ * slowest account, and the person still has to claim their own row before
+ * they can score anybody.
+ */
+function AddPlaceholderForm({ busy, onAdd }: { busy: boolean; onAdd: (displayName: string) => void }) {
+  const [name, setName] = useState("");
+  return (
+    <form
+      className="inline-form"
+      onSubmit={(event) => {
+        event.preventDefault();
+        const normalized = name.trim().replace(/\s+/g, " ");
+        if (normalized.length < 2) return;
+        onAdd(normalized);
+        setName("");
+      }}
+    >
+      <label className="field">
+        <span>Add someone who hasn&apos;t signed in</span>
+        <input
+          className="input"
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+          placeholder="Jamie Dela Cruz"
+          minLength={2}
+          maxLength={120}
+          required
+        />
+        <small>They can be scored straight away, and claim this name when they sign in.</small>
+      </label>
+      <button className="btn" type="submit" disabled={busy}>
+        <Icon name="plus" size={16} />
+        Add person
+      </button>
+    </form>
   );
 }
 

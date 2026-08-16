@@ -12,6 +12,8 @@ export type AnalyticsEvent =
   | "leadership_transferred"
   | "profile_renamed"
   | "profile_named"
+  | "placeholder_added"
+  | "placeholder_claimed"
   | "event_created"
   | "event_renamed"
   | "event_archived"

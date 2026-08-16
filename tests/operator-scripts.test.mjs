@@ -158,7 +158,9 @@ test("event reuse binds roster confirmation and preserves scalable historical el
   assert.match(page, /key=\{inviteCode \|\| "manual"\}/);
   assert.match(page, /loadCampaignWorkspace\(membership\.campaignId\),\s*listEvents\(\)/);
   assert.match(state, /frozenMemberIds[\s\S]*confirmedMemberIds/);
-  assert.match(state, /eligibleVoterCount: members\.length/);
+  // Placeholders are scored but cannot vote, so they are not counted
+  // among the people the progress figure is waiting for.
+  assert.match(state, /eligibleVoterCount: members\.filter\(\(member\) => !member\.placeholder\)\.length/);
   assert.match(state, /legacyNameMatches\.length === 1 \? legacyNameMatches\[0\] : undefined/);
   assert.doesNotMatch(state, /memberByName\.get/);
   assert.match(selection, /status === "archived"/);
@@ -754,4 +756,36 @@ test("scores are for administrators; a leader gets participation only", async ()
   assert.match(results, /progress: \{\s*\n\s*eligible: eligibleCount,/);
   // Event-wide results were already admin-only and stay that way.
   assert.match(events, /requireAdminClaim\(token\)/);
+});
+
+test("a roster can hold people who have not signed in, without giving anyone a second vote", async () => {
+  const add = await source("app/api/groups/[groupId]/placeholders/route.ts");
+  const claim = await source("app/api/groups/[groupId]/placeholders/[memberId]/route.ts");
+  const state = await source("app/api/campaigns/[campaignId]/state/route.ts");
+  const page = await source("app/page.tsx");
+
+  // Being evaluated needs a name; evaluating needs an account, because one
+  // ballot per person is enforced by Auth UID. A placeholder holds no UID.
+  assert.match(add, /placeholder: true,\s*\n\s*claimedByUid: null,/);
+  assert.match(add, /requireAdminOrGroupOwner\(token, group\.ownerUid\)/);
+
+  // Claiming creates the claimant's own membership and retires the row; it
+  // never hands the placeholder a vote.
+  assert.match(claim, /transaction\.set\(db\.doc\(`committees\/\$\{groupId\}\/members\/\$\{uid\}`\)/);
+  assert.match(claim, /claimedPlaceholderId: memberId/);
+  // One claim each, and a claimed row refuses a second claimant.
+  assert.match(claim, /That account has already claimed another name in this group/);
+  assert.match(claim, /Somebody has already claimed this name/);
+  // A wrong pick is the leader's to undo.
+  assert.match(claim, /if \(!selfClaim\) requireAdminOrGroupOwner\(token, group\.ownerUid\)/);
+  // The frozen sheet is never rewritten: the row is retired, not deleted.
+  assert.match(claim, /active: false,\s*\n\s*displayName,/);
+
+  // Scored like anybody else, but never counted among those still to submit.
+  assert.match(state, /eligibleVoterCount: members\.filter\(\(member\) => !member\.placeholder\)\.length/);
+
+  // Nobody is asked for their name twice: an exact single match is claimed
+  // on the way in, and only an ambiguous one asks.
+  assert.match(page, /mine\.length === 1 && !alreadyClaimed/);
+  assert.match(page, /displayName: displayNameRef\.current/);
 });
