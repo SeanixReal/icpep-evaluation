@@ -60,6 +60,31 @@ export function AccessView({
 }
 
 /**
+ * Shown while a remembered session is being restored.
+ *
+ * Sign-in used to fill this gap, because "still resolving" and "signed out"
+ * rendered the same screen. A returning member was told to sign in every time
+ * they reloaded, for as long as Firebase took to answer.
+ */
+export function RestoringView() {
+  return (
+    <main className="access" id="main-content">
+      <div className="access-card">
+        <div className="access-brand">
+          {/* Supplied club artwork is a local static identity asset. */}
+          <Image src="/brand/icpeplogo.jpg" alt="" width={36} height={36} priority />
+          <span>
+            <strong>ICpEP</strong>
+            <span>Member evaluation</span>
+          </span>
+        </div>
+        <p className="notice notice--info" role="status" style={{ marginTop: 22 }}>Signing you back in…</p>
+      </div>
+    </main>
+  );
+}
+
+/**
  * The first thing a new account is asked, before anything else.
  *
  * A name used to arrive as a side effect of joining a group, so anyone who
