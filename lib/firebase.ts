@@ -791,6 +791,45 @@ export async function createEvent(title: string): Promise<EventRecord> {
   return authenticatedJsonRequest<EventRecord>("/api/events", { title: normalized });
 }
 
+/**
+ * Rename an event. Campaigns copied the title when each group selected it, so
+ * the route carries the new name to them and reports how many it reached.
+ */
+export async function renameEvent(eventId: string, title: string): Promise<{ renamedCampaigns: number }> {
+  requireCurrentUser();
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(eventId)) throw new Error("A valid event ID is required.");
+  const normalized = title.trim().replace(/\s+/g, " ");
+  if (normalized.length < 2 || normalized.length > 120) throw new Error("Enter an event name.");
+  return authenticatedJsonRequest<{ renamedCampaigns: number }>(
+    `/api/events/${encodeURIComponent(eventId)}`,
+    { title: normalized },
+    { method: "PATCH" },
+  );
+}
+
+/**
+ * Archive an event or bring it back. Archiving only takes it out of the
+ * pickers; campaigns already created from it keep their scores and results.
+ */
+export async function setEventActive(eventId: string, active: boolean): Promise<void> {
+  requireCurrentUser();
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(eventId)) throw new Error("A valid event ID is required.");
+  await authenticatedJsonRequest(
+    `/api/events/${encodeURIComponent(eventId)}`,
+    { active },
+    { method: "PATCH" },
+  );
+}
+
+/** Close every group's evaluation for one event. Final, like a single close. */
+export async function closeEventEverywhere(eventId: string): Promise<{ closed: number; alreadyClosed: number }> {
+  requireCurrentUser();
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(eventId)) throw new Error("A valid event ID is required.");
+  return authenticatedJsonRequest<{ closed: number; alreadyClosed: number }>(
+    `/api/events/${encodeURIComponent(eventId)}/close`,
+  );
+}
+
 export async function selectGroupEvent(groupId: string, eventId: string): Promise<{ campaignId: string }> {
   requireCurrentUser();
   if (!/^[A-Za-z0-9_-]{1,128}$/.test(groupId) || !/^[A-Za-z0-9_-]{1,128}$/.test(eventId)) {
