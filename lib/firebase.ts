@@ -32,8 +32,7 @@ import {
   activeCampaignTargets,
   activeRubricCriteria,
   deterministicBallotId,
-  createDefaultBallotAnswers,
-  DEFAULT_SCORE_POLICY,
+  NO_DEFAULT_SCORE_POLICY,
   expectedScoreKeysForRubric,
   normalizeEmail,
   normalizeJoinCode,
@@ -539,9 +538,12 @@ export async function saveCampaignDraft(input: DraftInput): Promise<void> {
     if (existing.exists() && (existing.data() as CampaignDraft).committeeId !== input.committeeId) {
       throw new Error("This group changed after you started scoring. Reload before submitting.");
     }
+    // No pre-filled scores. A draft holds what somebody actually chose, so an
+    // unanswered criterion stays absent rather than arriving as an opinion
+    // nobody gave.
     const existingAnswers = existing.exists()
       ? ((existing.data() as CampaignDraft).answers ?? {})
-      : createDefaultBallotAnswers(input.targets, input.criteria);
+      : {};
     const mergedAnswers: BallotAnswers = structuredClone(existingAnswers) as BallotAnswers;
     for (const [targetId, criterionAnswers] of Object.entries(validation.normalizedAnswers as BallotAnswers)) {
       mergedAnswers[targetId] = { ...(mergedAnswers[targetId] ?? {}), ...criterionAnswers };
@@ -558,12 +560,14 @@ export async function saveCampaignDraft(input: DraftInput): Promise<void> {
       rubricVersion: input.rubricVersion,
       scoreKeys: expectedScoreKeys,
       touchedScoreKeys: mergedTouched,
+      // Now a count of what is still unanswered rather than what was left on
+      // a default, which is the same arithmetic about a different thing.
       untouchedDefaultCount: expectedScoreKeys.length - mergedTouched.length,
       updatedAt: serverTimestamp(),
     };
     if (!existing.exists()) {
       payload.startedAt = serverTimestamp();
-      payload.defaultInitializationPolicy = DEFAULT_SCORE_POLICY;
+      payload.defaultInitializationPolicy = NO_DEFAULT_SCORE_POLICY;
       payload.defaultInitializationVersion = "1";
       payload.defaultInitializedAt = serverTimestamp();
     }

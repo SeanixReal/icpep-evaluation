@@ -386,6 +386,7 @@ p { margin: 0; }
 .sheet-head { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 14px 16px; border-bottom: 1px solid var(--line); }
 .sheet-head h2 { font-size: 1.125rem; }
 .sheet-head p { margin-top: 3px; color: var(--muted); font-size: 0.8125rem; }
+.scale-key { white-space: nowrap; }
 .sheet { animation: sheet-in 180ms cubic-bezier(0.16, 1, 0.3, 1); }
 @keyframes sheet-in { from { opacity: 0.4; transform: translateX(var(--sheet-from, 8px)); } to { opacity: 1; transform: none; } }
 
@@ -402,6 +403,12 @@ p { margin: 0; }
   font-variant-numeric: tabular-nums;
   transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
 }
+/* The visible mark shrinks on a phone; the thing a thumb hits does not. This
+   pushes the target back to 44px vertically without moving the layout, which
+   is the axis a tap actually misses on -- horizontally the options are
+   adjacent, so a near miss lands on a neighbour rather than on nothing. */
+.score-choice-option { position: relative; }
+.score-choice-option::after { content: ""; position: absolute; inset: -2px -1px; }
 .score-choice-option:hover:not(:disabled) { border-color: var(--line-strong); color: var(--text); }
 .score-choice-option[aria-checked="true"] {
   border-color: var(--accent); background: var(--accent); color: var(--accent-text);
@@ -525,7 +532,13 @@ p { margin: 0; }
   .bottom-nav-item[aria-current="page"] { background: var(--accent-soft); color: var(--accent); }
   .bottom-nav-dot { width: 4px; height: 4px; border-radius: 50%; background: currentColor; opacity: 0; }
   .bottom-nav-item[aria-current="page"] .bottom-nav-dot { opacity: 1; }
-  .page-head { flex-direction: column; gap: 12px; }
+  /* On a phone the group header was 167px of standing context above the
+     first score: a 1.5rem name and a meta row wrapping to three lines. It
+     keeps everything it said, at the size a header deserves when the work is
+     underneath it. */
+  .page-head { flex-direction: column; gap: 8px; margin-bottom: 14px; }
+  .page-head h1 { font-size: 1.1875rem; }
+  .meta-row { gap: 2px 10px; margin-top: 6px; font-size: 0.75rem; }
   .table th, .table td { padding: 10px 12px; }
   /* An admin table is wider than a phone. Scrolling it inside its own panel
      keeps the document itself from scrolling sideways, which otherwise slides
@@ -552,10 +565,28 @@ p { margin: 0; }
   /* Wide enough for the centred number, both neighbours whole, and half of
      the two beyond them: 17 + 34 + 34 + 34 + 17 plus the gaps. Seeing a
      number cut in half at each end is what says the scale continues. */
-  /* Five taps have to fit beside the criterion they belong to, so the
-     options shrink rather than the label. */
-  .score-choice { gap: 4px; }
-  .score-choice-option { min-width: 36px; min-height: 38px; padding: 0 6px; font-size: 0.875rem; border-radius: 9px; }
+  /* The criterion is what you read; the numbers are what you tap. The
+     options were taking 196px of 311 and squeezing the label into 81px,
+     which wrapped every row to two or three lines. They give width back and
+     keep a 40px vertical target, which is the axis a thumb actually
+     misses on. */
+  .score-choice { gap: 3px; }
+  .score-choice-option {
+    flex: 1 1 0; min-width: 31px; max-width: 40px; min-height: 40px;
+    padding: 0; font-size: 0.875rem; border-radius: 9px;
+  }
+  .score-table tr { padding: 3px 10px; gap: 8px; }
+  .score-table th[scope="row"] { line-height: 1.2; }
+  .score-table td:last-child { flex: 0 1 auto; min-width: 0; }
+  .sheet-head { padding: 8px 12px; }
+  .sheet-head h2 { font-size: 1rem; }
+  .sheet-head p { margin-top: 1px; line-height: 1.35; }
+  .meta-position { display: none; }
+  .sheet-foot { padding: 8px 12px; }
+  .people { padding-block: 5px; }
+  .person { flex: 0 0 130px; padding: 5px 9px; }
+  .person strong { font-size: 0.8125rem; }
+  .person span { font-size: 0.6875rem; }
   /* The strip and the two ends of the sheet give back what the rows need. */
   .people { padding-block: 8px; }
   .person { flex: 0 0 150px; padding: 7px 10px; }

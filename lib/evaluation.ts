@@ -364,10 +364,18 @@ export function defaultScoreFor(criterion: Pick<RubricCriterion, "max">): number
  * default carry `explicit-score-10` and stay valid.
  */
 export const DEFAULT_SCORE_POLICY = `explicit-score-${DEFAULT_SCORE}` as const;
+
+/**
+ * What a draft records now: nothing was filled in for anybody. Every score on
+ * it was chosen. The older policies say which default a draft was seeded with
+ * back when there was one, and those drafts stay valid.
+ */
+export const NO_DEFAULT_SCORE_POLICY = "no-default" as const;
 export const LEGACY_DEFAULT_SCORE_POLICIES = ["explicit-score-7", "explicit-score-8", "explicit-score-10"] as const;
 
 /** Every policy a draft may legitimately carry, current or historical. */
 export const ACCEPTED_DEFAULT_SCORE_POLICIES: readonly string[] = [
+  NO_DEFAULT_SCORE_POLICY,
   DEFAULT_SCORE_POLICY,
   ...LEGACY_DEFAULT_SCORE_POLICIES,
 ];

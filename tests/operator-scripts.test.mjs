@@ -271,13 +271,13 @@ test("moving the default score never invalidates a draft already in flight", asy
   // The policy string is derived, so the stored baseline can never disagree
   // with the value the client actually writes into a new draft.
   assert.match(evaluation, /export const DEFAULT_SCORE_POLICY = `explicit-score-\$\{DEFAULT_SCORE\}`/);
-  assert.match(client, /payload\.defaultInitializationPolicy = DEFAULT_SCORE_POLICY/);
+  assert.match(client, /payload\.defaultInitializationPolicy = NO_DEFAULT_SCORE_POLICY/);
 
   // A draft started on the old top-of-scale default must still submit, in the
   // route and in Rules alike, or in-flight work is silently destroyed.
   assert.match(evaluation, /LEGACY_DEFAULT_SCORE_POLICIES = \["explicit-score-7", "explicit-score-8", "explicit-score-10"\]/);
   assert.match(submit, /ACCEPTED_DEFAULT_SCORE_POLICIES\.includes\(draft\.defaultInitializationPolicy\)/);
-  assert.match(rules, /defaultInitializationPolicy in \['explicit-score-5', 'explicit-score-8', 'explicit-score-7', 'explicit-score-10'\]/);
+  assert.match(rules, /defaultInitializationPolicy in \['no-default', 'explicit-score-5', 'explicit-score-8', 'explicit-score-7', 'explicit-score-10'\]/);
 });
 
 
@@ -349,7 +349,7 @@ test("scoring is a choice you pick, on the scale its own rubric defines", async 
   assert.match(evaluate, /role="radiogroup"/);
   assert.match(evaluate, /aria-checked=\{selected\}/);
   // A radio group is one tab stop, and the arrows move within it.
-  assert.match(evaluate, /tabIndex=\{selected \? 0 : -1\}/);
+  assert.match(evaluate, /tabIndex=\{selected \|\| \(value == null && score === 1\) \? 0 : -1\}/);
   // The scale belongs to the criterion, so a campaign frozen on 1-10 keeps
   // offering ten while a new one offers five.
   assert.match(evaluate, /max=\{criterion\.max\}/);
@@ -609,18 +609,25 @@ test("the unlisted walkthrough cannot touch real data and is not linked or index
   assert.match(workbench, /Every person and score below is invented/);
 });
 
-test("the score sheet names the default it actually starts from", async () => {
+test("nothing is filled in for anybody, and nothing incomplete can be sent", async () => {
   const evaluate = await source("app/components/evaluate.tsx");
   const page = await source("app/page.tsx");
+  const client = await source("lib/firebase.ts");
   const evaluation = await source("lib/evaluation.ts");
 
-  // The default moved to 8, but three places still said 10: the sheet's
-  // accessible caption, the review summary, and -- the one that mattered --
-  // the fallback that fills a cell missing from local state on submit.
-  assert.match(evaluation, /export const DEFAULT_SCORE = DEFAULT_SCALE_TOP/);
-  assert.doesNotMatch(evaluate, /starts at 10|rest are 10/);
-  assert.doesNotMatch(page, /\?\? 10;/);
-  assert.match(page, /answers\[target\.id\]\?\.\[criterion\.id\] \?\? DEFAULT_SCORE/);
+  // A pre-filled score is an opinion nobody gave. Cells start empty, so an
+  // unanswered criterion is visibly unanswered.
+  assert.doesNotMatch(page, /createDefaultBallotAnswers/);
+  assert.match(page, /const score = answers\[target\.id\]\?\.\[criterion\.id\];/);
+  assert.match(evaluate, /const score = answers\[target\.id\]\?\.\[criterion\.id\] \?\? null;/);
+  assert.match(client, /A draft holds what somebody actually chose/);
+  // Submitting refuses to invent the gaps, and the sheet says how many.
+  assert.match(page, /Every person needs a score for every criterion before this can be sent/);
+  assert.match(evaluate, /still empty/);
+  assert.match(evaluate, /unanswered > 0/);
+  // Drafts seeded under an older default stay submittable.
+  assert.match(evaluation, /NO_DEFAULT_SCORE_POLICY = "no-default"/);
+  assert.match(evaluation, /ACCEPTED_DEFAULT_SCORE_POLICIES[\s\S]{0,120}NO_DEFAULT_SCORE_POLICY/);
 });
 
 test("a browser holding a session never paints the sign-in door", async () => {

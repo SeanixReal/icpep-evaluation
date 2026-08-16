@@ -228,7 +228,7 @@ service cloud.firestore {
         data.updatedAt == request.time &&
         // Drafts started before the default moved down the scale carry the
         // old policy and stay valid; only these two values are ever accepted.
-        data.defaultInitializationPolicy in ['explicit-score-5', 'explicit-score-8', 'explicit-score-7', 'explicit-score-10'] &&
+        data.defaultInitializationPolicy in ['no-default', 'explicit-score-5', 'explicit-score-8', 'explicit-score-7', 'explicit-score-10'] &&
         data.defaultInitializationVersion == '1' &&
         data.defaultInitializedAt is timestamp &&
         data.untouchedDefaultCount is int && data.untouchedDefaultCount >= 0 &&

@@ -3,7 +3,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Icon } from "./icons";
 import { initials } from "./shell";
-import { defaultScoreFor } from "../../lib/evaluation";
 import type {
   BallotAnswers,
   CampaignStatus,
@@ -655,6 +654,11 @@ export function ScoreSheet({
   /** The first centring jumps; the ones after it glide. */
   const settled = useRef(false);
   const last = targetIndex === targets.length - 1;
+  // Across everybody, not just this person: the button that ends the
+  // evaluation should say what is missing anywhere in it.
+  const scaleTop = criteria[0]?.max ?? 5;
+  const unanswered = targets.reduce((total, person) => total + criteria.reduce(
+    (missing, criterion) => missing + (typeof answers[person.id]?.[criterion.id] === "number" ? 0 : 1), 0), 0);
 
   // Keep whoever is being scored in the middle of the strip. Snap alignment
   // handles a swipe; this handles arriving by Next, Back, or a tap on a
@@ -720,12 +724,24 @@ export function ScoreSheet({
         <div className="sheet-head">
           <div>
             <h2 tabIndex={-1}>{target.displayName}</h2>
-            <p>{targetTitle(target)} · person {targetIndex + 1} of {targets.length}</p>
+            {/* One line, because three stacked lines above the first score
+                spent a quarter of a phone screen before any scoring. The
+                scale legend rides with the meta rather than competing with
+                the name for the same row: numbers alone do not say which way
+                they run, and a scale read backwards is worse than none. */}
+            <p>
+              {/* The position is on this person's card in the strip directly
+                  above, so on a phone it is the line that goes rather than
+                  the legend nobody can infer. */}
+              <span className="meta-position">{targetTitle(target)} · </span>
+              person {targetIndex + 1} of {targets.length}
+              <span className="scale-key"> · 1 lowest, {scaleTop} highest</span>
+            </p>
           </div>
         </div>
 
         <table className="table score-table">
-          <caption className="sr-only">Scores for {target.displayName}. Every score starts at the top of its scale.</caption>
+          <caption className="sr-only">Scores for {target.displayName}. Nothing is filled in; pick a score for each.</caption>
           <thead>
             <tr>
               <th scope="col">#</th>
@@ -735,7 +751,7 @@ export function ScoreSheet({
           </thead>
           <tbody>
             {criteria.map((criterion, index) => {
-              const score = answers[target.id]?.[criterion.id] ?? defaultScoreFor(criterion);
+              const score = answers[target.id]?.[criterion.id] ?? null;
               const isChanged = changed.has(scoreKey(target.id, criterion.id));
               return (
                 <tr key={criterion.id}>
@@ -767,6 +783,12 @@ export function ScoreSheet({
           before something that cannot be undone. */}
       {last ? (
         <div className="panel-body" style={{ borderTop: "1px solid var(--line)" }}>
+          {unanswered > 0 ? (
+            <p className="notice notice--info" role="status" style={{ marginBottom: 10 }}>
+              {unanswered} {unanswered === 1 ? "score is" : "scores are"} still empty. Every person
+              needs one for each criterion.
+            </p>
+          ) : null}
           <label className="check-inline">
             <input
               type="checkbox"
@@ -793,7 +815,7 @@ export function ScoreSheet({
             className="btn btn--primary"
             type="button"
             onClick={onSubmit}
-            disabled={disabled || !acknowledged || submitting}
+            disabled={disabled || !acknowledged || submitting || unanswered > 0}
           >
             <Icon name="lock" size={16} />
             {submitting ? "Sending…" : "Submit evaluation"}
@@ -830,7 +852,7 @@ function ScoreChoice({
   onCommit,
 }: {
   label: string;
-  value: number;
+  value: number | null;
   max: number;
   changed: boolean;
   disabled: boolean;
@@ -852,10 +874,16 @@ function ScoreChoice({
             className="score-choice-option"
             role="radio"
             aria-checked={selected}
-            aria-label={`${score} out of ${options.length}`}
+            aria-label={score === 1
+              ? `1, lowest`
+              : score === options.length
+                ? `${score}, highest`
+                : `${score} out of ${options.length}`}
             // One tab stop for the row, then the arrows move within it, which
-            // is how a radio group is expected to behave.
-            tabIndex={selected ? 0 : -1}
+            // is how a radio group is expected to behave. With nothing chosen
+            // yet the first option takes the stop, or the row would be
+            // unreachable by keyboard.
+            tabIndex={selected || (value == null && score === 1) ? 0 : -1}
             disabled={disabled}
             onClick={() => onCommit(score)}
             onKeyDown={(event) => {

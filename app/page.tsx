@@ -16,7 +16,7 @@ import {
 } from "./components/evaluate";
 import { Icon } from "./components/icons";
 import { BottomNav, Sidebar, TopBar } from "./components/shell";
-import { createDefaultBallotAnswers, DEFAULT_SCORE, effectiveCampaignStatus } from "../lib/evaluation";
+import { effectiveCampaignStatus } from "../lib/evaluation";
 import { captureAnalytics, identifyAnalytics, resetAnalytics } from "../lib/analytics";
 import { buildGroupInviteUrl, inviteCodeFromHash, locationWithoutInvite } from "../lib/invites";
 import {
@@ -480,12 +480,16 @@ export default function Home() {
       setEvents(nextEvents);
       const nextTargets = workspace.targets.filter((target) => target.active).sort((a, b) => a.order - b.order);
       const nextCriteria = workspace.criteria.filter((item) => item.active).sort((a, b) => a.order - b.order);
-      const defaults = createDefaultBallotAnswers(nextTargets, nextCriteria);
+      // Only the scores somebody actually chose. Nothing is pre-filled, so an
+      // unanswered criterion is visibly unanswered rather than sitting on a
+      // number they never picked.
       const saved = workspace.draft?.answers ?? {};
+      const defaults: BallotAnswers = {};
       for (const target of nextTargets) {
+        defaults[target.id] = {};
         for (const criterion of nextCriteria) {
           const value = saved[target.id]?.[criterion.id];
-          if (typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= 10) {
+          if (typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= criterion.max) {
             defaults[target.id][criterion.id] = value;
           }
         }
@@ -503,21 +507,6 @@ export default function Home() {
       const open = effectiveCampaignStatus(workspace.campaign) === "open" && nextTargets.length > 0;
       setGroupView(submitted ? "done" : open ? "score" : "roster");
 
-      // Write the all-10s draft once so a member who changes nothing still has
-      // a complete, explicit score map on file.
-      if (!submitted && open && !workspace.draft) {
-        setSaveState("saving");
-        await saveCampaignDraft({
-          campaignId: membership.campaignId,
-          committeeId: groupId,
-          targets: nextTargets,
-          criteria: nextCriteria,
-          answers: defaults,
-          rubricVersion: workspace.campaign.rubricVersion,
-          touchedScoreKeys: [],
-        });
-        setSaveState("saved");
-      }
       const roster = await listGroupMembers(groupId);
       if (!current()) return;
       setMembers(roster);
@@ -895,10 +884,18 @@ export default function Home() {
     setSubmitError("");
     setSubmitting(true);
     try {
-      const complete = createDefaultBallotAnswers(targets, criteria);
+      // Every cell has to have been chosen. Filling the gaps here would send
+      // scores on somebody's behalf that they never gave.
+      const complete: BallotAnswers = {};
       for (const target of targets) {
+        complete[target.id] = {};
         for (const criterion of criteria) {
-          complete[target.id][criterion.id] = answers[target.id]?.[criterion.id] ?? DEFAULT_SCORE;
+          const score = answers[target.id]?.[criterion.id];
+          if (typeof score !== "number") {
+            setSubmitError("Every person needs a score for every criterion before this can be sent.");
+            return;
+          }
+          complete[target.id][criterion.id] = score;
         }
       }
       const { alreadySubmitted } = await submitCampaignBallot({

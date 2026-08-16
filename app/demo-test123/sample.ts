@@ -6,7 +6,7 @@
  * that renders it never imports the Firebase client.
  */
 
-import { DEFAULT_RUBRIC_CRITERIA, DEFAULT_SCORE } from "../../lib/evaluation";
+import { DEFAULT_RUBRIC_CRITERIA } from "../../lib/evaluation";
 import type {
   AdminUserRecord,
   BallotAnswers,
@@ -219,11 +219,7 @@ export const sampleEventResults: EventResults = {
   })),
 };
 
+/** Empty, like the real sheet: nothing is filled in until somebody picks. */
 export function sampleAnswers(): BallotAnswers {
-  const answers: BallotAnswers = {};
-  for (const target of sampleTargets) {
-    answers[target.id] = {};
-    for (const criterion of sampleCriteria) answers[target.id][criterion.id] = DEFAULT_SCORE;
-  }
-  return answers;
+  return Object.fromEntries(sampleTargets.map((target) => [target.id, {}]));
 }
