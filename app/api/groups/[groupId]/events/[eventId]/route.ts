@@ -2,8 +2,8 @@ import { FieldValue } from "firebase-admin/firestore";
 import { NextResponse } from "next/server";
 import type { RubricCriterion } from "../../../../../../lib/types";
 import { getAdminDb } from "../../../../../../lib/server/admin";
+import { DEFAULT_RUBRIC_CRITERIA } from "../../../../../../lib/evaluation";
 import {
-  activeRubricCriteria,
   effectiveCampaignStatus,
   eventCampaignId,
   isActiveJoinCode,
@@ -87,18 +87,23 @@ export async function POST(request: Request, context: RouteContext): Promise<Nex
         : sourceCampaign ?? {};
       const rubricSourceId = selectedCampaignSnapshot.exists ? campaignId : sourceCampaignId;
       if (!rubricSourceId) conflict();
-      const criterionIds = Array.isArray(rubricSource.criterionIds)
-        ? rubricSource.criterionIds.filter((id: unknown): id is string => safeId(id))
-        : [];
+      /**
+       * A new event gets the rubric the app ships today, not the one the
+       * group's last campaign happened to freeze.
+       *
+       * Copying forward meant a group that ran an evaluation under the old
+       * ten-criterion, ten-point rubric would carry it for ever: every later
+       * event inherited it, and no group could ever reach the current one.
+       * Campaigns already created keep what they froze -- their scores were
+       * given against it -- so only new ones move.
+       */
+      const criteria = selectedCampaignSnapshot.exists ? [] : DEFAULT_RUBRIC_CRITERIA;
+      const criterionIds = selectedCampaignSnapshot.exists
+        ? (Array.isArray(rubricSource.criterionIds)
+            ? rubricSource.criterionIds.filter((id: unknown): id is string => safeId(id))
+            : [])
+        : criteria.map((criterion: RubricCriterion) => criterion.id);
       if (criterionIds.length === 0) conflict();
-      const criterionSnapshots = selectedCampaignSnapshot.exists ? [] : await transaction.getAll(
-        ...criterionIds.map((id) => db.doc(`campaigns/${rubricSourceId}/criteria/${id}`)),
-      );
-      const criteria = selectedCampaignSnapshot.exists ? [] : activeRubricCriteria(
-        criterionSnapshots.map((snapshot) => ({ id: snapshot.id, ...snapshot.data() }) as RubricCriterion),
-      );
-      if (!selectedCampaignSnapshot.exists &&
-          (criteria.length !== criterionIds.length || !criterionIds.every((id, index) => criteria[index]?.id === id))) conflict();
       const sourceEndsAt = timestampMillis(rubricSource.endsAt);
 
       if (!selectedCampaignSnapshot.exists) {

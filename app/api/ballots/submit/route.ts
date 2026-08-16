@@ -143,7 +143,7 @@ export async function POST(request: Request): Promise<NextResponse> {
       const activeCriteria = activeRubricCriteria(criteria);
       if (activeTargets.length === 0 || activeCriteria.length !== criterionIds.length ||
           activeTargets.some((target) => !validPosition(target.role)) ||
-          activeCriteria.some((criterion) => criterion.min !== 1 || criterion.max !== 10)) {
+          activeCriteria.some((criterion) => criterion.min !== 1 || !Number.isInteger(criterion.max))) {
         conflict();
       }
       const resolvedTargetIds = activeTargets.map((target) => target.id);

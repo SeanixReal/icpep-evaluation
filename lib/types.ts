@@ -351,8 +351,9 @@ export interface RubricCriterion {
   prompt: string;
   order: number;
   active: boolean;
+  /** Every scale starts at 1; where it ends is this rubric's own decision. */
   min: 1;
-  max: 10;
+  max: number;
 }
 
 /** Every final ballot scores each active target against each active criterion. */
@@ -421,7 +422,7 @@ export type QuestionType = "rating";
 export interface EvaluationQuestion extends RubricCriterion {
   type: "rating";
   required: true;
-  scale?: { min: 1; max: 10; allowNotApplicable?: boolean };
+  scale?: { min: 1; max: number; allowNotApplicable?: boolean };
 }
 export type AnswerMap = Partial<BallotAnswers>;
 export type EvaluationAnswer = number | { value?: number | null; na?: boolean } | null | undefined;

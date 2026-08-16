@@ -38,13 +38,18 @@ test("a rubric is validated against its own length, not a fixed count", () => {
   // A campaign opened under the ten-criterion rubric still validates, which
   // is what lets the old and the new run side by side.
   const ten = [...DEFAULT_RUBRIC_CRITERIA, ...DEFAULT_RUBRIC_CRITERIA.map((criterion, index) => ({
-    ...criterion, id: `${criterion.id}-legacy`, order: DEFAULT_RUBRIC_CRITERIA.length + index,
+    ...criterion, id: `${criterion.id}-legacy`, order: DEFAULT_RUBRIC_CRITERIA.length + index, max: 10,
   }))];
   assert.equal(validateCampaignRubric(targets, ten).ok, true);
   assert.equal(expectedScoreKeysForRubric(targets, ten).length, 20);
   // The 1-10 scale is still pinned, and an empty rubric is still refused.
+  // The scale is the rubric's to choose, so nine is as valid as five; what
+  // is refused is a scale that does not start at 1 or runs past ten.
+  const nine = structuredClone(DEFAULT_RUBRIC_CRITERIA);
+  nine[0].max = 9;
+  assert.equal(validateCampaignRubric(targets, nine).ok, true);
   const invalid = structuredClone(DEFAULT_RUBRIC_CRITERIA);
-  invalid[0].max = 9;
+  invalid[0].max = 11;
   assert.equal(validateCampaignRubric(targets, invalid).ok, false);
   assert.equal(validateCampaignRubric(targets, []).ok, false);
 });
@@ -61,9 +66,9 @@ test("new drafts explicitly persist the default score for every active target/cr
   assert.equal(Object.keys(answers).length, 2);
   assert.equal(Object.keys(answers["president-1"]).length, 5);
   // Mid-scale, so the picker has numbers on both sides of the starting value.
-  // Ten again: the scale wraps now, so the top of it has numbers on both
-  // sides like every other value.
-  assert.equal(DEFAULT_SCORE, 10);
+  // Five options, picked like an answer rather than swiped to.
+  assert.equal(DEFAULT_SCORE, 5);
+  assert.equal(DEFAULT_RUBRIC_CRITERIA[0].max, 5);
   assert.equal(answers["president-1"].attendance, DEFAULT_SCORE);
   assert.equal(answers["execom-1"]["leadership-initiative"], DEFAULT_SCORE);
   assert.throws(() => createDefaultBallotAnswers(targets, DEFAULT_RUBRIC_CRITERIA, 0), RangeError);
