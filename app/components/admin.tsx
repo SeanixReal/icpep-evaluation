@@ -17,7 +17,6 @@ import type {
   EventResults,
   GlobalTargetWithId,
   JoinCodeRecord,
-  RubricCriterion,
 } from "../../lib/types";
 
 export interface AdminResults {
@@ -277,7 +276,6 @@ export function AdminConsole({
   campaignState,
   targets,
   members,
-  criteria,
   results,
   globalTargets,
   events,
@@ -311,7 +309,6 @@ export function AdminConsole({
   campaignState: CampaignStatus;
   targets: readonly CampaignTarget[];
   members: readonly CommitteeMemberWithId[];
-  criteria: readonly RubricCriterion[];
   results: AdminResults | null;
   globalTargets: readonly GlobalTargetWithId[];
   events: readonly EventRecord[];
@@ -357,6 +354,30 @@ export function AdminConsole({
     code.committeeId === selectedGroupId && isJoinCodeUsable(code));
   const status = statusChip(campaignState);
   const activeGlobals = globalTargets.filter((person) => person.active).length;
+
+  /**
+   * One number per person. The per-criterion breakdown was ten rows each and
+   * read as a spreadsheet rather than a result; the decision this console
+   * supports is how somebody scored overall.
+   *
+   * Every submitted ballot answers every criterion, so the criterion means
+   * share a denominator and averaging them is the mean of all their scores.
+   * One suppressed criterion suppresses the person: a partial average is a
+   * different number wearing the same label.
+   */
+  const overallByTarget = targets.flatMap((target) => {
+    const rows = results?.aggregates.filter((row) => row.targetId === target.id) ?? [];
+    if (rows.length === 0) return [];
+    const scored = rows.filter((row) => !row.suppressed && typeof row.mean === "number");
+    const suppressed = scored.length !== rows.length;
+    return [{
+      targetId: target.id,
+      displayName: target.displayName,
+      n: rows[0]?.n ?? null,
+      suppressed,
+      mean: suppressed ? null : scored.reduce((sum, row) => sum + (row.mean ?? 0), 0) / scored.length,
+    }];
+  });
 
   const submitGroup = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -438,24 +459,30 @@ export function AdminConsole({
               <p className="table-note">
                 <strong>{eventResults.eventTitle}</strong> · {eventResults.uniqueRespondentCount ?? "Hidden"} unique respondents · one response per Google account
               </p>
-              {eventResults.people.length ? eventResults.people.map((person) => (
-                <div className="result-person" key={person.globalTargetId}>
-                  <div className="panel-head">
-                    <div><h3>{person.displayName}</h3><p>{person.title}</p></div>
-                    <span className="chip chip--accent">Overall {person.overallMean == null ? "—" : person.overallMean.toFixed(1)}</span>
-                  </div>
-                  <table className="table">
-                    <thead><tr><th scope="col">Criterion</th><th scope="col">Responses</th><th scope="col">Average</th></tr></thead>
-                    <tbody>{person.criteria.map((criterion) => (
-                      <tr key={criterion.criterionId}>
-                        <th scope="row">{criterion.label}</th>
-                        <td>{criterion.respondentCount ?? "Hidden"}</td>
-                        <td className="num">{criterion.mean == null ? "—" : criterion.mean.toFixed(1)}</td>
-                      </tr>
-                    ))}</tbody>
-                  </table>
-                </div>
-              )) : <p className="table-note">No officer ratings have been submitted for this event.</p>}
+              {/* One number per officer. The ten-row criterion breakdown read
+                  as a spreadsheet; the overall average is the result. */}
+              {eventResults.people.length ? (
+                <table className="table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Officer</th><th scope="col">Responses</th>
+                      <th scope="col">Overall average</th>
+                    </tr>
+                  </thead>
+                  <tbody>{eventResults.people.map((person) => (
+                    <tr key={person.globalTargetId}>
+                      <th scope="row">
+                        <span className="user-cell">
+                          <strong>{person.displayName}</strong>
+                          <span>{person.title}</span>
+                        </span>
+                      </th>
+                      <td>{person.respondentCount ?? "Hidden"}</td>
+                      <td className="num">{person.overallMean == null ? "—" : person.overallMean.toFixed(2)}</td>
+                    </tr>
+                  ))}</tbody>
+                </table>
+              ) : <p className="table-note">No officer ratings have been submitted for this event.</p>}
               {eventResults.suppressed ? <p className="notice notice--info">Averages remain hidden until at least {eventResults.minimumRespondents} unique respondents submit.</p> : null}
             </div>
           ) : null}
@@ -688,27 +715,22 @@ export function AdminConsole({
                     </tr>
                   </tbody>
                 </table>
-                {results.aggregates.length ? (
+                {overallByTarget.length ? (
                   <table className="table">
                     <thead>
                       <tr>
-                        <th scope="col">Person</th><th scope="col">Criterion</th>
-                        <th scope="col">Responses</th><th scope="col">Average</th>
+                        <th scope="col">Person</th>
+                        <th scope="col">Responses</th><th scope="col">Overall average</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {results.aggregates.map((row) => {
-                        const target = targets.find((item) => item.id === row.targetId);
-                        const criterion = criteria.find((item) => item.id === row.criterionId);
-                        return (
-                          <tr key={`${row.targetId}-${row.criterionId}`}>
-                            <th scope="row">{target?.displayName ?? "—"}</th>
-                            <td>{criterion?.label ?? row.criterionId}</td>
-                            <td>{row.suppressed ? "Hidden" : row.n ?? "—"}</td>
-                            <td className="num">{row.suppressed || row.mean == null ? "—" : row.mean.toFixed(1)}</td>
-                          </tr>
-                        );
-                      })}
+                      {overallByTarget.map((row) => (
+                        <tr key={row.targetId}>
+                          <th scope="row">{row.displayName}</th>
+                          <td>{row.suppressed ? "Hidden" : row.n ?? "—"}</td>
+                          <td className="num">{row.mean == null ? "—" : row.mean.toFixed(2)}</td>
+                        </tr>
+                      ))}
                     </tbody>
                   </table>
                 ) : <p className="table-note">No scores yet.</p>}

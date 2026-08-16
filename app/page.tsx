@@ -175,6 +175,7 @@ export default function Home() {
   const [leaderProgress, setLeaderProgress] = useState<{ eligible: number; started: number; submitted: number } | null>(null);
   const [leaderInvite, setLeaderInvite] = useState<GroupInvite | null>(null);
   const [groupOwnerUid, setGroupOwnerUid] = useState<string | null>(null);
+  const [managing, setManaging] = useState(false);
   // A campaign can open or close purely because time passed. Re-render on a
   // slow tick so a page left open does not keep showing a stale window.
   const [, setClockTick] = useState(0);
@@ -191,7 +192,6 @@ export default function Home() {
   const [adminGroupId, setAdminGroupId] = useState<string | null>(null);
   const [adminCampaign, setAdminCampaign] = useState<CampaignRecord | null>(null);
   const [adminTargets, setAdminTargets] = useState<CampaignTarget[]>([]);
-  const [adminCriteria, setAdminCriteria] = useState<RubricCriterion[]>([]);
   const [adminMembers, setAdminMembers] = useState<CommitteeMemberWithId[]>([]);
   const [adminResults, setAdminResults] = useState<AdminResults | null>(null);
   const [adminUsers, setAdminUsers] = useState<AdminUserRecord[]>([]);
@@ -255,6 +255,14 @@ export default function Home() {
   const leadsActiveGroup = groupOwnerUid !== null
     ? groupOwnerUid === uid
     : activeMembership?.role === "leader";
+  /**
+   * A leader scoring their own group is answering as a member, so the controls
+   * that pause, close, and reshape the evaluation stay out of the sheet. They
+   * are one deliberate click away rather than sitting over the questions —
+   * hiding them outright would leave a leader who has not finished answering
+   * with no way to close their own evaluation.
+   */
+  const showLeaderPanel = leadsActiveGroup && (groupView !== "score" || managing);
 
   /* ---------- session ---------- */
 
@@ -412,6 +420,7 @@ export default function Home() {
     setLeaderInvite(null);
     setCodeCopied(false);
     setInviteCopied(false);
+    setManaging(false);
     setHistory([]);
     void loadHistory(groupId, current);
     try {
@@ -783,7 +792,6 @@ export default function Home() {
       const workspace = await loadCampaignWorkspace(campaignId);
       setAdminCampaign(workspace.campaign);
       setAdminTargets(workspace.targets);
-      setAdminCriteria(workspace.criteria);
       setAdminMembers(await listGroupMembers(groupId));
       try {
         setAdminResults(await getCampaignResults(campaignId) as AdminResults);
@@ -891,7 +899,6 @@ export default function Home() {
               campaignState={adminCampaign ? effectiveCampaignStatus(adminCampaign) : "draft"}
               targets={adminTargets}
               members={adminMembers}
-              criteria={adminCriteria}
               results={adminResults}
               globalTargets={globalTargets}
               events={events}
@@ -991,11 +998,24 @@ export default function Home() {
                     <span>Closes <strong>{formatWindow(campaign?.endsAt)}</strong></span>
                   </div>
                 </div>
+                {leadsActiveGroup && groupView === "score" ? (
+                  <div className="page-actions">
+                    <button
+                      className="btn btn--sm"
+                      type="button"
+                      aria-expanded={managing}
+                      onClick={() => setManaging((open) => !open)}
+                    >
+                      <Icon name="settings" size={14} />
+                      {managing ? "Hide group controls" : "Group controls"}
+                    </button>
+                  </div>
+                ) : null}
               </div>
 
               {groupError ? <p className="notice notice--error" role="alert">{groupError}</p> : null}
 
-              {leadsActiveGroup ? (
+              {showLeaderPanel ? (
                 <LeaderPanel
                   key={activeGroupId}
                   groupName={activeMembership?.groupName ?? "Group"}

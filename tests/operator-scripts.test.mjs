@@ -379,7 +379,7 @@ test("opening asks for an event before it asks about the roster", async () => {
   const evaluate = await source("app/components/evaluate.tsx");
   // The server refuses anyway; asking here means the answer arrives before the
   // roster is confirmed rather than after.
-  assert.match(evaluate, /if \(control\.id === "open" && !\(selectedEvent \|\| currentEventId\)\)/);
+  assert.match(evaluate, /if \(control\.next === "open" && !\(selectedEvent \|\| currentEventId\)\)/);
   assert.match(evaluate, /setNeedsEvent\(true\);\s*\n\s*return;/);
   assert.match(evaluate, /Choose an evaluation event and press Use event before opening/);
 });
@@ -503,4 +503,51 @@ test("the phone bar is anchored to a real safe area, not one the page never aske
   // Covering the notch means the sides need the larger of design and cutout.
   assert.match(css, /max\(16px, env\(safe-area-inset-left\)\)/);
   assert.match(css, /max\(12px, env\(safe-area-inset-left\)\)/);
+});
+
+test("a leader answering their own evaluation is not handed the group controls", async () => {
+  const page = await source("app/page.tsx");
+
+  // Open/pause/close, the invite code, and roster changes used to sit directly
+  // above the score sheet. A leader scoring their own group is answering as a
+  // member, so the sheet is all they get until they ask for the rest.
+  assert.match(page, /showLeaderPanel = leadsActiveGroup && \(groupView !== "score" \|\| managing\)/);
+  assert.match(page, /\{showLeaderPanel \? \(\s*<LeaderPanel/);
+  assert.match(page, /leadsActiveGroup && groupView === "score" \? \(/);
+  assert.match(page, /\{managing \? "Hide group controls" : "Group controls"\}/);
+  // Hiding them outright would strand a leader who has not finished answering
+  // with no way to close their own evaluation, so it is a toggle.
+  assert.match(page, /aria-expanded=\{managing\}/);
+  assert.match(page, /setManaging\(false\)/);
+});
+
+test("a leader gets one lifecycle control, and closing says it is final", async () => {
+  const evaluate = await source("app/components/evaluate.tsx");
+  const route = await source("app/api/campaigns/[campaignId]/state/route.ts");
+
+  // Open/Pause/Close asked a leader to pick a lifecycle state. Running an
+  // evaluation is one decision made twice, so it is one button.
+  assert.match(evaluate, /const control = status === "open"/);
+  assert.match(evaluate, /label: "Close evaluation"/);
+  assert.match(evaluate, /label: "Open evaluation"/);
+  assert.doesNotMatch(evaluate, /label: "Pause"/);
+
+  // The server refuses to reopen a closed campaign, so the button admits it
+  // and asks first, and a closed evaluation offers the next event instead.
+  assert.match(route, /Select a new event instead of reopening a closed evaluation/);
+  assert.match(evaluate, /cannot be reopened/);
+  assert.match(evaluate, /Select another event above to run this group again/);
+});
+
+test("results report one overall average per person, not a criterion grid", async () => {
+  const admin = await source("app/components/admin.tsx");
+
+  assert.match(admin, /<th scope="col">Overall average<\/th>/);
+  assert.match(admin, /const overallByTarget = targets\.flatMap/);
+  // Every ballot answers every criterion, so the criterion means share a
+  // denominator; one suppressed criterion suppresses the whole person.
+  assert.match(admin, /const suppressed = scored\.length !== rows\.length/);
+  // The ten-row-per-person breakdown is gone from both results surfaces.
+  assert.doesNotMatch(admin, /<th scope="col">Criterion<\/th>/);
+  assert.doesNotMatch(admin, /person\.criteria\.map/);
 });

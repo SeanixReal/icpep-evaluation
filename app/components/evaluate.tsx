@@ -359,11 +359,22 @@ export function LeaderPanel({
   const [needsEvent, setNeedsEvent] = useState(false);
   const [selectedEvent, setSelectedEvent] = useState("");
   const joined = memberIds.length;
-  const controls = [
-    { id: "open", label: status === "paused" ? "Resume" : "Open", note: "People can score and submit." },
-    { id: "paused", label: "Pause", note: "Saved scores stay, submitting stops." },
-    { id: "closed", label: "Close", note: "Ends the evaluation for good." },
-  ] as const;
+  /**
+   * One control, because running an evaluation is one decision made twice:
+   * start it, then end it. Three buttons asked a leader to pick a lifecycle
+   * state, and pause was the least understood and least used of them.
+   *
+   * Closing is final — the server refuses to reopen a closed evaluation, and
+   * the group runs again by selecting another event — so the button says so
+   * and asks before it does it. Resume only ever appears for a campaign an
+   * administrator paused.
+   */
+  const control = status === "open"
+    ? { next: "closed" as const, label: "Close evaluation", note: "Ends it for good. Nobody can submit afterwards." }
+    : status === "paused"
+      ? { next: "open" as const, label: "Resume evaluation", note: "An administrator paused this. People can score again." }
+      : { next: "open" as const, label: "Open evaluation", note: "Locks the roster and lets people score and submit." };
+  const finished = status === "closed" || status === "archived";
   return (
     <>
     <div className="panel">
@@ -426,31 +437,43 @@ export function LeaderPanel({
         ) : null}
         <p className="field"><small>Pick a new event after closing the current one. This group and its criteria are reused.</small></p>
       </div>
-      <div className="admin-grid">
-        {controls.map((control) => (
+      {finished ? (
+        <div className="panel-body">
+          <p className="notice notice--info" role="status">
+            This evaluation is closed. Select another event above to run this group again.
+          </p>
+        </div>
+      ) : (
+        // One control does not want the three-across track the trio used: an
+        // auto-fit grid stretches a lone button the full width of the panel,
+        // which reads as a banner rather than something to press.
+        <div className="admin-grid admin-grid--single">
           <button
-            key={control.id}
             className="state-btn"
             type="button"
-            aria-pressed={status === control.id}
-            disabled={busy || status === control.id || (control.id !== "open" && status !== "open" && status !== "paused")}
+            disabled={busy}
             onClick={() => {
               // Opening without an event is refused by the server anyway. Ask
               // here so the answer arrives before the roster is confirmed,
               // not after.
-              if (control.id === "open" && !(selectedEvent || currentEventId)) {
+              if (control.next === "open" && !(selectedEvent || currentEventId)) {
                 setNeedsEvent(true);
                 return;
               }
-              if (control.id === "open" && !frozen) setConfirmingRoster(true);
-              else onStateChange(control.id);
+              if (control.next === "closed") {
+                if (!window.confirm("Close this evaluation? Nobody can submit afterwards, and it cannot be reopened.")) return;
+                onStateChange("closed");
+                return;
+              }
+              if (!frozen) setConfirmingRoster(true);
+              else onStateChange("open");
             }}
           >
             <strong>{control.label}</strong>
             <small>{control.note}</small>
           </button>
-        ))}
-      </div>
+        </div>
+      )}
       {progress ? (
         <p className="table-note">
           <strong>{progress.submitted}</strong> of {progress.eligible} submitted
