@@ -238,7 +238,7 @@ export function ClaimNamePanel({
  * slowest account, and the person still has to claim their own row before
  * they can score anybody.
  */
-function AddPlaceholderForm({ busy, onAdd }: { busy: boolean; onAdd: (displayName: string) => void }) {
+export function AddPlaceholderForm({ busy, onAdd }: { busy: boolean; onAdd: (displayName: string) => void }) {
   const [name, setName] = useState("");
   return (
     <>

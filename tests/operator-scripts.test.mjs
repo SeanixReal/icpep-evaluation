@@ -821,3 +821,23 @@ test("a roster can hold people who have not signed in, without giving anyone a s
   assert.match(page, /mine\.length === 1 && !alreadyClaimed/);
   assert.match(page, /displayName: displayNameRef\.current/);
 });
+
+test("an administrator builds a group they are not in", async () => {
+  const page = await source("app/page.tsx");
+  const admin = await source("app/components/admin.tsx");
+  const route = await source("app/api/groups/route.ts");
+
+  // Creating a group from the console must not put the administrator on the
+  // roster their members are about to be scored on.
+  assert.match(page, /createGroup\(\{ name, join: false \}\)/);
+  assert.match(route, /const wantsJoin = body\.join === undefined \? true : body\.join === true/);
+
+  // The roster can be filled before anybody signs in, and each name is
+  // claimed by the person it belongs to.
+  assert.match(admin, /<AddPlaceholderForm busy=\{busy\} onAdd=\{onAddPlaceholder\}/);
+  // Leadership goes to somebody with an account: a name still waiting to be
+  // claimed has nobody behind it to open or close anything.
+  assert.match(admin, /!member\.placeholder && member\.uid !== selectedGroup\?\.ownerUid/);
+  assert.match(admin, /Make leader/);
+  assert.match(page, /await transferGroupLeadership\(adminGroupId, uid\)/);
+});
