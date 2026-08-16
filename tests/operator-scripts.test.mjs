@@ -820,7 +820,13 @@ test("a roster can hold people who have not signed in, without giving anyone a s
   // Whoever arrives is asked which waiting name is theirs. Claiming an exact
   // match for them was tidy and wrong: they never learned that a place on the
   // roster was already being scored on their behalf.
-  assert.match(page, /setClaimPromptOpen\(unclaimed\.length > 0 && !alreadyClaimed\)/);
+  // And only of the two people it is for: somebody whose own name is sitting
+  // in the list, and somebody who arrived after the roster froze and is not
+  // being scored at all. An ordinary member who joined as themselves is not
+  // interrupted because somebody else's name is still unclaimed.
+  assert.match(page, /setClaimPromptOpen\(unclaimed\.length > 0 && !alreadyClaimed &&/);
+  assert.match(page, /\(exact\.length > 0 \|\| arrivedAfterFreeze\)/);
+  assert.match(page, /const arrivedAfterFreeze = frozenAt != null && \(joinedAt == null \|\| joinedAt > frozenAt\)/);
   assert.match(page, /setLikelyPlaceholderId\(exact\.length === 1 \? exact\[0\]\.uid : null\)/);
   assert.match(page, /displayName: displayNameRef\.current/);
   // And it takes no for an answer.
