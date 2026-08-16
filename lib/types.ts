@@ -280,6 +280,17 @@ export interface CommitteeMemberRecord {
   active: boolean;
   joinedAt: TimestampLike;
   joinedByCodeId: string;
+  /**
+   * Somebody a leader added before they had signed in. They are scored like
+   * anybody else and can never submit, because a ballot is keyed by Auth UID
+   * and this row has none. Claiming it creates the claimant's own membership;
+   * the row itself is retired rather than handed a vote.
+   */
+  placeholder?: boolean;
+  claimedByUid?: string | null;
+  claimedAt?: TimestampLike;
+  /** Set on the claimant's own row, naming the placeholder they took over. */
+  claimedPlaceholderId?: string;
 }
 
 /** Client convenience shape; `uid` is the subcollection document ID. */

@@ -148,8 +148,11 @@ export async function POST(request: Request, context: RouteContext): Promise<Nex
             uid: snapshot.id,
             displayName: normaliseDisplayName(snapshot.data()?.displayName),
             position: snapshot.data()?.position,
+            // Somebody added before they signed in. They are scored like
+            // anybody else; they simply have no account to score with.
+            placeholder: snapshot.data()?.placeholder === true,
           }))
-          .filter((member): member is { uid: string; displayName: string; position: unknown } =>
+          .filter((member): member is { uid: string; displayName: string; position: unknown; placeholder: boolean } =>
             typeof member.displayName === "string" && validPosition(member.position)));
         // Every active member in the authenticated group is part of the
         // frozen snapshot. The route does not impose a separate roster-size
@@ -273,7 +276,11 @@ export async function POST(request: Request, context: RouteContext): Promise<Nex
           expectedScoreKeys,
           rosterCommitteeId: committeeId,
           rosterVersion,
-          eligibleVoterCount: members.length,
+          // Everyone on the roster is scored, but only an account can submit,
+          // so a placeholder must not be counted among those we are waiting
+          // for. Otherwise progress never reaches its total and a leader
+          // cannot tell when the group has finished.
+          eligibleVoterCount: members.filter((member) => !member.placeholder).length,
           rosterFrozenAt: FieldValue.serverTimestamp(),
           rosterConfirmedByRole: isAdmin(token) ? "admin" : "leader",
           rosterConfirmedAt: FieldValue.serverTimestamp(),
