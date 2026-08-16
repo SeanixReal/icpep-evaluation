@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Archivo } from "next/font/google";
 import "./globals.css";
 
@@ -28,6 +28,27 @@ export const metadata: Metadata = {
     icon: "/brand/icpeplogo.jpg",
     shortcut: "/brand/icpeplogo.jpg",
   },
+};
+
+/**
+ * The bottom bar is fixed to the bottom of a phone screen, which makes both of
+ * these load-bearing rather than cosmetic.
+ *
+ * `viewportFit: "cover"` is what gives `env(safe-area-inset-bottom)` a real
+ * value. The bar and the page padding both already asked for it; without the
+ * opt-in it resolves to zero everywhere, so on a phone with a home indicator
+ * the bar sat under it.
+ *
+ * `interactiveWidget: "resizes-content"` shrinks the layout viewport when the
+ * on-screen keyboard opens. The default resizes only the visual viewport,
+ * which leaves a fixed bar pinned to a bottom the person can no longer see —
+ * it appears to detach and float over the form they are typing into.
+ */
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  interactiveWidget: "resizes-content",
 };
 
 /**
