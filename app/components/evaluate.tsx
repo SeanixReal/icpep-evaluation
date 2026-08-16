@@ -654,8 +654,11 @@ export function ScoreSheet({
   /** The first centring jumps; the ones after it glide. */
   const settled = useRef(false);
   const last = targetIndex === targets.length - 1;
-  // Across everybody, not just this person: the button that ends the
-  // evaluation should say what is missing anywhere in it.
+  // This person, and then everybody. Moving on is gated by the first: leaving
+  // someone half-scored and discovering it at the end means walking back
+  // through the roster to find them. The second is what the submit needs.
+  const remainingHere = criteria.reduce(
+    (missing, criterion) => missing + (typeof answers[target.id]?.[criterion.id] === "number" ? 0 : 1), 0);
   const scaleTop = criteria[0]?.max ?? 5;
   const unanswered = targets.reduce((total, person) => total + criteria.reduce(
     (missing, criterion) => missing + (typeof answers[person.id]?.[criterion.id] === "number" ? 0 : 1), 0), 0);
@@ -781,12 +784,18 @@ export function ScoreSheet({
           screen re-listed every score somebody had just set, one swipe
           earlier, and asked them to read it again. The tick is the pause
           before something that cannot be undone. */}
-      {last ? (
+      {remainingHere > 0 ? (
+        <div className="panel-body" style={{ borderTop: "1px solid var(--line)" }}>
+          <p className="notice notice--info" role="status">
+            {remainingHere} {remainingHere === 1 ? "criterion" : "criteria"} left for {target.displayName}.
+          </p>
+        </div>
+      ) : last ? (
         <div className="panel-body" style={{ borderTop: "1px solid var(--line)" }}>
           {unanswered > 0 ? (
             <p className="notice notice--info" role="status" style={{ marginBottom: 10 }}>
-              {unanswered} {unanswered === 1 ? "score is" : "scores are"} still empty. Every person
-              needs one for each criterion.
+              {unanswered} {unanswered === 1 ? "score is" : "scores are"} still empty, on other
+              people. Use the row above to go back to them.
             </p>
           ) : null}
           <label className="check-inline">
@@ -821,7 +830,12 @@ export function ScoreSheet({
             {submitting ? "Sending…" : "Submit evaluation"}
           </button>
         ) : (
-          <button className="btn btn--primary" type="button" onClick={onNext} disabled={disabled}>
+          <button
+            className="btn btn--primary"
+            type="button"
+            onClick={onNext}
+            disabled={disabled || remainingHere > 0}
+          >
             Next
             <Icon name="arrow-right" size={16} />
           </button>
