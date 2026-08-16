@@ -16,7 +16,7 @@ import {
 } from "./components/evaluate";
 import { Icon } from "./components/icons";
 import { BottomNav, Sidebar, TopBar } from "./components/shell";
-import { createDefaultBallotAnswers, effectiveCampaignStatus } from "../lib/evaluation";
+import { createDefaultBallotAnswers, DEFAULT_SCORE, effectiveCampaignStatus } from "../lib/evaluation";
 import { captureAnalytics, identifyAnalytics, resetAnalytics } from "../lib/analytics";
 import { buildGroupInviteUrl, inviteCodeFromHash, locationWithoutInvite } from "../lib/invites";
 import {
@@ -745,7 +745,7 @@ export default function Home() {
       const complete = createDefaultBallotAnswers(targets, criteria);
       for (const target of targets) {
         for (const criterion of criteria) {
-          complete[target.id][criterion.id] = answers[target.id]?.[criterion.id] ?? 10;
+          complete[target.id][criterion.id] = answers[target.id]?.[criterion.id] ?? DEFAULT_SCORE;
         }
       }
       const { alreadySubmitted } = await submitCampaignBallot({

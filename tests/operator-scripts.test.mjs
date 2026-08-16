@@ -571,3 +571,37 @@ test("both results surfaces export to a spreadsheet without a new dependency", a
   // CSV, so no workbook writer is shipped to a browser to print averages.
   assert.doesNotMatch(Object.keys(packageJson.dependencies).join(" "), /xlsx|exceljs|sheetjs/i);
 });
+
+test("the unlisted walkthrough cannot touch real data and is not linked or indexed", async () => {
+  const page = await source("app/demo-test123/page.tsx");
+  const workbench = await source("app/demo-test123/workbench.tsx");
+  const sample = await source("app/demo-test123/sample.ts");
+  const home = await source("app/page.tsx");
+  const shell = await source("app/components/shell.tsx");
+
+  // Unlisted, not private: the address is the only way in, so the page has to
+  // be harmless to a stranger who guesses it.
+  assert.doesNotMatch(workbench, /lib\/firebase|from "\.\.\/\.\.\/lib\/firebase"/);
+  assert.doesNotMatch(sample, /lib\/firebase/);
+  assert.doesNotMatch(workbench, /fetch\(|\/api\//);
+  assert.match(page, /robots: \{ index: false, follow: false, nocache: true \}/);
+  // Nothing in the real app points at it.
+  assert.doesNotMatch(home, /demo-test123/);
+  assert.doesNotMatch(shell, /demo-test123/);
+  // And it says what it is, so no screenshot of it reads as real results.
+  assert.match(workbench, /Every person and score below is invented/);
+});
+
+test("the score sheet names the default it actually starts from", async () => {
+  const evaluate = await source("app/components/evaluate.tsx");
+  const page = await source("app/page.tsx");
+  const evaluation = await source("lib/evaluation.ts");
+
+  // The default moved to 8, but three places still said 10: the sheet's
+  // accessible caption, the review summary, and -- the one that mattered --
+  // the fallback that fills a cell missing from local state on submit.
+  assert.match(evaluation, /export const DEFAULT_SCORE = 8/);
+  assert.doesNotMatch(evaluate, /starts at 10|rest are 10/);
+  assert.doesNotMatch(page, /\?\? 10;/);
+  assert.match(page, /answers\[target\.id\]\?\.\[criterion\.id\] \?\? DEFAULT_SCORE/);
+});

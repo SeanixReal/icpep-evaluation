@@ -1,0 +1,207 @@
+/**
+ * Invented people and scores for the walkthrough at /demo-test123.
+ *
+ * Nothing here is read from or written to Firebase. Every name is made up; no
+ * real member, officer, group, or score appears in this file, and the page
+ * that renders it never imports the Firebase client.
+ */
+
+import { DEFAULT_RUBRIC_CRITERIA, DEFAULT_SCORE } from "../../lib/evaluation";
+import type {
+  AdminUserRecord,
+  BallotAnswers,
+  CampaignRecord,
+  CampaignTarget,
+  CommitteeMemberWithId,
+  CommitteeRecord,
+  EventRecord,
+  EventResults,
+  GlobalTargetWithId,
+  GroupMembershipWithId,
+  JoinCodeRecord,
+  MemberEvaluationHistoryEntry,
+  RubricCriterion,
+} from "../../lib/types";
+
+export const SAMPLE_UID = "demo-you";
+export const SAMPLE_GROUP_ID = "demo-rnd";
+export const SAMPLE_CAMPAIGN_ID = "demo-campaign";
+
+export const sampleCriteria: RubricCriterion[] = DEFAULT_RUBRIC_CRITERIA.map((criterion) => ({ ...criterion }));
+
+export const sampleMembers: CommitteeMemberWithId[] = [
+  { uid: SAMPLE_UID, displayName: "Alex Rivera", position: "member", active: true, joinedAt: null, joinedByCodeId: "DEMO-CODE" },
+  { uid: "demo-2", displayName: "Bea Ocampo", position: "member", active: true, joinedAt: null, joinedByCodeId: "DEMO-CODE" },
+  { uid: "demo-3", displayName: "Carlo Mendoza", position: "member", active: true, joinedAt: null, joinedByCodeId: "DEMO-CODE" },
+  { uid: "demo-4", displayName: "Divina Lim", position: "member", active: true, joinedAt: null, joinedByCodeId: "DEMO-CODE" },
+];
+
+export const sampleTargets: CampaignTarget[] = [
+  { id: "t-pres", displayName: "Maya Santos", role: "president", order: 0, active: true, metadata: { positionTitle: "Chapter President" } },
+  { id: "t-exec", displayName: "Noel Bautista", role: "execom", order: 1, active: true, metadata: { positionTitle: "Vice President" } },
+  { id: "t-m2", displayName: "Bea Ocampo", role: "member", order: 2, active: true },
+  { id: "t-m3", displayName: "Carlo Mendoza", role: "member", order: 3, active: true },
+  { id: "t-m4", displayName: "Divina Lim", role: "member", order: 4, active: true },
+];
+
+export const sampleCampaign: CampaignRecord = {
+  id: SAMPLE_CAMPAIGN_ID,
+  title: "General Assembly 2026",
+  description: "Confidential event peer evaluation.",
+  eligibleCommitteeIds: [SAMPLE_GROUP_ID],
+  rosterCommitteeId: SAMPLE_GROUP_ID,
+  targetIds: sampleTargets.map((target) => target.id),
+  criterionIds: sampleCriteria.map((criterion) => criterion.id),
+  expectedScoreKeys: sampleTargets.flatMap((target) =>
+    sampleCriteria.map((criterion) => `${target.id}__${criterion.id}`)),
+  rubricVersion: 1,
+  minRespondents: 1,
+  eventId: "evt-ga-2026",
+  status: "open",
+  manualOverride: "open",
+  rosterFrozenAt: new Date("2026-08-01T02:00:00Z"),
+  rosterVersion: 1,
+  eligibleVoterCount: 4,
+  endsAt: new Date("2026-12-31T15:59:00Z"),
+  createdBy: SAMPLE_UID,
+};
+
+export const sampleMembership: GroupMembershipWithId = {
+  groupId: SAMPLE_GROUP_ID,
+  groupName: "Research and Development Committee",
+  campaignId: SAMPLE_CAMPAIGN_ID,
+  position: "member",
+  role: "leader",
+  joinedByCodeId: "DEMO-CODE",
+  active: true,
+};
+
+export const sampleMemberships: GroupMembershipWithId[] = [
+  sampleMembership,
+  {
+    groupId: "demo-publicity",
+    groupName: "Publicity Committee",
+    campaignId: "demo-campaign-2",
+    position: "member",
+    role: "member",
+    joinedByCodeId: "DEMO-CODE-2",
+    active: true,
+  },
+];
+
+export const sampleEvents: EventRecord[] = [
+  { id: "evt-ga-2026", title: "General Assembly 2026", active: true },
+  { id: "evt-midyear", title: "Midyear Planning Session", active: true },
+  { id: "evt-anniversary", title: "Founding Anniversary 2025", active: true },
+];
+
+export const sampleHistory: MemberEvaluationHistoryEntry[] = [
+  {
+    campaignId: SAMPLE_CAMPAIGN_ID,
+    eventId: "evt-ga-2026",
+    title: "General Assembly 2026",
+    status: "open",
+    participation: "not-started",
+    submittedAt: null,
+    openedAt: "2026-08-01T02:00:00.000Z",
+    current: true,
+  },
+  {
+    campaignId: "demo-past-1",
+    eventId: "evt-midyear",
+    title: "Midyear Planning Session",
+    status: "closed",
+    participation: "submitted",
+    submittedAt: "2026-03-14T07:22:00.000Z",
+    openedAt: "2026-03-10T01:00:00.000Z",
+    current: false,
+  },
+  {
+    campaignId: "demo-past-2",
+    eventId: "evt-anniversary",
+    title: "Founding Anniversary 2025",
+    status: "closed",
+    participation: "not-started",
+    submittedAt: null,
+    openedAt: "2025-11-05T01:00:00.000Z",
+    current: false,
+  },
+];
+
+export const sampleGroups: CommitteeRecord[] = [
+  { id: SAMPLE_GROUP_ID, name: "Research and Development Committee", active: true, campaignId: SAMPLE_CAMPAIGN_ID, currentEventId: "evt-ga-2026", ownerUid: SAMPLE_UID },
+  { id: "demo-publicity", name: "Publicity Committee", active: true, campaignId: "demo-campaign-2", currentEventId: "evt-ga-2026", ownerUid: "demo-2" },
+];
+
+export const sampleJoinCodes: JoinCodeRecord[] = [
+  { id: "DEMO-CODE", committeeId: SAMPLE_GROUP_ID, campaignId: SAMPLE_CAMPAIGN_ID, label: "Research and Development Committee join code", active: true },
+];
+
+export const sampleGlobalTargets: GlobalTargetWithId[] = [
+  { id: "g-pres", displayName: "Maya Santos", title: "Chapter President", position: "president", active: true, order: 0 },
+  { id: "g-vp", displayName: "Noel Bautista", title: "Vice President", position: "execom", active: true, order: 1 },
+];
+
+export const sampleUsers: AdminUserRecord[] = sampleMembers.map((member, index) => ({
+  uid: member.uid,
+  displayName: member.displayName,
+  email: `${member.displayName.split(" ")[0]?.toLowerCase()}@example.test`,
+  admin: index === 0,
+  signedInEver: true,
+  onboarded: true,
+  lastSignInAt: "2026-08-14T09:00:00.000Z",
+  groups: [{ groupId: SAMPLE_GROUP_ID, groupName: "Research and Development Committee", position: "member", role: index === 0 ? "leader" : "member", active: true }],
+  globalTargetId: null,
+  globalTargetTitle: null,
+}));
+
+/** Averages that vary per person and per criterion, so the tables read true. */
+export const sampleAggregates = sampleTargets.flatMap((target, targetIndex) =>
+  sampleCriteria.map((criterion, criterionIndex) => ({
+    targetId: target.id,
+    criterionId: criterion.id,
+    n: 4,
+    mean: Number((7.4 + ((targetIndex * 3 + criterionIndex * 5) % 11) / 5).toFixed(2)),
+    distribution: null,
+    suppressed: false,
+  })));
+
+export const sampleResults = {
+  eligibleCount: 4,
+  startedCount: 4,
+  submittedCount: 4,
+  completionRate: 1,
+  aggregates: sampleAggregates,
+};
+
+export const sampleEventResults: EventResults = {
+  eventId: "evt-ga-2026",
+  eventTitle: "General Assembly 2026",
+  minimumRespondents: 1,
+  uniqueRespondentCount: 26,
+  suppressed: false,
+  people: sampleGlobalTargets.map((officer, index) => ({
+    globalTargetId: officer.id,
+    displayName: officer.displayName,
+    title: officer.title ?? "",
+    respondentCount: 26 - index * 3,
+    overallMean: Number((9.1 - index * 0.45).toFixed(2)),
+    suppressed: false,
+    criteria: sampleCriteria.map((criterion, criterionIndex) => ({
+      criterionId: criterion.id,
+      label: criterion.label,
+      respondentCount: 26 - index * 3,
+      mean: Number((8.6 + ((criterionIndex + index) % 7) / 5).toFixed(2)),
+      suppressed: false,
+    })),
+  })),
+};
+
+export function sampleAnswers(): BallotAnswers {
+  const answers: BallotAnswers = {};
+  for (const target of sampleTargets) {
+    answers[target.id] = {};
+    for (const criterion of sampleCriteria) answers[target.id][criterion.id] = DEFAULT_SCORE;
+  }
+  return answers;
+}

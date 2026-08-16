@@ -237,6 +237,8 @@ p { margin: 0; }
 .notice { padding: 11px 13px; border: 1px solid var(--line); border-radius: 8px; font-size: 0.8125rem; }
 .notice--error { border-color: var(--stop); background: var(--stop-soft); color: var(--stop); }
 .notice--info { background: var(--raised); color: var(--muted); }
+/* The unlisted walkthrough, which must never be mistaken for real results. */
+.notice--warn-demo { border-color: var(--warn); background: var(--warn-soft); color: var(--warn); margin-bottom: 16px; }
 .notice + * { margin-top: 12px; }
 
 .invite-ready {
