@@ -486,9 +486,13 @@ p { margin: 0; }
 
 /* Two states, one lit. Used where a single toggle would leave somebody
    guessing whether the label is the current state or the thing it does. */
-.segmented { display: inline-flex; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; }
+.segmented {
+  display: inline-flex; flex: 0 0 auto; border: 1px solid var(--line);
+  border-radius: 9px; overflow: hidden;
+}
 .segmented button {
-  display: inline-flex; align-items: center; gap: 6px; min-height: 38px; padding: 0 12px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: 38px; padding: 0 12px; white-space: nowrap;
   color: var(--muted); font-size: 0.8125rem; font-weight: 600;
 }
 .segmented button + button { border-left: 1px solid var(--line); }
@@ -623,6 +627,20 @@ p { margin: 0; }
     overflow-wrap: anywhere; line-height: 1.3;
   }
   .roster-row .user-actions { flex: 1 1 100%; justify-content: flex-start; }
+  /* The leader's panel on a phone. Five controls of different widths wrapped
+     into ragged rows and the visibility pair was squeezed until its two
+     halves ran together as one word. Each thing gets a full-width line, or
+     half of one where two belong together. */
+  .panel-head { flex-wrap: wrap; gap: 10px; }
+  .panel-head .page-actions { width: 100%; }
+  .code-row { gap: 8px; }
+  .code-row .code { flex: 1 1 100%; text-align: center; }
+  .code-row .btn { flex: 1 1 calc(50% - 4px); justify-content: center; }
+  .code-row .btn--primary { flex: 1 1 100%; }
+  .code-row .segmented { flex: 1 1 100%; }
+  .code-row .segmented button { flex: 1; }
+  /* The headcount is a caption, not another control competing for the row. */
+  .code-row > span:last-child { flex: 1 1 100%; }
   .people { padding-block: 5px; }
   .person { flex: 0 0 130px; padding: 5px 9px; }
   .person strong { font-size: 0.8125rem; }
