@@ -738,7 +738,7 @@ export default function Home() {
           complete[target.id][criterion.id] = answers[target.id]?.[criterion.id] ?? 10;
         }
       }
-      await submitCampaignBallot({
+      const { alreadySubmitted } = await submitCampaignBallot({
         campaignId: activeMembership.campaignId,
         committeeId: activeGroupId,
         targets,
@@ -748,6 +748,13 @@ export default function Home() {
         touchedScoreKeys: [...changed],
       });
       setAnswers(complete);
+      // A ballot already on file is never overwritten, so these scores went
+      // nowhere. Saying "submitted" here would be a confirmation for something
+      // that did not happen.
+      if (alreadySubmitted) {
+        setSubmitError("You already submitted this evaluation, so these scores were not recorded. Your first answers stand.");
+        return;
+      }
       captureAnalytics("ballot_submitted");
       setGroupView("done");
       // The event this member just answered belongs in their history straight

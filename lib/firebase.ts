@@ -436,12 +436,21 @@ export async function loadCampaignWorkspace(campaignId: string): Promise<Campaig
     throw new Error("Campaign expectedScoreKeys do not match its active target and criterion rubric.");
   }
 
-  // Draft documents are private to their owner. An admin can load the rubric
-  // workspace for operational controls, but must not receive another user's
-  // raw draft through this client helper.
-  const draftSnapshot = await isAdminClaim(user)
-    ? null
-    : await getDoc(doc(db, firebasePaths.campaigns, campaignId, firebasePaths.drafts, deterministicBallotId(user.uid)));
+  // Draft documents are private to their owner, and this only ever reads the
+  // caller's own: `drafts/{their uid}`, which is not somebody else's draft.
+  //
+  // Skipping this read for anyone holding the admin claim was how a leader who
+  // is also an administrator got a second run at an evaluation they had already
+  // submitted. Their own draft came back null, so the app read them as not yet
+  // started and put them back on the score sheet; the ballot route then
+  // discarded the resubmission as a duplicate without saying so.
+  //
+  // An administrator who is not a member of this campaign is still refused by
+  // Rules. That read failing is expected and means only that there is no draft
+  // of theirs to find, so it degrades to null instead of failing the workspace.
+  const draftSnapshot = await getDoc(
+    doc(db, firebasePaths.campaigns, campaignId, firebasePaths.drafts, deterministicBallotId(user.uid)),
+  ).catch(() => null);
   return {
     campaign,
     targets: activeCampaignTargets(targets),
@@ -555,7 +564,13 @@ export async function saveCampaignDraft(input: DraftInput): Promise<void> {
 
 export type SubmitBallotInput = DraftInput;
 
-export async function submitCampaignBallot(input: SubmitBallotInput): Promise<void> {
+/**
+ * Resolves `{ alreadySubmitted: true }` when a ballot for this campaign was
+ * already on file. The route is deterministic by UID and refuses to overwrite
+ * one, so the scores just sent were not recorded — the caller has to say so
+ * rather than show a confirmation for something that did not happen.
+ */
+export async function submitCampaignBallot(input: SubmitBallotInput): Promise<{ alreadySubmitted: boolean }> {
   const validation = validateBallot(input.targets, input.criteria, input.answers);
   if (!validation.ok || !validation.normalizedAnswers) throw new Error(validation.errors.join(" "));
   // Persist the complete explicit score map first. This also creates a fresh
@@ -568,12 +583,13 @@ export async function submitCampaignBallot(input: SubmitBallotInput): Promise<vo
   } catch (error) {
     if (!(error instanceof AlreadySubmittedError)) throw error;
   }
-  await authenticatedJsonRequest<{ submitted?: boolean; alreadySubmitted?: boolean; scoreCount?: number }>("/api/ballots/submit", {
+  const result = await authenticatedJsonRequest<{ submitted?: boolean; alreadySubmitted?: boolean; scoreCount?: number }>("/api/ballots/submit", {
     campaignId: input.campaignId,
     rubricVersion: input.rubricVersion,
     committeeId: input.committeeId,
     reviewAcknowledged: true,
   });
+  return { alreadySubmitted: result?.alreadySubmitted === true };
 }
 
 export async function isAdminClaim(
