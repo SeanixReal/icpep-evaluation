@@ -26,6 +26,20 @@ function isInAppBrowser(): boolean {
   return IN_APP_AGENTS.test(navigator.userAgent);
 }
 
+/**
+ * The in-app browsers that actually break sign-in.
+ *
+ * Messenger on Android runs a WebView with partitioned storage, which is
+ * where "missing initial state" comes from. The same app on iOS is fine --
+ * reported working, and consistent with iOS in-app browsers keeping the
+ * storage Google needs. Warning both would tell half of them their sign-in
+ * is broken while they are completing it.
+ */
+function blocksGoogleSignIn(): boolean {
+  if (typeof navigator === "undefined") return false;
+  return IN_APP_AGENTS.test(navigator.userAgent) && /Android/i.test(navigator.userAgent);
+}
+
 export function AccessView({
   onGoogle,
   busy,
@@ -36,6 +50,16 @@ export function AccessView({
   error: string;
 }) {
   const inApp = useSyncExternalStore(subscribeNothing, isInAppBrowser, () => false);
+  const blocked = useSyncExternalStore(subscribeNothing, blocksGoogleSignIn, () => false);
+  const [copied, setCopied] = useState(false);
+  const copyLink = () => {
+    // Pasting the address into a real browser is the whole escape route, and
+    // an in-app browser's address bar is usually not selectable.
+    void navigator.clipboard.writeText(window.location.href).then(
+      () => setCopied(true),
+      () => setCopied(false),
+    );
+  };
 
   return (
     <main className="access" id="main-content">
@@ -62,6 +86,26 @@ export function AccessView({
                 <> Tap the ⋯ menu and choose &ldquo;Open in browser&rdquo;, then sign in there.</>
               ) : null}
             </p>
+          ) : null}
+          {/* Said before the attempt, not after it.
+              When this fails in Messenger, it fails on Google's own handler
+              page -- "missing initial state", at a firebaseapp.com address --
+              and by then the person is on a screen this app does not own and
+              cannot explain anything on. The warning has to arrive while they
+              are still here.
+              It does not block the attempt: these browsers do sometimes
+              complete sign-in, and refusing to try would be its own wrong
+              answer. It offers the way out instead. */}
+          {blocked ? (
+            <div className="notice notice--warn" role="status" style={{ marginTop: 18 }}>
+              <p>
+                This is an in-app browser, which usually blocks Google sign-in. Open this page in
+                your own browser: tap ⋯ and choose &ldquo;Open in browser&rdquo;.
+              </p>
+              <button className="btn btn--sm" type="button" style={{ marginTop: 10 }} onClick={copyLink}>
+                {copied ? "Link copied" : "Copy link"}
+              </button>
+            </div>
           ) : null}
           <button className="google-btn" type="button" onClick={onGoogle} disabled={busy}>
             <Image src="/brand/google-g-logo.png" alt="" width={18} height={18} />

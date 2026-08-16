@@ -520,7 +520,10 @@ export function LeaderPanel({
           <h2>You lead this group</h2>
           <p>{frozen ? "The roster is locked for this event." : "Opening locks the roster as it stands."}</p>
         </div>
-        <span className="chip chip--accent">Leader</span>
+        <div className="page-actions">
+          <InlineRename label="Group name" value={groupName} busy={busy} onRename={onRenameGroup} />
+          <span className="chip chip--accent">Leader</span>
+        </div>
       </div>
       {joinCode ? (
         <div className="panel-body" style={{ borderBottom: "1px solid var(--line)" }}>
@@ -549,9 +552,6 @@ export function LeaderPanel({
           ) : null}
         </div>
       ) : null}
-      <div className="panel-body panel-body--compact">
-        <InlineRename label="Group name" value={groupName} busy={busy} onRename={onRenameGroup} />
-      </div>
       <div className="panel-body" style={{ borderBottom: "1px solid var(--line)" }}>
         <form className="inline-form" onSubmit={(event) => {
           event.preventDefault();
@@ -581,12 +581,14 @@ export function LeaderPanel({
           </p>
         </div>
       ) : (
-        // One control does not want the three-across track the trio used: an
-        // auto-fit grid stretches a lone button the full width of the panel,
-        // which reads as a banner rather than something to press.
-        <div className="admin-grid admin-grid--single">
+        // The action and the sentence explaining it, on one line that uses the
+        // width. As a lone card it sat in a 340px box with the rest of the
+        // panel empty beside it, which read as an unfinished row rather than
+        // the thing this panel is for.
+        <div className="panel-foot">
+          <p>{control.note}</p>
           <button
-            className="state-btn"
+            className="btn btn--primary"
             type="button"
             disabled={busy}
             onClick={() => {
@@ -606,8 +608,7 @@ export function LeaderPanel({
               else onStateChange("open");
             }}
           >
-            <strong>{control.label}</strong>
-            <small>{control.note}</small>
+            {control.label}
           </button>
         </div>
       )}
@@ -700,8 +701,17 @@ export function ScoreSheet({
     // computed here landed on a width that no longer existed and the first
     // person stayed pinned to the left edge.
     const frame = requestAnimationFrame(() => {
-      const left = current.offsetLeft - (strip.clientWidth - current.offsetWidth) / 2;
-      strip.scrollTo({ left, behavior: settled.current ? "smooth" : "auto" });
+      // Measured from where the two boxes actually are, not from offsetLeft.
+      // offsetLeft is relative to the nearest positioned ancestor rather than
+      // the scroll container, so on a desktop -- where the sidebar and the
+      // page margin push the panel across -- it carried an offset that had
+      // nothing to do with this strip, and the active person ended up a third
+      // of a screen off and out of sight. A phone hid the bug: with the
+      // sidebar off-canvas that offset was zero.
+      const box = strip.getBoundingClientRect();
+      const item = current.getBoundingClientRect();
+      const delta = (item.left + item.width / 2) - (box.left + box.width / 2);
+      strip.scrollBy({ left: delta, behavior: settled.current ? "smooth" : "auto" });
       settled.current = true;
     });
     return () => cancelAnimationFrame(frame);

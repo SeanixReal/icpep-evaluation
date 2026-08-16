@@ -450,7 +450,15 @@ p { margin: 0; }
 /* ---------- admin ---------- */
 
 .admin-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px; padding: 16px; }
-.admin-grid--single { grid-template-columns: minmax(220px, 340px); }
+/* An action and the sentence that explains it, on one line. A single control
+   in the auto-fit grid either stretched the full width like a banner or sat
+   in a narrow box with the panel empty beside it; neither reads as the thing
+   the panel is for. */
+.panel-foot {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: 12px; padding: 14px 16px; border-top: 1px solid var(--line);
+}
+.panel-foot p { flex: 1 1 220px; color: var(--muted); font-size: 0.8125rem; }
 /* A criterion breakdown opened under its person: inset and quieter, so the
    row it belongs to still reads as the result. */
 .detail-row > td { padding: 0 0 0 16px; background: var(--raised); }

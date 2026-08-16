@@ -434,11 +434,19 @@ test("an in-app browser is warned by a failure, not by a prediction", async () =
   // which surfaces as "missing initial state". That block was never
   // universal, so announcing it up front turned people away from a sign-in
   // that would have worked.
-  assert.doesNotMatch(access, /in-app browser, which blocks Google sign-in/);
+  // Where it does fail, it fails on Google's own handler page, so nothing
+  // this app renders afterwards is ever seen: the warning has to arrive
+  // before the attempt.
+  assert.match(access, /usually blocks Google sign-in/);
+  assert.match(access, /Copy link/);
+  // Only where it actually breaks. Messenger on Android partitions the
+  // storage Google needs; the same app on iOS completes sign-in, and warning
+  // both tells half of them their sign-in is broken while it is working.
+  assert.match(access, /IN_APP_AGENTS\.test\(navigator\.userAgent\) && \/Android\/i\.test\(navigator\.userAgent\)/);
+  // The attempt is still offered: these browsers do sometimes get through.
+  assert.doesNotMatch(access, /disabled=\{busy \|\| blocked\}/);
   assert.match(page, /missing initial state/);
   assert.match(page, /This browser blocked Google sign-in/);
-  // The detection survives, to word the error once an attempt has failed.
-  assert.match(access, /IN_APP_AGENTS/);
   assert.match(access, /Open in browser/);
   // Client-only fact, so the server snapshot is false rather than a mismatch.
   assert.match(access, /useSyncExternalStore\(subscribeNothing, isInAppBrowser, \(\) => false\)/);

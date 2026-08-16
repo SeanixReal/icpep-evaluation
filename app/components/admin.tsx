@@ -918,9 +918,10 @@ export function AdminConsole({
                 </p>
               </div>
             ) : (
-              <div className="admin-grid admin-grid--single">
+              <div className="panel-foot">
+                <p>{lifecycleControl(campaignState).note}</p>
                 <button
-                  className="state-btn"
+                  className="btn btn--primary"
                   type="button"
                   disabled={busy}
                   onClick={() => {
@@ -934,8 +935,7 @@ export function AdminConsole({
                     else onStateChange("open");
                   }}
                 >
-                  <strong>{lifecycleControl(campaignState).label}</strong>
-                  <small>{lifecycleControl(campaignState).note}</small>
+                  {lifecycleControl(campaignState).label}
                 </button>
               </div>
             )}
