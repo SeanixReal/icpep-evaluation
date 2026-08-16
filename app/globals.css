@@ -442,6 +442,12 @@ p { margin: 0; }
 
 .admin-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px; padding: 16px; }
 .admin-grid--single { grid-template-columns: minmax(220px, 340px); }
+/* A criterion breakdown opened under its person: inset and quieter, so the
+   row it belongs to still reads as the result. */
+.detail-row > td { padding: 0 0 0 16px; background: var(--raised); }
+.table--nested { background: var(--surface); }
+.table--nested th, .table--nested td { padding: 8px 16px; font-size: 0.8125rem; }
+.table--nested thead th { font-size: 0.6875rem; }
 .state-btn { display: grid; gap: 3px; padding: 12px 13px; border: 1px solid var(--line); border-radius: 9px; text-align: left; }
 .state-btn:hover:not(:disabled) { border-color: var(--line-strong); background: var(--raised); }
 .state-btn[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }

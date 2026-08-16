@@ -192,6 +192,7 @@ export default function Home() {
   const [adminGroupId, setAdminGroupId] = useState<string | null>(null);
   const [adminCampaign, setAdminCampaign] = useState<CampaignRecord | null>(null);
   const [adminTargets, setAdminTargets] = useState<CampaignTarget[]>([]);
+  const [adminCriteria, setAdminCriteria] = useState<RubricCriterion[]>([]);
   const [adminMembers, setAdminMembers] = useState<CommitteeMemberWithId[]>([]);
   const [adminResults, setAdminResults] = useState<AdminResults | null>(null);
   const [adminUsers, setAdminUsers] = useState<AdminUserRecord[]>([]);
@@ -792,6 +793,7 @@ export default function Home() {
       const workspace = await loadCampaignWorkspace(campaignId);
       setAdminCampaign(workspace.campaign);
       setAdminTargets(workspace.targets);
+      setAdminCriteria(workspace.criteria);
       setAdminMembers(await listGroupMembers(groupId));
       try {
         setAdminResults(await getCampaignResults(campaignId) as AdminResults);
@@ -898,6 +900,7 @@ export default function Home() {
               campaign={adminCampaign}
               campaignState={adminCampaign ? effectiveCampaignStatus(adminCampaign) : "draft"}
               targets={adminTargets}
+              criteria={adminCriteria}
               members={adminMembers}
               results={adminResults}
               globalTargets={globalTargets}

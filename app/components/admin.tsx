@@ -1,8 +1,9 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { Fragment, useState, type FormEvent } from "react";
 import { Icon } from "./icons";
 import { InlineRename, positionLabel, RosterConfirmationDialog, statusChip, targetTitle } from "./evaluate";
+import { csvFilename, downloadCsv, toCsv, type CsvValue } from "../../lib/csv";
 import { isJoinCodeUsable } from "../../lib/evaluation";
 import { buildGroupInviteUrl } from "../../lib/invites";
 import type {
@@ -17,6 +18,7 @@ import type {
   EventResults,
   GlobalTargetWithId,
   JoinCodeRecord,
+  RubricCriterion,
 } from "../../lib/types";
 
 export interface AdminResults {
@@ -276,6 +278,7 @@ export function AdminConsole({
   campaignState,
   targets,
   members,
+  criteria,
   results,
   globalTargets,
   events,
@@ -309,6 +312,7 @@ export function AdminConsole({
   campaignState: CampaignStatus;
   targets: readonly CampaignTarget[];
   members: readonly CommitteeMemberWithId[];
+  criteria: readonly RubricCriterion[];
   results: AdminResults | null;
   globalTargets: readonly GlobalTargetWithId[];
   events: readonly EventRecord[];
@@ -345,6 +349,7 @@ export function AdminConsole({
   const [copied, setCopied] = useState("");
   const [confirmingRoster, setConfirmingRoster] = useState(false);
   const [linkingUser, setLinkingUser] = useState<AdminUserRecord | null>(null);
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
 
   const selectedGroup = groups.find((group) => group.id === selectedGroupId) ?? null;
   const selectedEvent = selectedGroup
@@ -355,10 +360,16 @@ export function AdminConsole({
   const status = statusChip(campaignState);
   const activeGlobals = globalTargets.filter((person) => person.active).length;
 
+  const criterionLabel = (criterionId: string) =>
+    criteria.find((item) => item.id === criterionId)?.label ?? criterionId;
+  const toggleExpanded = (id: string) => setExpanded((current) => {
+    const next = new Set(current);
+    if (!next.delete(id)) next.add(id);
+    return next;
+  });
+
   /**
-   * One number per person. The per-criterion breakdown was ten rows each and
-   * read as a spreadsheet rather than a result; the decision this console
-   * supports is how somebody scored overall.
+   * One number per person, with the criteria behind it available on demand.
    *
    * Every submitted ballot answers every criterion, so the criterion means
    * share a denominator and averaging them is the mean of all their scores.
@@ -378,6 +389,66 @@ export function AdminConsole({
       mean: suppressed ? null : scored.reduce((sum, row) => sum + (row.mean ?? 0), 0) / scored.length,
     }];
   });
+
+  /**
+   * The group's people down the rows, their overall average first, then one
+   * column per criterion. A spreadsheet is where the breakdown belongs, so the
+   * export carries everything the expanded rows show.
+   *
+   * "Hidden" is written where a value is suppressed, never a blank: an empty
+   * cell in a spreadsheet reads as "nobody scored this" rather than "this is
+   * withheld", and the two are different facts.
+   */
+  const exportGroupResults = () => {
+    const header = ["Person", "Responses", "Overall average", ...criteria.map((item) => item.label)];
+    const rows: CsvValue[][] = [header];
+    for (const row of overallByTarget) {
+      const byCriterion = new Map((results?.aggregates ?? [])
+        .filter((item) => item.targetId === row.targetId)
+        .map((item) => [item.criterionId, item]));
+      rows.push([
+        row.displayName,
+        row.suppressed ? "Hidden" : row.n,
+        row.mean == null ? "Hidden" : Number(row.mean.toFixed(2)),
+        ...criteria.map((item) => {
+          const cell = byCriterion.get(item.id);
+          if (!cell) return "";
+          return cell.suppressed || cell.mean == null ? "Hidden" : Number(cell.mean.toFixed(2));
+        }),
+      ]);
+    }
+    downloadCsv(
+      csvFilename(selectedGroup?.name ?? "Group", campaign?.title ?? "", "results"),
+      toCsv(rows),
+    );
+  };
+
+  /**
+   * Club-wide officers for one event. Criterion IDs can differ between the
+   * groups that scored the same officer, so the columns are the union of the
+   * labels actually reported rather than one group's rubric.
+   */
+  const exportEventResults = () => {
+    if (!eventResults) return;
+    const labels = [...new Set(eventResults.people.flatMap((person) =>
+      person.criteria.map((criterion) => criterion.label)))];
+    const rows: CsvValue[][] = [["Officer", "Title", "Responses", "Overall average", ...labels]];
+    for (const person of eventResults.people) {
+      const byLabel = new Map(person.criteria.map((criterion) => [criterion.label, criterion]));
+      rows.push([
+        person.displayName,
+        person.title,
+        person.respondentCount ?? "Hidden",
+        person.overallMean == null ? "Hidden" : Number(person.overallMean.toFixed(2)),
+        ...labels.map((label) => {
+          const cell = byLabel.get(label);
+          if (!cell) return "";
+          return cell.mean == null ? "Hidden" : Number(cell.mean.toFixed(2));
+        }),
+      ]);
+    }
+    downloadCsv(csvFilename(eventResults.eventTitle, "club-wide results"), toCsv(rows));
+  };
 
   const submitGroup = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -459,29 +530,70 @@ export function AdminConsole({
               <p className="table-note">
                 <strong>{eventResults.eventTitle}</strong> · {eventResults.uniqueRespondentCount ?? "Hidden"} unique respondents · one response per Google account
               </p>
-              {/* One number per officer. The ten-row criterion breakdown read
-                  as a spreadsheet; the overall average is the result. */}
+              {/* The overall average is the result; the ten criteria behind it
+                  are detail, so they open per person instead of filling the
+                  table with ten rows each. */}
               {eventResults.people.length ? (
-                <table className="table">
-                  <thead>
-                    <tr>
-                      <th scope="col">Officer</th><th scope="col">Responses</th>
-                      <th scope="col">Overall average</th>
-                    </tr>
-                  </thead>
-                  <tbody>{eventResults.people.map((person) => (
-                    <tr key={person.globalTargetId}>
-                      <th scope="row">
-                        <span className="user-cell">
-                          <strong>{person.displayName}</strong>
-                          <span>{person.title}</span>
-                        </span>
-                      </th>
-                      <td>{person.respondentCount ?? "Hidden"}</td>
-                      <td className="num">{person.overallMean == null ? "—" : person.overallMean.toFixed(2)}</td>
-                    </tr>
-                  ))}</tbody>
-                </table>
+                <>
+                  <div className="panel-body" style={{ paddingInline: 0 }}>
+                    <button className="btn btn--sm" type="button" onClick={exportEventResults}>
+                      <Icon name="copy" size={14} />
+                      Export to spreadsheet
+                    </button>
+                  </div>
+                  <table className="table">
+                    <thead>
+                      <tr>
+                        <th scope="col">Officer</th><th scope="col">Responses</th>
+                        <th scope="col">Overall average</th>
+                        <th scope="col"><span className="sr-only">Criteria</span></th>
+                      </tr>
+                    </thead>
+                    <tbody>{eventResults.people.map((person) => {
+                      const open = expanded.has(person.globalTargetId);
+                      return (
+                        <Fragment key={person.globalTargetId}>
+                          <tr>
+                            <th scope="row">
+                              <span className="user-cell">
+                                <strong>{person.displayName}</strong>
+                                <span>{person.title}</span>
+                              </span>
+                            </th>
+                            <td>{person.respondentCount ?? "Hidden"}</td>
+                            <td className="num">{person.overallMean == null ? "—" : person.overallMean.toFixed(2)}</td>
+                            <td className="num">
+                              <button
+                                className="btn btn--ghost btn--sm"
+                                type="button"
+                                aria-expanded={open}
+                                onClick={() => toggleExpanded(person.globalTargetId)}
+                              >
+                                {open ? "Hide criteria" : "Criteria"}
+                              </button>
+                            </td>
+                          </tr>
+                          {open ? (
+                            <tr className="detail-row">
+                              <td colSpan={4}>
+                                <table className="table table--nested">
+                                  <thead><tr><th scope="col">Criterion</th><th scope="col">Responses</th><th scope="col">Average</th></tr></thead>
+                                  <tbody>{person.criteria.map((criterion) => (
+                                    <tr key={criterion.criterionId}>
+                                      <th scope="row">{criterion.label}</th>
+                                      <td>{criterion.respondentCount ?? "Hidden"}</td>
+                                      <td className="num">{criterion.mean == null ? "—" : criterion.mean.toFixed(2)}</td>
+                                    </tr>
+                                  ))}</tbody>
+                                </table>
+                              </td>
+                            </tr>
+                          ) : null}
+                        </Fragment>
+                      );
+                    })}</tbody>
+                  </table>
+                </>
               ) : <p className="table-note">No officer ratings have been submitted for this event.</p>}
               {eventResults.suppressed ? <p className="notice notice--info">Averages remain hidden until at least {eventResults.minimumRespondents} unique respondents submit.</p> : null}
             </div>
@@ -716,23 +828,65 @@ export function AdminConsole({
                   </tbody>
                 </table>
                 {overallByTarget.length ? (
-                  <table className="table">
-                    <thead>
-                      <tr>
-                        <th scope="col">Person</th>
-                        <th scope="col">Responses</th><th scope="col">Overall average</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {overallByTarget.map((row) => (
-                        <tr key={row.targetId}>
-                          <th scope="row">{row.displayName}</th>
-                          <td>{row.suppressed ? "Hidden" : row.n ?? "—"}</td>
-                          <td className="num">{row.mean == null ? "—" : row.mean.toFixed(2)}</td>
+                  <>
+                    <div className="panel-body" style={{ paddingBlock: 10 }}>
+                      <button className="btn btn--sm" type="button" onClick={exportGroupResults}>
+                        <Icon name="copy" size={14} />
+                        Export to spreadsheet
+                      </button>
+                    </div>
+                    <table className="table">
+                      <thead>
+                        <tr>
+                          <th scope="col">Person</th>
+                          <th scope="col">Responses</th><th scope="col">Overall average</th>
+                          <th scope="col"><span className="sr-only">Criteria</span></th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                      </thead>
+                      <tbody>
+                        {overallByTarget.map((row) => {
+                          const open = expanded.has(row.targetId);
+                          return (
+                            <Fragment key={row.targetId}>
+                              <tr>
+                                <th scope="row">{row.displayName}</th>
+                                <td>{row.suppressed ? "Hidden" : row.n ?? "—"}</td>
+                                <td className="num">{row.mean == null ? "—" : row.mean.toFixed(2)}</td>
+                                <td className="num">
+                                  <button
+                                    className="btn btn--ghost btn--sm"
+                                    type="button"
+                                    aria-expanded={open}
+                                    onClick={() => toggleExpanded(row.targetId)}
+                                  >
+                                    {open ? "Hide criteria" : "Criteria"}
+                                  </button>
+                                </td>
+                              </tr>
+                              {open ? (
+                                <tr className="detail-row">
+                                  <td colSpan={4}>
+                                    <table className="table table--nested">
+                                      <thead><tr><th scope="col">Criterion</th><th scope="col">Responses</th><th scope="col">Average</th></tr></thead>
+                                      <tbody>
+                                        {results.aggregates.filter((item) => item.targetId === row.targetId).map((item) => (
+                                          <tr key={item.criterionId}>
+                                            <th scope="row">{criterionLabel(item.criterionId)}</th>
+                                            <td>{item.suppressed ? "Hidden" : item.n ?? "—"}</td>
+                                            <td className="num">{item.suppressed || item.mean == null ? "—" : item.mean.toFixed(2)}</td>
+                                          </tr>
+                                        ))}
+                                      </tbody>
+                                    </table>
+                                  </td>
+                                </tr>
+                              ) : null}
+                            </Fragment>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </>
                 ) : <p className="table-note">No scores yet.</p>}
               </>
             ) : <p className="table-note">Results load once the evaluation has been opened.</p>}

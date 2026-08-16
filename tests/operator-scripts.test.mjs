@@ -539,7 +539,7 @@ test("a leader gets one lifecycle control, and closing says it is final", async 
   assert.match(evaluate, /Select another event above to run this group again/);
 });
 
-test("results report one overall average per person, not a criterion grid", async () => {
+test("results lead with one overall average and open the criteria on demand", async () => {
   const admin = await source("app/components/admin.tsx");
 
   assert.match(admin, /<th scope="col">Overall average<\/th>/);
@@ -547,7 +547,27 @@ test("results report one overall average per person, not a criterion grid", asyn
   // Every ballot answers every criterion, so the criterion means share a
   // denominator; one suppressed criterion suppresses the whole person.
   assert.match(admin, /const suppressed = scored\.length !== rows\.length/);
-  // The ten-row-per-person breakdown is gone from both results surfaces.
-  assert.doesNotMatch(admin, /<th scope="col">Criterion<\/th>/);
-  assert.doesNotMatch(admin, /person\.criteria\.map/);
+  // The ten-row-per-person grid is detail now, not the result: it opens under
+  // the person it belongs to, on both results surfaces.
+  assert.match(admin, /aria-expanded=\{open\}/);
+  assert.match(admin, /\{open \? "Hide criteria" : "Criteria"\}/);
+  assert.match(admin, /table table--nested/);
+  assert.match(admin, /person\.criteria\.map/);
+});
+
+test("both results surfaces export to a spreadsheet without a new dependency", async () => {
+  const admin = await source("app/components/admin.tsx");
+  const packageJson = JSON.parse(await source("package.json"));
+
+  // Per group, and club-wide for one event: the two things a facilitator is
+  // asked for. Each carries the criterion columns the expanded rows show.
+  assert.match(admin, /const exportGroupResults = \(\) =>/);
+  assert.match(admin, /const exportEventResults = \(\) =>/);
+  assert.match(admin, /downloadCsv\(csvFilename\(eventResults\.eventTitle, "club-wide results"\), toCsv\(rows\)\)/);
+  // Suppressed cells say so. A blank reads as "nobody scored this", which is
+  // a different fact from "this is withheld".
+  assert.match(admin, /\? "Hidden" : Number\(/);
+
+  // CSV, so no workbook writer is shipped to a browser to print averages.
+  assert.doesNotMatch(Object.keys(packageJson.dependencies).join(" "), /xlsx|exceljs|sheetjs/i);
 });

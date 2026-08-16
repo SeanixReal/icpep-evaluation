@@ -162,3 +162,43 @@ test("score aggregates exclude missing/N/A values and suppress below k", () => {
   const clamped = aggregateCampaignResults(targets, DEFAULT_RUBRIC_CRITERIA, ballots.slice(0, 4), { minRespondents: 1 });
   assert.equal(clamped.aggregates[0].suppressed, true);
 });
+
+test("csv export quotes what needs quoting and defuses formulas", async () => {
+  const { csvField, toCsv, csvFilename } = await import("../lib/csv.ts");
+
+  assert.equal(csvField("Maria Santos"), "Maria Santos");
+  assert.equal(csvField(9.42), "9.42");
+  assert.equal(csvField(null), "");
+  assert.equal(csvField(undefined), "");
+  // A comma, a quote, or a newline in a display name must not shift columns.
+  assert.equal(csvField("Santos, Maria"), '"Santos, Maria"');
+  assert.equal(csvField('She said "hi"'), '"She said ""hi"""');
+  assert.equal(csvField("two\nlines"), '"two\nlines"');
+  // Excel executes a leading =, +, - or @, so those arrive as text.
+  assert.equal(csvField("=SUM(A1:A9)"), "'=SUM(A1:A9)");
+  assert.equal(csvField("-Ana"), "'-Ana");
+  assert.equal(csvField("@here"), "'@here");
+
+  assert.equal(
+    toCsv([["Person", "Overall average"], ["Ana", 8.5], ["Jose, Jr", null]]),
+    "Person,Overall average\r\nAna,8.5\r\n\"Jose, Jr\",",
+  );
+
+  assert.equal(csvFilename("R&D Committee", "General Assembly 2026", "results"),
+    "R&D Committee - General Assembly 2026 - results.csv");
+  assert.equal(csvFilename("A/B: group", ""), "A B group.csv");
+  assert.equal(csvFilename(""), "results.csv");
+});
+
+test("a csv opens as UTF-8 in Excel and ends its rows the way Excel expects", async () => {
+  const { csvBlob, toCsv } = await import("../lib/csv.ts");
+
+  // Without the byte order mark Excel reads a .csv as the system codepage,
+  // which turns any non-ASCII name into mojibake. Bytes, not text(): the
+  // WHATWG UTF-8 decode behind blob.text() strips the very mark being checked.
+  const blob = csvBlob(toCsv([["Peña"], ["Ana"]]));
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  assert.deepEqual([...bytes.slice(0, 3)], [0xEF, 0xBB, 0xBF]);
+  assert.equal(new TextDecoder().decode(bytes.slice(3)), "Peña\r\nAna");
+  assert.match(blob.type, /^text\/csv;charset=utf-8$/);
+});
