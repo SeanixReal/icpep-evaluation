@@ -230,7 +230,7 @@ export function DemoWorkbench() {
 
               {groupView === "done" ? (
                 <>
-                  <DonePanel groupName="Research and Development Committee" />
+                  <DonePanel />
                   <RosterPanel
                     members={sampleMembers}
                     frozen

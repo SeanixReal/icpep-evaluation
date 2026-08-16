@@ -441,8 +441,10 @@ test("the app does not promise anonymity it cannot keep", async () => {
   assert.doesNotMatch(evaluate, /Nobody sees them next to your name/);
   assert.doesNotMatch(admin, /No score is tied to who gave it/);
 
-  // What still holds: individual responses are never displayed.
-  assert.match(evaluate, /combined into averages, never shown one by one/);
+  // What still holds is asserted where it is still said. The confirmation
+  // panel now says only that the evaluation was submitted, so the guard above
+  // is what keeps it from growing a promise again.
+  assert.doesNotMatch(evaluate, /combined into averages|never shown one by one/);
   assert.match(admin, /never individual responses/);
 });
 
@@ -456,7 +458,7 @@ test("submitting keeps a member inside their group, with their own event history
   // whole page, so a member who submitted lost the roster, the event, and any
   // way back into the group they belong to.
   assert.match(page, /groupView === "done" \? \(\s*<>\s*<DonePanel/);
-  assert.match(evaluate, /export function DonePanel\(\{ groupName \}/);
+  assert.match(evaluate, /export function DonePanel\(\) \{/);
   assert.match(page, /<EvaluationHistoryPanel/);
   assert.match(page, /void loadHistory\(groupId, current\)/);
 

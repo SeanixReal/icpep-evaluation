@@ -1062,7 +1062,7 @@ export default function Home() {
                   so the roster and the event history stay reachable. */}
               {groupView === "done" ? (
                 <>
-                  <DonePanel groupName={activeMembership?.groupName ?? "your group"} />
+                  <DonePanel />
                   <RosterPanel
                     members={members}
                     frozen={Boolean(campaign?.rosterFrozenAt)}
