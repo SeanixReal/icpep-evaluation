@@ -151,6 +151,7 @@ export function DemoWorkbench() {
               onAddGlobalTarget={() => undefined}
               onToggleGlobalTarget={() => undefined}
               onRemoveGlobalTarget={() => undefined}
+              onReorderGlobalTargets={() => undefined}
               onCreateEvent={() => undefined}
               onRenameEvent={() => undefined}
               onArchiveEvent={() => undefined}

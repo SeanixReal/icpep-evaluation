@@ -943,6 +943,20 @@ export async function addGlobalTarget(input: {
 }
 
 /** Toggle a club-wide person without losing their place in the order. */
+/**
+ * Set the order club-wide people are evaluated in. They lead every group's
+ * sheet, so this decides who the whole chapter scores first. The full list is
+ * sent, because that is what was decided; one move at a time can race.
+ */
+export async function reorderGlobalTargets(ids: readonly string[]): Promise<void> {
+  const user = requireCurrentUser();
+  if (!(await isAdminClaim(user))) throw new Error("Administrator access is required.");
+  if (ids.length === 0 || ids.some((id) => !/^[A-Za-z0-9_-]{1,128}$/.test(id))) {
+    throw new Error("A valid list of club-wide people is required.");
+  }
+  await authenticatedJsonRequest("/api/global-targets/reorder", { ids: [...ids] });
+}
+
 export async function setGlobalTargetActive(targetId: string, active: boolean): Promise<void> {
   const user = requireCurrentUser();
   if (!(await isAdminClaim(user))) throw new Error("Administrator access is required.");

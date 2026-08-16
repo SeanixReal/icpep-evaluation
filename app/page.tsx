@@ -49,6 +49,7 @@ import {
   rememberSessionHint,
   removeGlobalTarget,
   removePlaceholderMember,
+  reorderGlobalTargets,
   setUserAdmin,
   setUserGroupMembership,
   transferGroupLeadership,
@@ -1094,6 +1095,12 @@ export default function Home() {
               })}
               onToggleGlobalTarget={(targetId, active) => void adminAction(() => setGlobalTargetActive(targetId, active))}
               onRemoveGlobalTarget={(targetId) => void adminAction(() => removeGlobalTarget(targetId))}
+              onReorderGlobalTargets={(ids) => void adminAction(async () => {
+                // Officers lead every group's sheet, so this is the order the
+                // whole chapter scores them in.
+                await reorderGlobalTargets(ids);
+                captureAnalytics("officers_reordered");
+              })}
               onCreateEvent={(title) => void adminAction(async () => {
                 await createEvent(title);
                 captureAnalytics("event_created");
