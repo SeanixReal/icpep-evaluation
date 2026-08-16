@@ -941,6 +941,6 @@ test("a group can be listed or taken back to its code, by its leader", async () 
   assert.match(route, /body\.visibility !== "public" && body\.visibility !== "code"/);
   // The code is untouched either way: this decides listing, not access.
   assert.doesNotMatch(route, /joinCodes|generateJoinCode/);
-  assert.match(evaluate, /\{isPublic \? "Listed for everyone" : "Code only"\}/);
+  assert.match(evaluate, /\{isPublic \? "Public" : "Private"\}/);
   assert.match(page, /setGroupIsPublic\(group\?\.visibility === "public"\)/);
 });
