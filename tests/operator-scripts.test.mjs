@@ -795,6 +795,7 @@ test("a roster can hold people who have not signed in, without giving anyone a s
   const claim = await source("app/api/groups/[groupId]/placeholders/[memberId]/route.ts");
   const state = await source("app/api/campaigns/[campaignId]/state/route.ts");
   const page = await source("app/page.tsx");
+  const evaluate = await source("app/components/evaluate.tsx");
 
   // Being evaluated needs a name; evaluating needs an account, because one
   // ballot per person is enforced by Auth UID. A placeholder holds no UID.
@@ -816,10 +817,15 @@ test("a roster can hold people who have not signed in, without giving anyone a s
   // Scored like anybody else, but never counted among those still to submit.
   assert.match(state, /eligibleVoterCount: members\.filter\(\(member\) => !member\.placeholder\)\.length/);
 
-  // Nobody is asked for their name twice: an exact single match is claimed
-  // on the way in, and only an ambiguous one asks.
-  assert.match(page, /mine\.length === 1 && !alreadyClaimed/);
+  // Whoever arrives is asked which waiting name is theirs. Claiming an exact
+  // match for them was tidy and wrong: they never learned that a place on the
+  // roster was already being scored on their behalf.
+  assert.match(page, /setClaimPromptOpen\(unclaimed\.length > 0 && !alreadyClaimed\)/);
+  assert.match(page, /setLikelyPlaceholderId\(exact\.length === 1 \? exact\[0\]\.uid : null\)/);
   assert.match(page, /displayName: displayNameRef\.current/);
+  // And it takes no for an answer.
+  assert.match(evaluate, /I&apos;m not on this list/);
+  assert.match(evaluate, /Looks like you/);
 });
 
 test("an administrator builds a group they are not in", async () => {
