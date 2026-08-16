@@ -143,7 +143,7 @@ test("PR review invariants remain enforced across invites, lifecycle, identity, 
   assert.match(profile, /validateOnboarding/);
   assert.match(globals, /\^\(\?:\(\?:icpep\|chapter\)/);
   assert.match(admin, /eventChoice\?\.groupId === selectedGroup\.id/);
-  assert.match(evaluate, /item\.offsetLeft \+ item\.offsetWidth \/ 2 - viewportCenter/);
+  assert.match(evaluate, /role="radiogroup"/);
 });
 
 test("event reuse binds roster confirmation and preserves scalable historical eligibility", async () => {
@@ -267,7 +267,7 @@ test("moving the default score never invalidates a draft already in flight", asy
   const submit = await source("app/api/ballots/submit/route.ts");
   const rules = await source("firestore.rules");
 
-  assert.match(evaluation, /export const DEFAULT_SCORE = 10/);
+  assert.match(evaluation, /export const DEFAULT_SCORE = DEFAULT_SCALE_TOP/);
   // The policy string is derived, so the stored baseline can never disagree
   // with the value the client actually writes into a new draft.
   assert.match(evaluation, /export const DEFAULT_SCORE_POLICY = `explicit-score-\$\{DEFAULT_SCORE\}`/);
@@ -275,9 +275,9 @@ test("moving the default score never invalidates a draft already in flight", asy
 
   // A draft started on the old top-of-scale default must still submit, in the
   // route and in Rules alike, or in-flight work is silently destroyed.
-  assert.match(evaluation, /LEGACY_DEFAULT_SCORE_POLICIES = \["explicit-score-7", "explicit-score-8"\]/);
+  assert.match(evaluation, /LEGACY_DEFAULT_SCORE_POLICIES = \["explicit-score-7", "explicit-score-8", "explicit-score-10"\]/);
   assert.match(submit, /ACCEPTED_DEFAULT_SCORE_POLICIES\.includes\(draft\.defaultInitializationPolicy\)/);
-  assert.match(rules, /defaultInitializationPolicy in \['explicit-score-8', 'explicit-score-7', 'explicit-score-10'\]/);
+  assert.match(rules, /defaultInitializationPolicy in \['explicit-score-5', 'explicit-score-8', 'explicit-score-7', 'explicit-score-10'\]/);
 });
 
 
@@ -334,27 +334,26 @@ test("naming yourself is its own required step, not a side effect of joining", a
   assert.match(access, /required\s*\n\s*minLength=\{3\}/);
 });
 
-test("one swipe track everywhere, drivable by wheel", async () => {
+test("scoring is a choice you pick, on the scale its own rubric defines", async () => {
   const evaluate = await source("app/components/evaluate.tsx");
   const css = await source("app/globals.css");
 
-  // One track on every device: no desktop-only branch that renders a
-  // different control from the one touch users are given.
+  // One control on every device: no desktop-only branch rendering something
+  // different from what touch users are given.
   assert.doesNotMatch(evaluate, /finePointer/);
-  // The readout doubles as direct entry, so somebody who knows the score can
-  // type it instead of travelling to it. That is the same control's value,
-  // not a second scoring widget.
-  assert.match(evaluate, /className="score-scroller-value"/);
-  assert.match(evaluate, /commitEntry/);
-  assert.match(evaluate, /onWheel=\{\(event\) => \{/);
-  // A horizontal track ignores a vertical wheel unless it is translated.
-  assert.match(evaluate, /Math\.abs\(event\.deltaY\) > Math\.abs\(event\.deltaX\) \? -event\.deltaY : event\.deltaX/);
-  assert.match(evaluate, /select\(draft \+ \(delta > 0 \? 1 : -1\)\)/);
-  assert.match(evaluate, /className="score-scroller-track"/);
-
-  // Frosted material, not a coloured halo: blur and a hairline border.
-  assert.match(css, /\.score-scroller-track \{[\s\S]*?backdrop-filter: blur\(20px\) saturate\(180%\)/);
-  assert.doesNotMatch(css, /\.score-scroller-track::before \{[\s\S]*?var\(--glass-glow\)/);
+  // The swipeable track is gone. Ten numbers on a rail, three of them
+  // visible, cost a gesture per criterion; five options side by side are read
+  // at a glance and taken with one tap.
+  assert.doesNotMatch(evaluate, /score-scroller/);
+  assert.doesNotMatch(css, /score-scroller/);
+  assert.match(evaluate, /role="radiogroup"/);
+  assert.match(evaluate, /aria-checked=\{selected\}/);
+  // A radio group is one tab stop, and the arrows move within it.
+  assert.match(evaluate, /tabIndex=\{selected \? 0 : -1\}/);
+  // The scale belongs to the criterion, so a campaign frozen on 1-10 keeps
+  // offering ten while a new one offers five.
+  assert.match(evaluate, /max=\{criterion\.max\}/);
+  assert.match(css, /\.score-choice-option\[aria-checked="true"\]/);
 });
 
 test("a leader runs their own roster without an administrator", async () => {
@@ -618,7 +617,7 @@ test("the score sheet names the default it actually starts from", async () => {
   // The default moved to 8, but three places still said 10: the sheet's
   // accessible caption, the review summary, and -- the one that mattered --
   // the fallback that fills a cell missing from local state on submit.
-  assert.match(evaluation, /export const DEFAULT_SCORE = 10/);
+  assert.match(evaluation, /export const DEFAULT_SCORE = DEFAULT_SCALE_TOP/);
   assert.doesNotMatch(evaluate, /starts at 10|rest are 10/);
   assert.doesNotMatch(page, /\?\? 10;/);
   assert.match(page, /answers\[target\.id\]\?\.\[criterion\.id\] \?\? DEFAULT_SCORE/);

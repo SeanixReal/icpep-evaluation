@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Icon } from "./icons";
 import { initials } from "./shell";
-import { DEFAULT_SCORE } from "../../lib/evaluation";
+import { defaultScoreFor } from "../../lib/evaluation";
 import type {
   BallotAnswers,
   CampaignStatus,
@@ -725,7 +725,7 @@ export function ScoreSheet({
         </div>
 
         <table className="table score-table">
-          <caption className="sr-only">Scores for {target.displayName}. Every score starts at {DEFAULT_SCORE}.</caption>
+          <caption className="sr-only">Scores for {target.displayName}. Every score starts at the top of its scale.</caption>
           <thead>
             <tr>
               <th scope="col">#</th>
@@ -735,17 +735,18 @@ export function ScoreSheet({
           </thead>
           <tbody>
             {criteria.map((criterion, index) => {
-              const score = answers[target.id]?.[criterion.id] ?? DEFAULT_SCORE;
+              const score = answers[target.id]?.[criterion.id] ?? defaultScoreFor(criterion);
               const isChanged = changed.has(scoreKey(target.id, criterion.id));
               return (
                 <tr key={criterion.id}>
                   <td>{index + 1}</td>
                   <th scope="row">{criterion.label}</th>
                   <td>
-                    <ScoreScroller
+                    <ScoreChoice
                       key={`${target.id}-${criterion.id}`}
                       label={criterion.label}
                       value={score}
+                      max={criterion.max}
                       changed={isChanged}
                       disabled={disabled}
                       onCommit={(nextScore) => onScoreChange(criterion.id, nextScore)}
@@ -808,252 +809,77 @@ export function ScoreSheet({
   );
 }
 
-/** The scale is 1-10 and it wraps, so it never runs out in either direction. */
-const SCALE_LENGTH = 10;
-
-function wrapScore(score: number): number {
-  return ((Math.round(score) - 1) % SCALE_LENGTH + SCALE_LENGTH) % SCALE_LENGTH + 1;
-}
-
-function scoreIndex(score: number): number {
-  return wrapScore(score) - 1;
-}
-
-function ScoreScroller({
+/**
+ * Pick a score, the way you pick an answer.
+ *
+ * This was a scale you swiped: ten numbers on a track, one centred, the rest
+ * arriving by momentum. It read well and cost a gesture per criterion, which
+ * on five criteria across ten people is fifty deliberate swipes. Five options
+ * side by side are read at a glance and taken with one tap, and the whole
+ * scale is visible at once rather than inferred from what is on screen.
+ *
+ * The scale comes from the criterion, not from here, so a campaign frozen on
+ * 1-10 keeps offering ten and a new one offers five.
+ */
+function ScoreChoice({
   label,
   value,
+  max,
   changed,
   disabled,
   onCommit,
 }: {
   label: string;
   value: number;
+  max: number;
   changed: boolean;
   disabled: boolean;
   onCommit: (score: number) => void;
 }) {
-  const [draft, setDraft] = useState(value);
-  const [entry, setEntry] = useState(String(value));
-  const scrollerRef = useRef<HTMLDivElement>(null);
-  const settleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const drag = useRef<{ pointerId: number; startX: number; startLeft: number; moved: boolean } | null>(null);
-  /** True when the scroll being settled came from a swipe, not from centring. */
-  const settledByHand = useRef(false);
-
-  /** Centre the item at `index` within the rendered cycles. */
-  const scrollToIndex = (index: number, smooth: boolean) => {
-    const scroller = scrollerRef.current;
-    const item = scroller?.querySelector<HTMLButtonElement>(`[data-index="${index}"]`);
-    if (!scroller || !item) return;
-    const left = item.offsetLeft - (scroller.clientWidth - item.offsetWidth) / 2;
-    if (smooth) scroller.scrollTo({ left, behavior: "smooth" });
-    else scroller.scrollLeft = left;
-  };
-
-  useEffect(() => {
-    scrollToIndex(SCALE_LENGTH + scoreIndex(value), false);
-    return () => {
-      if (settleTimer.current) clearTimeout(settleTimer.current);
-    };
-  }, [value]);
-
-  /**
-   * `deliberate` separates a person choosing a number from the control
-   * re-centring itself. Tapping the number already showing is still a choice
-   * -- somebody looked at this criterion and settled on it, which is what the
-   * marked state means -- but the scroll that centres the value on mount must
-   * not mark anything, or every row would arrive already marked and each one
-   * would cost a draft write.
-   */
-  const select = (score: number, { smooth = true, deliberate = true } = {}) => {
-    // Wrapping, not clamping: one past ten is one, one before one is ten.
-    const safe = wrapScore(score);
-    setDraft(safe);
-    setEntry(String(safe));
-    scrollToIndex(SCALE_LENGTH + scoreIndex(safe), smooth);
-    if (safe !== value || (deliberate && !changed)) onCommit(safe);
-  };
-
-  /** Typed entry only lands when it is a whole number on the scale. */
-  const commitEntry = (raw: string) => {
-    const parsed = Number(raw);
-    if (!Number.isInteger(parsed) || parsed < 1 || parsed > 10) {
-      setEntry(String(draft));
-      return;
-    }
-    select(parsed);
-  };
-
-  const settle = () => {
-    const scroller = scrollerRef.current;
-    if (!scroller) return;
-    const viewportCenter = scroller.scrollLeft + scroller.clientWidth / 2;
-    let closestScore = draft;
-    let closestDistance = Number.POSITIVE_INFINITY;
-    for (const item of scroller.querySelectorAll<HTMLButtonElement>("[data-score]")) {
-      const distance = Math.abs(item.offsetLeft + item.offsetWidth / 2 - viewportCenter);
-      const score = Number(item.dataset.score);
-      if (Number.isInteger(score) && distance < closestDistance) {
-        closestScore = score;
-        closestDistance = distance;
-      }
-    }
-    // Re-centring on the middle cycle is also what silently returns a swipe
-    // that ran into an outer copy, so there is always a full turn of the
-    // scale left in either direction.
-    select(closestScore, { smooth: false, deliberate: settledByHand.current });
-    settledByHand.current = false;
-  };
-
+  const options = Array.from({ length: Math.max(2, Math.min(10, max)) }, (_, index) => index + 1);
   return (
-    <div className={changed ? "score-scroller score-scroller--changed" : "score-scroller"}>
-      {/* The frosted track is its own element: backdrop-filter and the edge
-          mask fight when they share one box, and the mask is what signals
-          there is more scale to swipe into. */}
-      <div className="score-scroller-track">
-      <div
-        ref={scrollerRef}
-        className="score-scroller-window"
-        role="spinbutton"
-        tabIndex={-1}
-        aria-label={label}
-        aria-valuemin={1}
-        aria-valuemax={10}
-        aria-valuenow={draft}
-        aria-valuetext={`${draft} out of 10`}
-        aria-disabled={disabled}
-        onKeyDown={(event) => {
-          if (disabled) return;
-          if (event.key === "ArrowLeft" || event.key === "ArrowDown") {
-            event.preventDefault();
-            select(draft - 1);
-          } else if (event.key === "ArrowRight" || event.key === "ArrowUp") {
-            event.preventDefault();
-            select(draft + 1);
-          } else if (event.key === "Home") {
-            event.preventDefault();
-            select(1);
-          } else if (event.key === "End") {
-            event.preventDefault();
-            select(10);
-          }
-        }}
-        onScroll={() => {
-          if (disabled) return;
-          if (settleTimer.current) clearTimeout(settleTimer.current);
-          settleTimer.current = setTimeout(settle, 100);
-        }}
-        onPointerDownCapture={() => { settledByHand.current = true; }}
-        onTouchStartCapture={() => { settledByHand.current = true; }}
-        onWheel={(event) => {
-          // A mouse has no swipe, and a horizontal track ignores a vertical
-          // wheel. Up means the next number up, which is the direction the
-          // scale runs on screen.
-          if (disabled) return;
-          const delta = Math.abs(event.deltaY) > Math.abs(event.deltaX) ? -event.deltaY : event.deltaX;
-          if (delta === 0) return;
-          event.preventDefault();
-          select(draft + (delta > 0 ? 1 : -1));
-        }}
-        onTouchStart={(event) => event.stopPropagation()}
-        onTouchEnd={(event) => event.stopPropagation()}
-        onPointerDown={(event) => {
-          // Touch already pans natively; this is the mouse equivalent.
-          if (disabled || event.pointerType === "touch" || event.button !== 0) return;
-          const scroller = scrollerRef.current;
-          if (!scroller) return;
-          drag.current = { pointerId: event.pointerId, startX: event.clientX, startLeft: scroller.scrollLeft, moved: false };
-          scroller.setPointerCapture(event.pointerId);
-        }}
-        onPointerMove={(event) => {
-          const state = drag.current;
-          const scroller = scrollerRef.current;
-          if (!state || !scroller || state.pointerId !== event.pointerId) return;
-          const travelled = event.clientX - state.startX;
-          // A few pixels of slop, so a click that wobbles still selects the
-          // number under the cursor instead of being eaten as a drag.
-          if (!state.moved && Math.abs(travelled) < 4) return;
-          state.moved = true;
-          scroller.scrollLeft = state.startLeft - travelled;
-        }}
-        onPointerUp={(event) => {
-          const state = drag.current;
-          drag.current = null;
-          if (state?.moved) event.preventDefault();
-          scrollerRef.current?.releasePointerCapture(event.pointerId);
-        }}
-        onPointerCancel={() => { drag.current = null; }}
-      >
-        {/* Three turns of the scale. The middle one is the real one; the
-            copies either side are what the eye and the thumb run into at the
-            ends, and settling snaps back to the middle so they never run
-            out. */}
-        {Array.from({ length: SCALE_LENGTH * 3 }, (_, index) => {
-          const score = wrapScore((index % SCALE_LENGTH) + 1);
-          const selected = index === SCALE_LENGTH + scoreIndex(draft);
-          return (
-            <button
-              key={index}
-              className="score-scroller-number"
-              type="button"
-              tabIndex={-1}
-              aria-hidden="true"
-              disabled={disabled}
-              data-score={score}
-              data-index={index}
-              data-selected={selected ? "true" : "false"}
-                onPointerUp={(event) => {
-                // A tap, not the end of a swipe. Handled on pointerup because
-                // a touch that scrolls never produces a click, and the number
-                // under the thumb is what the person meant either way.
-                if (drag.current?.moved || disabled) return;
+    <div
+      className={changed ? "score-choice score-choice--changed" : "score-choice"}
+      role="radiogroup"
+      aria-label={label}
+    >
+      {options.map((score) => {
+        const selected = score === value;
+        return (
+          <button
+            key={score}
+            type="button"
+            className="score-choice-option"
+            role="radio"
+            aria-checked={selected}
+            aria-label={`${score} out of ${options.length}`}
+            // One tab stop for the row, then the arrows move within it, which
+            // is how a radio group is expected to behave.
+            tabIndex={selected ? 0 : -1}
+            disabled={disabled}
+            onClick={() => onCommit(score)}
+            onKeyDown={(event) => {
+              if (disabled) return;
+              const last = options.length;
+              if (event.key === "ArrowRight" || event.key === "ArrowDown") {
                 event.preventDefault();
-                select(score);
-              }}
-              onClick={() => {
-                if (drag.current?.moved || disabled) return;
-                select(score);
-              }}
-            >
-              {score}
-            </button>
-          );
-        })}
-      </div>
-      </div>
-      {/* The readout is also an entry point: somebody who knows the score
-          should not have to travel to it. */}
-      <input
-        className="score-scroller-value"
-        type="number"
-        inputMode="numeric"
-        min={1}
-        max={10}
-        step={1}
-        aria-label={`${label} score`}
-        disabled={disabled}
-        value={entry}
-        onChange={(event) => setEntry(event.target.value)}
-        onFocus={(event) => event.currentTarget.select()}
-        onBlur={(event) => commitEntry(event.target.value)}
-        onKeyDown={(event) => {
-          if (event.key === "Enter") {
-            event.preventDefault();
-            commitEntry((event.target as HTMLInputElement).value);
-            return;
-          }
-          // The readout is the row's single tab stop, so the scale has to be
-          // drivable from it. Arrows wrap the same way the track does rather
-          // than stopping dead at 1 and 10.
-          if (event.key === "ArrowUp" || event.key === "ArrowRight") {
-            event.preventDefault();
-            select(draft + 1);
-          } else if (event.key === "ArrowDown" || event.key === "ArrowLeft") {
-            event.preventDefault();
-            select(draft - 1);
-          }
-        }}
-      />
+                onCommit(score === last ? 1 : score + 1);
+              } else if (event.key === "ArrowLeft" || event.key === "ArrowUp") {
+                event.preventDefault();
+                onCommit(score === 1 ? last : score - 1);
+              } else if (event.key === "Home") {
+                event.preventDefault();
+                onCommit(1);
+              } else if (event.key === "End") {
+                event.preventDefault();
+                onCommit(last);
+              }
+            }}
+          >
+            {score}
+          </button>
+        );
+      })}
     </div>
   );
 }

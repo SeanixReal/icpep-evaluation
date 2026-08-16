@@ -85,8 +85,9 @@ test("groups, scoring, and admin controls exist in the client surface", async ()
   assert.match(source, /Confirm the roster/i);
   assert.match(source, /I confirm everyone in this group who should participate has joined/i);
   assert.match(source, /Confirm and open/i);
-  assert.match(source, /role="spinbutton"/i);
-  assert.match(source, /aria-valuetext/i);
+  // Scores are picked from a radio group now, not swiped on a spinbutton.
+  assert.match(source, /role="radiogroup"/i);
+  assert.match(source, /aria-checked/i);
   assert.doesNotMatch(source, /Set score|picker-title/i);
   assert.match(source, /label="Full name"/i);
   assert.match(source, /label="Group name"/i);

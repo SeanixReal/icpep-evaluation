@@ -391,61 +391,24 @@ p { margin: 0; }
 
 .score-table td:last-child, .score-table th:last-child { width: min(360px, 42vw); text-align: right; }
 .score-table td:first-child, .score-table th:first-child { width: 46px; color: var(--muted); }
-/* Wide enough for the centred score plus a neighbour and a half on each side,
-   which is what makes it read as a scale rather than a number box. */
-.score-scroller { display: grid; grid-template-columns: minmax(232px, 288px) 42px; justify-content: end; align-items: center; gap: 10px; min-height: 56px; }
-/* The frosted pill. It carries the blur and the border so the scrolling box
-   inside can carry the mask; sharing one box makes backdrop-filter drop out. */
-.score-scroller-track {
-  position: relative; min-width: 0; padding: 5px; border-radius: 999px;
-  border: 1px solid var(--glass-edge); background: var(--glass-fill);
-  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.06);
-  -webkit-backdrop-filter: blur(20px) saturate(180%);
-  backdrop-filter: blur(20px) saturate(180%);
+/* Five options side by side, read at a glance and taken with one tap. The
+   swipeable track this replaced held ten numbers, only three of them visible,
+   and cost a gesture per criterion. */
+.score-choice { display: flex; justify-content: flex-end; gap: 6px; }
+.score-choice-option {
+  flex: 0 0 auto; min-width: 44px; min-height: 44px; padding: 0 10px;
+  border: 1px solid var(--line); border-radius: 10px; background: var(--surface);
+  color: var(--muted); font-size: 0.9375rem; font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
 }
-/* A plain capsule marking the centre. Numbers travel through it, so the
-   target stays marked mid-swipe rather than only once it settles. */
-.score-scroller-track::before {
-  content: ""; position: absolute; z-index: 0; top: 50%; left: 50%;
-  width: 46px; height: 46px; transform: translate(-50%, -50%);
-  border-radius: 999px; border: 1px solid var(--glass-edge);
-  background: var(--glass-sheen); pointer-events: none;
-  box-shadow: 0 1px 3px rgba(16, 24, 40, 0.10);
+.score-choice-option:hover:not(:disabled) { border-color: var(--line-strong); color: var(--text); }
+.score-choice-option[aria-checked="true"] {
+  border-color: var(--accent); background: var(--accent); color: var(--accent-text);
 }
-.score-scroller-window {
-  position: relative; z-index: 1; display: flex; gap: 8px; width: 100%; overflow-x: auto; padding-inline: calc(50% - 22px);
-  scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-inline: contain;
-  touch-action: pan-x; border-radius: 16px;
-  /* Fade only the very edge. At 18% the mask ate both neighbours and the
-     control looked like it held two numbers instead of ten. */
-  -webkit-mask-image: linear-gradient(to right, transparent, #000 9%, #000 91%, transparent);
-  mask-image: linear-gradient(to right, transparent, #000 9%, #000 91%, transparent);
+.score-choice--changed .score-choice-option[aria-checked="true"] {
+  box-shadow: 0 0 0 3px var(--accent-soft);
 }
-.score-scroller-window::-webkit-scrollbar { display: none; }
-.score-scroller-window:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.score-scroller-number {
-  flex: 0 0 44px; width: 44px; height: 44px; scroll-snap-align: center;
-  border-radius: 13px; color: var(--muted); font-size: 0.9375rem;
-  font-weight: 650; font-variant-numeric: tabular-nums; background: none;
-  transition: color 140ms ease, font-size 140ms ease;
-}
-/* The selected value is a lit pane standing above the track, which is what
-   tells you the row is a scale you move rather than a label you read. */
-/* The capsule marks the position; the value only has to read as in focus. */
-.score-scroller-number[data-selected="true"] {
-  color: var(--text); font-size: 1.125rem; font-weight: 700;
-}
-.score-scroller-value::-webkit-outer-spin-button,
-.score-scroller-value::-webkit-inner-spin-button { margin: 0; -webkit-appearance: none; }
-.score-scroller-value {
-  display: grid; place-items: center; width: 100%; min-height: 38px; padding: 0; text-align: center;
-  color: var(--text); -moz-appearance: textfield; appearance: textfield;
-  border: 1px solid var(--glass-edge); border-radius: 11px; background: var(--glass-fill);
-  -webkit-backdrop-filter: blur(20px) saturate(180%);
-  backdrop-filter: blur(20px) saturate(180%);
-  font-size: 1rem; font-weight: 700; font-variant-numeric: tabular-nums;
-}
-.score-scroller--changed .score-scroller-value { border-color: var(--accent); color: var(--accent); }
 .sheet-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px; border-top: 1px solid var(--line); }
 .save-state { color: var(--muted); font-size: 0.8125rem; font-weight: 600; }
 
@@ -589,15 +552,10 @@ p { margin: 0; }
   /* Wide enough for the centred number, both neighbours whole, and half of
      the two beyond them: 17 + 34 + 34 + 34 + 17 plus the gaps. Seeing a
      number cut in half at each end is what says the scale continues. */
-  .score-scroller { grid-template-columns: 166px 34px; gap: 6px; min-height: 42px; }
-  .score-scroller-track { padding: 3px; }
-  .score-scroller-track::before { width: 34px; height: 34px; }
-  .score-scroller-window { gap: 4px; padding-inline: calc(50% - 17px); }
-  .score-scroller-number {
-    flex: 0 0 34px; width: 34px; height: 34px; border-radius: 11px; font-size: 0.875rem;
-  }
-  .score-scroller-number[data-selected="true"] { font-size: 1rem; }
-  .score-scroller-value { min-height: 32px; font-size: 0.9375rem; border-radius: 9px; }
+  /* Five taps have to fit beside the criterion they belong to, so the
+     options shrink rather than the label. */
+  .score-choice { gap: 4px; }
+  .score-choice-option { min-width: 36px; min-height: 38px; padding: 0 6px; font-size: 0.875rem; border-radius: 9px; }
   /* The strip and the two ends of the sheet give back what the rows need. */
   .people { padding-block: 8px; }
   .person { flex: 0 0 150px; padding: 7px 10px; }

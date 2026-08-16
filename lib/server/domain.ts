@@ -144,7 +144,7 @@ export function validateActiveRubric(
   const targets = activeCampaignTargets(targetDocs);
   const criteria = activeRubricCriteria(criterionDocs);
   if (targets.length === 0 || criteria.length === 0) return null;
-  if (criteria.some((criterion) => criterion.min !== 1 || criterion.max !== 10) ||
+  if (criteria.some((criterion) => criterion.min !== 1 || !Number.isInteger(criterion.max)) ||
       targets.some((target) => !validPosition(target.role))) return null;
   const targetIds = targets.map((target) => target.id);
   const criterionIds = criteria.map((criterion) => criterion.id);

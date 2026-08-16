@@ -174,7 +174,7 @@ export async function POST(request: Request, context: RouteContext): Promise<Nex
         if (criterionSnapshots.some((snapshot) => !snapshot.exists)) conflict();
         const criteria = activeRubricCriteria(criterionSnapshots
           .map((snapshot) => ({ id: snapshot.id, ...snapshot.data() }) as RubricCriterion));
-        if (criteria.length !== criterionIds.length || criteria.some((criterion) => criterion.min !== 1 || criterion.max !== 10) ||
+        if (criteria.length !== criterionIds.length || criteria.some((criterion) => criterion.min !== 1 || !Number.isInteger(criterion.max)) ||
             !criterionIds.every((id, index) => criteria[index]?.id === id)) conflict();
 
         // Club-wide people (president, ExeCom) are evaluated by every group.

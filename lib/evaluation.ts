@@ -265,7 +265,10 @@ export function validateRubricCriteria(criteria: readonly Partial<RubricCriterio
       errors.push(`criterion ${criterion.id ?? index + 1} has an invalid/duplicate order.`);
     } else orders.add(criterion.order as number);
     if (criterion.active !== true) errors.push(`criterion ${criterion.id ?? index + 1} must be active in the MVP rubric.`);
-    if (criterion.min !== 1 || criterion.max !== 10) errors.push(`criterion ${criterion.id ?? index + 1} must use a 1-10 scale.`);
+    if (criterion.min !== 1 || !Number.isInteger(criterion.max) ||
+        (criterion.max as number) < MIN_SCALE_TOP || (criterion.max as number) > MAX_SCALE_TOP) {
+      errors.push(`criterion ${criterion.id ?? index + 1} must start at 1 and end between ${MIN_SCALE_TOP} and ${MAX_SCALE_TOP}.`);
+    }
   });
   return { ok: errors.length === 0, errors };
 }
@@ -309,6 +312,20 @@ export function validateCampaignRubric(
  * are editable campaign copy only before a campaign opens.
  */
 /** The ten supplied ICpEP criteria. This is the only copy in the codebase. */
+/** A rubric may hold this many criteria. */
+export const MIN_RUBRIC_CRITERIA = 1;
+export const MAX_RUBRIC_CRITERIA = 20;
+
+/**
+ * Every scale starts at 1. Where it ends is the rubric's to say, so a
+ * campaign frozen on 1-10 keeps answering on 1-10 while a new one is scored
+ * out of five. Five options can be read at a glance and picked without
+ * aiming, which ten never could on a phone.
+ */
+export const MIN_SCALE_TOP = 2;
+export const MAX_SCALE_TOP = 10;
+export const DEFAULT_SCALE_TOP = 5;
+
 /**
  * Five criteria, and the IDs are the ones the ten-criterion rubric used, so
  * an evaluation already running keeps every score it has collected. Nothing
@@ -321,11 +338,8 @@ export const DEFAULT_RUBRIC_CRITERIA: RubricCriterion[] = [
   ["respect", "Respect for others' opinions", "Disagrees without dismissing people."],
   ["deadlines", "Meeting deadlines", "Delivers on time, or says early when they can't."],
   ["leadership-initiative", "Leadership and initiative", "Takes ownership without being asked."],
-].map(([id, label, prompt], order) => ({ id, label, prompt, order, active: true, min: 1 as const, max: 10 as const }));
+].map(([id, label, prompt], order) => ({ id, label, prompt, order, active: true, min: 1 as const, max: DEFAULT_SCALE_TOP }));
 
-/** A rubric may hold this many criteria. The scale itself is always 1-10. */
-export const MIN_RUBRIC_CRITERIA = 1;
-export const MAX_RUBRIC_CRITERIA = 20;
 
 /**
  * The score every cell starts on before anyone touches it.
@@ -337,7 +351,12 @@ export const MAX_RUBRIC_CRITERIA = 20;
  * like every other value, and the default can be what the rubric means by
  * "no complaint".
  */
-export const DEFAULT_SCORE = 10;
+export const DEFAULT_SCORE = DEFAULT_SCALE_TOP;
+
+/** The score a cell holds before anyone touches it: the top of its scale. */
+export function defaultScoreFor(criterion: Pick<RubricCriterion, "max">): number {
+  return Number.isInteger(criterion.max) ? criterion.max : DEFAULT_SCORE;
+}
 
 /**
  * Written onto a draft so a stored answer map can always be read back against
@@ -345,7 +364,7 @@ export const DEFAULT_SCORE = 10;
  * default carry `explicit-score-10` and stay valid.
  */
 export const DEFAULT_SCORE_POLICY = `explicit-score-${DEFAULT_SCORE}` as const;
-export const LEGACY_DEFAULT_SCORE_POLICIES = ["explicit-score-7", "explicit-score-8"] as const;
+export const LEGACY_DEFAULT_SCORE_POLICIES = ["explicit-score-7", "explicit-score-8", "explicit-score-10"] as const;
 
 /** Every policy a draft may legitimately carry, current or historical. */
 export const ACCEPTED_DEFAULT_SCORE_POLICIES: readonly string[] = [
@@ -361,24 +380,27 @@ export const ACCEPTED_DEFAULT_SCORE_POLICIES: readonly string[] = [
 export function createDefaultBallotAnswers(
   targets: readonly CampaignTarget[],
   criteria: readonly RubricCriterion[],
-  defaultScore: number = DEFAULT_SCORE,
+  defaultScore?: number,
 ): BallotAnswers {
-  if (!Number.isInteger(defaultScore) || defaultScore < 1 || defaultScore > 10) {
-    throw new RangeError("defaultScore must be an integer from 1 to 10.");
+  if (defaultScore !== undefined &&
+      (!Number.isInteger(defaultScore) || defaultScore < 1 || defaultScore > MAX_SCALE_TOP)) {
+    throw new RangeError(`defaultScore must be an integer from 1 to ${MAX_SCALE_TOP}.`);
   }
   const answers: BallotAnswers = {};
   const activeCriteria = criteria.filter((criterion) => criterion.active);
   for (const target of targets.filter((item) => item.active)) {
     answers[target.id] = {};
     for (const criterion of activeCriteria) {
-      answers[target.id][criterion.id] = defaultScore;
+      // Each criterion fills to the top of its own scale, so a campaign still
+      // running on 1-10 is not silently pre-filled with a five.
+      answers[target.id][criterion.id] = defaultScore ?? defaultScoreFor(criterion);
     }
   }
   return answers;
 }
 
-function isScore(value: unknown): value is number {
-  return typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= 10;
+function isScore(value: unknown, max: number = MAX_SCALE_TOP): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= max;
 }
 
 export function validateBallot(
@@ -409,8 +431,9 @@ export function validateBallot(
         errors.push(`Unknown criterion: ${criterionId}.`);
         continue;
       }
-      if (!isScore(value)) {
-        errors.push(`${targetId}/${criterionId} must be an integer from 1 to 10.`);
+      const scaleTop = activeCriteria.find((criterion) => criterion.id === criterionId)?.max ?? MAX_SCALE_TOP;
+      if (!isScore(value, scaleTop)) {
+        errors.push(`${targetId}/${criterionId} must be an integer from 1 to ${scaleTop}.`);
         continue;
       }
       normalizedAnswers[targetId][criterionId] = value;
