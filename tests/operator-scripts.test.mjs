@@ -609,6 +609,20 @@ test("the unlisted walkthrough cannot touch real data and is not linked or index
   assert.match(workbench, /Every person and score below is invented/);
 });
 
+test("moving to the next person waits until this one is finished", async () => {
+  const evaluate = await source("app/components/evaluate.tsx");
+
+  // Leaving somebody half-scored and finding out at the end means walking
+  // back through the roster to work out who. The step is gated instead.
+  assert.match(evaluate, /const remainingHere = criteria\.reduce/);
+  assert.match(evaluate, /disabled=\{disabled \|\| remainingHere > 0\}/);
+  // And it says what is missing, for this person by name.
+  assert.match(evaluate, /\{remainingHere\} \{remainingHere === 1 \? "criterion" : "criteria"\} left for \{target\.displayName\}/);
+  // The whole-evaluation count still guards the submit, and points at the
+  // people it belongs to rather than repeating the per-person line.
+  assert.match(evaluate, /still empty, on other/);
+});
+
 test("nothing is filled in for anybody, and nothing incomplete can be sent", async () => {
   const evaluate = await source("app/components/evaluate.tsx");
   const page = await source("app/page.tsx");
