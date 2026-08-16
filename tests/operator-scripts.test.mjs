@@ -379,7 +379,7 @@ test("opening asks for an event before it asks about the roster", async () => {
   const evaluate = await source("app/components/evaluate.tsx");
   // The server refuses anyway; asking here means the answer arrives before the
   // roster is confirmed rather than after.
-  assert.match(evaluate, /if \(control\.id === "open" && !\(selectedEvent \|\| currentEventId\)\)/);
+  assert.match(evaluate, /if \(control\.next === "open" && !\(selectedEvent \|\| currentEventId\)\)/);
   assert.match(evaluate, /setNeedsEvent\(true\);\s*\n\s*return;/);
   assert.match(evaluate, /Choose an evaluation event and press Use event before opening/);
 });
@@ -503,4 +503,71 @@ test("the phone bar is anchored to a real safe area, not one the page never aske
   // Covering the notch means the sides need the larger of design and cutout.
   assert.match(css, /max\(16px, env\(safe-area-inset-left\)\)/);
   assert.match(css, /max\(12px, env\(safe-area-inset-left\)\)/);
+});
+
+test("a leader answering their own evaluation is not handed the group controls", async () => {
+  const page = await source("app/page.tsx");
+
+  // Open/pause/close, the invite code, and roster changes used to sit directly
+  // above the score sheet. A leader scoring their own group is answering as a
+  // member, so the sheet is all they get until they ask for the rest.
+  assert.match(page, /showLeaderPanel = leadsActiveGroup && \(groupView !== "score" \|\| managing\)/);
+  assert.match(page, /\{showLeaderPanel \? \(\s*<LeaderPanel/);
+  assert.match(page, /leadsActiveGroup && groupView === "score" \? \(/);
+  assert.match(page, /\{managing \? "Hide group controls" : "Group controls"\}/);
+  // Hiding them outright would strand a leader who has not finished answering
+  // with no way to close their own evaluation, so it is a toggle.
+  assert.match(page, /aria-expanded=\{managing\}/);
+  assert.match(page, /setManaging\(false\)/);
+});
+
+test("a leader gets one lifecycle control, and closing says it is final", async () => {
+  const evaluate = await source("app/components/evaluate.tsx");
+  const route = await source("app/api/campaigns/[campaignId]/state/route.ts");
+
+  // Open/Pause/Close asked a leader to pick a lifecycle state. Running an
+  // evaluation is one decision made twice, so it is one button.
+  assert.match(evaluate, /const control = status === "open"/);
+  assert.match(evaluate, /label: "Close evaluation"/);
+  assert.match(evaluate, /label: "Open evaluation"/);
+  assert.doesNotMatch(evaluate, /label: "Pause"/);
+
+  // The server refuses to reopen a closed campaign, so the button admits it
+  // and asks first, and a closed evaluation offers the next event instead.
+  assert.match(route, /Select a new event instead of reopening a closed evaluation/);
+  assert.match(evaluate, /cannot be reopened/);
+  assert.match(evaluate, /Select another event above to run this group again/);
+});
+
+test("results lead with one overall average and open the criteria on demand", async () => {
+  const admin = await source("app/components/admin.tsx");
+
+  assert.match(admin, /<th scope="col">Overall average<\/th>/);
+  assert.match(admin, /const overallByTarget = targets\.flatMap/);
+  // Every ballot answers every criterion, so the criterion means share a
+  // denominator; one suppressed criterion suppresses the whole person.
+  assert.match(admin, /const suppressed = scored\.length !== rows\.length/);
+  // The ten-row-per-person grid is detail now, not the result: it opens under
+  // the person it belongs to, on both results surfaces.
+  assert.match(admin, /aria-expanded=\{open\}/);
+  assert.match(admin, /\{open \? "Hide criteria" : "Criteria"\}/);
+  assert.match(admin, /table table--nested/);
+  assert.match(admin, /person\.criteria\.map/);
+});
+
+test("both results surfaces export to a spreadsheet without a new dependency", async () => {
+  const admin = await source("app/components/admin.tsx");
+  const packageJson = JSON.parse(await source("package.json"));
+
+  // Per group, and club-wide for one event: the two things a facilitator is
+  // asked for. Each carries the criterion columns the expanded rows show.
+  assert.match(admin, /const exportGroupResults = \(\) =>/);
+  assert.match(admin, /const exportEventResults = \(\) =>/);
+  assert.match(admin, /downloadCsv\(csvFilename\(eventResults\.eventTitle, "club-wide results"\), toCsv\(rows\)\)/);
+  // Suppressed cells say so. A blank reads as "nobody scored this", which is
+  // a different fact from "this is withheld".
+  assert.match(admin, /\? "Hidden" : Number\(/);
+
+  // CSV, so no workbook writer is shipped to a browser to print averages.
+  assert.doesNotMatch(Object.keys(packageJson.dependencies).join(" "), /xlsx|exceljs|sheetjs/i);
 });
