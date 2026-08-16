@@ -181,63 +181,82 @@ export function RosterPanel({
 }
 
 /**
- * Names the leader added before these people signed in, offered to whoever
- * just arrived.
+ * Asks whoever just arrived which of the waiting names is theirs.
  *
- * Nobody is asked for their name twice. A new member types it once on the way
- * in; if it matches a name waiting here, the claim happens without asking. It
- * is only when the typed name and the roster disagree -- a nickname, a middle
- * initial, a marriage -- that there is a question worth putting to them, and
- * picking an answer renames the profile to match, because the roster name is
- * the one everybody else is already scoring.
+ * An exact match used to be claimed silently, which was tidy and wrong: the
+ * person never learned that a place on the roster was already being scored on
+ * their behalf, and a wrong guess was invisible until somebody noticed the
+ * duplicate. It asks instead, with the likely answer marked, and takes no for
+ * an answer.
  */
-export function ClaimNamePanel({
+export function ClaimNameDialog({
+  groupName,
   placeholders,
+  likelyId,
   busy,
   onClaim,
   onDecline,
 }: {
+  groupName: string;
   placeholders: readonly CommitteeMemberWithId[];
+  likelyId: string | null;
   busy: boolean;
   onClaim: (memberId: string) => void;
   onDecline: () => void;
 }) {
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !busy) onDecline();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [busy, onDecline]);
+
   return (
-    <div className="panel">
-      <div className="panel-head">
-        <div>
-          <h2>Is one of these you?</h2>
-          <p>Your leader added these names before you signed in. Picking yours takes over that
-            place on the roster, so the scores people have already given it are yours.</p>
-        </div>
-      </div>
-      <div className="roster">
-        {placeholders.map((person) => (
-          <div className="roster-row" key={person.uid}>
-            <span className="avatar" aria-hidden="true">{initials(person.displayName)}</span>
-            <strong>{person.displayName}</strong>
-            <span className="user-actions">
-              <button className="btn btn--primary btn--sm" type="button" disabled={busy} onClick={() => onClaim(person.uid)}>
-                That&apos;s me
-              </button>
-            </span>
+    <div className="dialog-backdrop" role="presentation" onMouseDown={(event) => {
+      if (event.target === event.currentTarget && !busy) onDecline();
+    }}>
+      <div className="dialog" role="dialog" aria-modal="true" aria-labelledby="claim-name-title" aria-describedby="claim-name-description">
+        <div className="dialog-head">
+          <div>
+            <h2 id="claim-name-title">Which one are you?</h2>
+            <p id="claim-name-description">
+              {groupName} was set up before you signed in, and these names are waiting to be
+              claimed. Taking yours means the scores people give it are yours.
+            </p>
           </div>
-        ))}
-      </div>
-      <div className="panel-body">
-        <button className="btn btn--ghost btn--sm" type="button" disabled={busy} onClick={onDecline}>
-          None of these — I joined with my own name
-        </button>
+        </div>
+        <div className="dialog-body">
+          <div className="roster">
+            {placeholders.map((person) => (
+              <div className="roster-row" key={person.uid}>
+                <span className="avatar" aria-hidden="true">{initials(person.displayName)}</span>
+                <strong>{person.displayName}</strong>
+                {person.uid === likelyId ? <span className="chip chip--accent">Looks like you</span> : null}
+                <span className="user-actions">
+                  <button
+                    className={person.uid === likelyId ? "btn btn--primary btn--sm" : "btn btn--sm"}
+                    type="button"
+                    disabled={busy}
+                    onClick={() => onClaim(person.uid)}
+                  >
+                    That&apos;s me
+                  </button>
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+        <div className="dialog-foot">
+          <button className="btn" type="button" disabled={busy} onClick={onDecline}>
+            I&apos;m not on this list
+          </button>
+        </div>
       </div>
     </div>
   );
 }
 
-/**
- * Adding somebody who has not signed in. The roster stops waiting on the
- * slowest account, and the person still has to claim their own row before
- * they can score anybody.
- */
 export function AddPlaceholderForm({ busy, onAdd }: { busy: boolean; onAdd: (displayName: string) => void }) {
   const [name, setName] = useState("");
   return (

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "
 import { AccessView, JoinGroupDialog, NameYourselfView, RestoringView, ShareInviteDialog } from "./components/access";
 import { AdminConsole, type AdminResults } from "./components/admin";
 import {
-  ClaimNamePanel,
+  ClaimNameDialog,
   DonePanel,
   EvaluationHistoryPanel,
   GroupsDashboard,
@@ -190,7 +190,8 @@ export default function Home() {
   const [leaderInvite, setLeaderInvite] = useState<GroupInvite | null>(null);
   const [groupOwnerUid, setGroupOwnerUid] = useState<string | null>(null);
   const [managing, setManaging] = useState(false);
-  const [claimDeclined, setClaimDeclined] = useState(false);
+  const [claimPromptOpen, setClaimPromptOpen] = useState(false);
+  const [likelyPlaceholderId, setLikelyPlaceholderId] = useState<string | null>(null);
   // A campaign can open or close purely because time passed. Re-render on a
   // slow tick so a page left open does not keep showing a stale window.
   const [, setClockTick] = useState(0);
@@ -453,7 +454,8 @@ export default function Home() {
     setCodeCopied(false);
     setInviteCopied(false);
     setManaging(false);
-    setClaimDeclined(false);
+    setClaimPromptOpen(false);
+    setLikelyPlaceholderId(null);
     setHistory([]);
     void loadHistory(groupId, current);
     try {
@@ -512,25 +514,22 @@ export default function Home() {
       if (!current()) return;
       setMembers(roster);
 
-      // Nobody is asked for their name twice. Somebody who typed exactly the
-      // name their leader was holding for them is claimed here, silently, and
-      // never sees the question. Only an exact, single match qualifies: two
-      // people called the same thing is precisely when a person, not a string
-      // comparison, should decide.
+      // Whoever just arrived is asked which waiting name is theirs. It used
+      // to be claimed for them whenever their typed name matched exactly,
+      // which meant they never learned a place on the roster was already
+      // being scored on their behalf. The match is still worked out -- it is
+      // marked in the prompt as the likely answer -- but taken by them.
       const myName = displayNameRef.current.trim().toLowerCase();
-      const mine = roster.filter((member) => member.placeholder &&
-        member.displayName.trim().toLowerCase() === myName);
+      const unclaimed = roster.filter((member) => member.placeholder);
       const alreadyClaimed = roster.some((item) =>
         item.uid === uid && typeof item.claimedPlaceholderId === "string");
-      if (myName && mine.length === 1 && !alreadyClaimed) {
-        try {
-          await claimPlaceholderMember(groupId, mine[0].uid, { displayName: displayNameRef.current });
-          if (!current()) return;
-          setMembers(await listGroupMembers(groupId));
-        } catch {
-          // The panel below still offers the choice by hand.
-        }
+      const exact = unclaimed.filter((member) =>
+        member.displayName.trim().toLowerCase() === myName);
+      if (current()) {
+        setLikelyPlaceholderId(exact.length === 1 ? exact[0].uid : null);
+        setClaimPromptOpen(unclaimed.length > 0 && !alreadyClaimed);
       }
+
       // committees/{groupId}.ownerUid is the same field the server checks, so
       // the panel appears exactly when the routes would accept the action. The
       // membership hint can be stale after a migration or a re-join.
@@ -714,9 +713,7 @@ export default function Home() {
    * Names the leader added before this person signed in, minus any they have
    * already taken. Their own row is what says they are done here.
    */
-  const unclaimedNames = claimDeclined ? [] : members.filter((member) => member.placeholder);
-  const claimedAlready = members.some((member) =>
-    member.uid === uid && typeof member.claimedPlaceholderId === "string");
+  const unclaimedNames = members.filter((member) => member.placeholder);
 
   const handleClaimName = async (memberId: string) => {
     if (!activeGroupId) return;
@@ -733,6 +730,7 @@ export default function Home() {
         setProfileName(saved.displayName);
       }
       captureAnalytics("placeholder_claimed");
+      setClaimPromptOpen(false);
       setMemberships(await listMyGroups());
       await openGroup(activeGroupId);
     } catch (error) {
@@ -1235,19 +1233,6 @@ export default function Home() {
               {/* Submitting ends the scoring, not the membership. The
                   confirmation is a panel here rather than a page of its own,
                   so the roster and the event history stay reachable. */}
-              {/* Only when there is a question worth asking: names are waiting
-                  and this person has not taken one. A member whose typed name
-                  matched a waiting one was claimed on the way in and never
-                  sees this. */}
-              {unclaimedNames.length > 0 && !claimedAlready && !leadsActiveGroup ? (
-                <ClaimNamePanel
-                  placeholders={unclaimedNames}
-                  busy={leaderBusy}
-                  onClaim={(memberId) => void handleClaimName(memberId)}
-                  onDecline={() => setClaimDeclined(true)}
-                />
-              ) : null}
-
               {groupView === "done" ? (
                 <>
                   <DonePanel />
@@ -1338,6 +1323,19 @@ export default function Home() {
           onClose={() => setJoinOpen(false)}
           onJoin={(values) => void handleJoin(values)}
           onCreate={(values) => void handleCreateGroup(values)}
+        />
+      ) : null}
+
+      {/* Asked as soon as somebody lands in a group that was set up before
+          they signed in, rather than sitting in the page behind the sheet. */}
+      {claimPromptOpen && unclaimedNames.length > 0 ? (
+        <ClaimNameDialog
+          groupName={activeMembership?.groupName ?? "This group"}
+          placeholders={unclaimedNames}
+          likelyId={likelyPlaceholderId}
+          busy={leaderBusy}
+          onClaim={(memberId) => void handleClaimName(memberId)}
+          onDecline={() => setClaimPromptOpen(false)}
         />
       ) : null}
 
