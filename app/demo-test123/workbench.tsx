@@ -61,6 +61,7 @@ export function DemoWorkbench() {
   const [history, setHistory] = useState<MemberEvaluationHistoryEntry[]>(sampleHistory);
   const [inviteCopied, setInviteCopied] = useState(false);
   const [codeCopied, setCodeCopied] = useState(false);
+  const [isPublic, setIsPublic] = useState(false);
 
   const campaign = { ...sampleCampaign, status, manualOverride: status === "open" ? null : status };
   const campaignState = effectiveCampaignStatus(campaign);
@@ -220,8 +221,8 @@ export function DemoWorkbench() {
                   codeCopied={codeCopied}
                   onRenameGroup={() => undefined}
                   onSelectEvent={() => undefined}
-                  isPublic={false}
-                  onSetVisibility={() => undefined}
+                  isPublic={isPublic}
+                  onSetVisibility={(visibility) => setIsPublic(visibility === "public")}
                 />
               ) : null}
 
