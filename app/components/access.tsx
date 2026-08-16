@@ -26,6 +26,20 @@ function isInAppBrowser(): boolean {
   return IN_APP_AGENTS.test(navigator.userAgent);
 }
 
+/**
+ * The in-app browsers that actually break sign-in.
+ *
+ * Messenger on Android runs a WebView with partitioned storage, which is
+ * where "missing initial state" comes from. The same app on iOS is fine --
+ * reported working, and consistent with iOS in-app browsers keeping the
+ * storage Google needs. Warning both would tell half of them their sign-in
+ * is broken while they are completing it.
+ */
+function blocksGoogleSignIn(): boolean {
+  if (typeof navigator === "undefined") return false;
+  return IN_APP_AGENTS.test(navigator.userAgent) && /Android/i.test(navigator.userAgent);
+}
+
 export function AccessView({
   onGoogle,
   busy,
@@ -36,6 +50,16 @@ export function AccessView({
   error: string;
 }) {
   const inApp = useSyncExternalStore(subscribeNothing, isInAppBrowser, () => false);
+  const blocked = useSyncExternalStore(subscribeNothing, blocksGoogleSignIn, () => false);
+  const [copied, setCopied] = useState(false);
+  const copyLink = () => {
+    // Pasting the address into a real browser is the whole escape route, and
+    // an in-app browser's address bar is usually not selectable.
+    void navigator.clipboard.writeText(window.location.href).then(
+      () => setCopied(true),
+      () => setCopied(false),
+    );
+  };
 
   return (
     <main className="access" id="main-content">
@@ -62,6 +86,26 @@ export function AccessView({
                 <> Tap the ⋯ menu and choose &ldquo;Open in browser&rdquo;, then sign in there.</>
               ) : null}
             </p>
+          ) : null}
+          {/* Said before the attempt, not after it.
+              When this fails in Messenger, it fails on Google's own handler
+              page -- "missing initial state", at a firebaseapp.com address --
+              and by then the person is on a screen this app does not own and
+              cannot explain anything on. The warning has to arrive while they
+              are still here.
+              It does not block the attempt: these browsers do sometimes
+              complete sign-in, and refusing to try would be its own wrong
+              answer. It offers the way out instead. */}
+          {blocked ? (
+            <div className="notice notice--warn" role="status" style={{ marginTop: 18 }}>
+              <p>
+                This is an in-app browser, which usually blocks Google sign-in. Open this page in
+                your own browser: tap ⋯ and choose &ldquo;Open in browser&rdquo;.
+              </p>
+              <button className="btn btn--sm" type="button" style={{ marginTop: 10 }} onClick={copyLink}>
+                {copied ? "Link copied" : "Copy link"}
+              </button>
+            </div>
           ) : null}
           <button className="google-btn" type="button" onClick={onGoogle} disabled={busy}>
             <Image src="/brand/google-g-logo.png" alt="" width={18} height={18} />
@@ -196,13 +240,14 @@ export function JoinGroupDialog({
   error: string;
   onClose: () => void;
   onJoin: (values: { fullName: string; joinCode: string }) => void;
-  onCreate: (values: { fullName: string; groupName: string }) => void;
+  onCreate: (values: { fullName: string; groupName: string; visibility: "public" | "code" }) => void;
 }) {
   const [mode, setMode] = useState<"join" | "create">("join");
   const [fullName, setFullName] = useState("");
   const [joinCode, setJoinCode] = useState(initialJoinCode);
   const [usingInvite, setUsingInvite] = useState(Boolean(initialJoinCode));
   const [groupName, setGroupName] = useState("");
+  const [publicGroup, setPublicGroup] = useState(false);
   const firstFieldRef = useRef<HTMLInputElement>(null);
   const joinCodeRef = useRef<HTMLInputElement>(null);
   const primaryActionRef = useRef<HTMLButtonElement>(null);
@@ -224,7 +269,7 @@ export function JoinGroupDialog({
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (creating) onCreate({ fullName, groupName });
+    if (creating) onCreate({ fullName, groupName, visibility: publicGroup ? "public" : "code" });
     else onJoin({ fullName, joinCode });
   };
 
@@ -263,18 +308,32 @@ export function JoinGroupDialog({
               </label>
             ) : null}
             {creating ? (
-              <label className="field">
-                <span>Group name</span>
-                <input
-                  ref={firstFieldRef}
-                  className="input"
-                  required
-                  maxLength={120}
-                  value={groupName}
-                  onChange={(event) => setGroupName(event.target.value)}
-                  placeholder="Research and Development Committee"
-                />
-              </label>
+              <>
+                <label className="field">
+                  <span>Group name</span>
+                  <input
+                    ref={firstFieldRef}
+                    className="input"
+                    required
+                    maxLength={120}
+                    value={groupName}
+                    onChange={(event) => setGroupName(event.target.value)}
+                    placeholder="Research and Development Committee"
+                  />
+                </label>
+                {/* A code is a private invitation; public is a noticeboard.
+                    The code still exists either way -- this only decides
+                    whether people can find the group without being sent
+                    one. */}
+                <label className="check-inline" style={{ marginTop: 12 }}>
+                  <input
+                    type="checkbox"
+                    checked={publicGroup}
+                    onChange={(event) => setPublicGroup(event.target.checked)}
+                  />
+                  <span>Let anyone find and join this group, without a code.</span>
+                </label>
+              </>
             ) : inviteReady ? (
               <div className="invite-ready" role="status">
                 <span className="invite-ready-mark" aria-hidden="true"><Icon name="link" size={18} /></span>

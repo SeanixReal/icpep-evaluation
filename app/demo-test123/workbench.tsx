@@ -120,9 +120,12 @@ export function DemoWorkbench() {
           {view === "dashboard" ? (
             <GroupsDashboard
               groups={sampleMemberships}
+              publicGroups={[{ id: "demo-open", name: "Membership Committee", memberCount: 12 }]}
+              joiningId=""
               error=""
               onOpen={() => setView("group")}
               onJoin={() => undefined}
+              onJoinPublic={() => undefined}
             />
           ) : view === "admin" ? (
             <AdminConsole
@@ -217,6 +220,8 @@ export function DemoWorkbench() {
                   codeCopied={codeCopied}
                   onRenameGroup={() => undefined}
                   onSelectEvent={() => undefined}
+                  isPublic={false}
+                  onSetVisibility={() => undefined}
                 />
               ) : null}
 

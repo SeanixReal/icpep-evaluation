@@ -434,11 +434,19 @@ test("an in-app browser is warned by a failure, not by a prediction", async () =
   // which surfaces as "missing initial state". That block was never
   // universal, so announcing it up front turned people away from a sign-in
   // that would have worked.
-  assert.doesNotMatch(access, /in-app browser, which blocks Google sign-in/);
+  // Where it does fail, it fails on Google's own handler page, so nothing
+  // this app renders afterwards is ever seen: the warning has to arrive
+  // before the attempt.
+  assert.match(access, /usually blocks Google sign-in/);
+  assert.match(access, /Copy link/);
+  // Only where it actually breaks. Messenger on Android partitions the
+  // storage Google needs; the same app on iOS completes sign-in, and warning
+  // both tells half of them their sign-in is broken while it is working.
+  assert.match(access, /IN_APP_AGENTS\.test\(navigator\.userAgent\) && \/Android\/i\.test\(navigator\.userAgent\)/);
+  // The attempt is still offered: these browsers do sometimes get through.
+  assert.doesNotMatch(access, /disabled=\{busy \|\| blocked\}/);
   assert.match(page, /missing initial state/);
   assert.match(page, /This browser blocked Google sign-in/);
-  // The detection survives, to word the error once an attempt has failed.
-  assert.match(access, /IN_APP_AGENTS/);
   assert.match(access, /Open in browser/);
   // Client-only fact, so the server snapshot is false rather than a mismatch.
   assert.match(access, /useSyncExternalStore\(subscribeNothing, isInAppBrowser, \(\) => false\)/);
@@ -825,7 +833,9 @@ test("a roster can hold people who have not signed in, without giving anyone a s
   // being scored at all. An ordinary member who joined as themselves is not
   // interrupted because somebody else's name is still unclaimed.
   assert.match(page, /setClaimPromptOpen\(unclaimed\.length > 0 && !alreadyClaimed &&/);
-  assert.match(page, /\(exact\.length > 0 \|\| arrivedAfterFreeze\)/);
+  assert.match(page, /\(arrivedJustNow \|\| exact\.length > 0 \|\| arrivedAfterFreeze\)/);
+  // Arriving is itself the moment to ask, whatever they typed.
+  assert.match(page, /justJoined\.current = true;/);
   assert.match(page, /const arrivedAfterFreeze = frozenAt != null && \(joinedAt == null \|\| joinedAt > frozenAt\)/);
   assert.match(page, /setLikelyPlaceholderId\(exact\.length === 1 \? exact\[0\]\.uid : null\)/);
   assert.match(page, /displayName: displayNameRef\.current/);
@@ -842,7 +852,7 @@ test("an administrator builds a group they are not in", async () => {
 
   // Creating a group from the console must not put the administrator on the
   // roster their members are about to be scored on.
-  assert.match(page, /createGroup\(\{ name, join: false \}\)/);
+  assert.match(page, /createGroup\(\{ name, join: false, visibility \}\)/);
   assert.match(route, /const wantsJoin = body\.join === undefined \? true : body\.join === true/);
 
   // The roster can be filled before anybody signs in, and each name is
@@ -895,4 +905,42 @@ test("club-wide people can be put in the order they are scored", async () => {
   assert.match(route, /new Set\(ids\)\.size !== ids\.length/);
   assert.match(route, /The club-wide list changed\. Reload and try again\./);
   assert.match(admin, /Move \$\{person\.displayName\} earlier/);
+});
+
+test("a public group is findable and joinable without a code", async () => {
+  const join = await source("app/api/groups/join/route.ts");
+  const list = await source("app/api/groups/public/route.ts");
+  const create = await source("app/api/groups/route.ts");
+  const evaluate = await source("app/components/evaluate.tsx");
+
+  // The group has to say it is public. An id on its own opens nothing, or
+  // guessing one would be a way into any group in the project.
+  assert.match(join, /if \(!joinCode && committee\.visibility !== "public"\) badRequest\(\);/);
+  assert.match(join, /if \(!joinCode && !publicGroupId\) badRequest\(\);/);
+  // A code join is untouched: still resolved through joinCodes, still checked
+  // for being active and unexpired.
+  assert.match(join, /isActiveJoinCode\(\{ \.\.\.joinCodeData, id: joinCode \}\)/);
+
+  // The list says only what somebody needs to choose: name and size. Groups
+  // that are not public are not in it at all.
+  assert.match(list, /\.where\("visibility", "==", "public"\)/);
+  assert.match(list, /\.where\("active", "==", true\)/);
+  assert.doesNotMatch(list, /ownerUid|campaignId|members\/\$\{/);
+
+  assert.match(create, /const visibility = body\.visibility === "public" \? "public" : "code"/);
+  assert.match(evaluate, /Groups you can join/);
+});
+
+test("a group can be listed or taken back to its code, by its leader", async () => {
+  const route = await source("app/api/groups/[groupId]/visibility/route.ts");
+  const evaluate = await source("app/components/evaluate.tsx");
+  const page = await source("app/page.tsx");
+
+  // The same authority that opens the evaluation and hands out the code.
+  assert.match(route, /requireAdminOrGroupOwner\(token, groupSnapshot\.data\(\)\?\.ownerUid\)/);
+  assert.match(route, /body\.visibility !== "public" && body\.visibility !== "code"/);
+  // The code is untouched either way: this decides listing, not access.
+  assert.doesNotMatch(route, /joinCodes|generateJoinCode/);
+  assert.match(evaluate, /\{isPublic \? "Listed for everyone" : "Code only"\}/);
+  assert.match(page, /setGroupIsPublic\(group\?\.visibility === "public"\)/);
 });

@@ -35,14 +35,21 @@ export function statusChip(status: CampaignStatus): { label: string; className: 
 
 export function GroupsDashboard({
   groups,
+  publicGroups,
+  joiningId,
   error,
   onOpen,
   onJoin,
+  onJoinPublic,
 }: {
   groups: readonly GroupMembershipWithId[];
+  /** Groups anybody may join, minus the ones they are already in. */
+  publicGroups: readonly { id: string; name: string; memberCount: number }[];
+  joiningId: string;
   error: string;
   onOpen: (groupId: string) => void;
   onJoin: () => void;
+  onJoinPublic: (groupId: string) => void;
 }) {
   return (
     <>
@@ -80,6 +87,42 @@ export function GroupsDashboard({
           ))}
         </div>
       )}
+
+      {/* Groups that need no code. Listing them is the point: a chapter-wide
+          group nobody can find is a code group with extra steps. */}
+      {publicGroups.length > 0 ? (
+        <div className="panel" style={{ marginTop: 16 }}>
+          <div className="panel-head">
+            <div>
+              <h2>Groups you can join</h2>
+            </div>
+            <span className="chip">{publicGroups.length}</span>
+          </div>
+          {/* Shaped like the cards above, because it is the same kind of
+              thing: a group, its size, and the one action available on it.
+              A roster row put the name, a chip and a button in one line and
+              the name -- the only part anybody reads -- lost. */}
+          <div className="panel-body join-list">
+            {publicGroups.map((group) => (
+              <div className="join-card" key={group.id}>
+                <span className="group-card-mark" aria-hidden="true">{group.name.slice(0, 1).toUpperCase()}</span>
+                <span className="join-card-body">
+                  <strong>{group.name}</strong>
+                  <span>{group.memberCount} {group.memberCount === 1 ? "person" : "people"}</span>
+                </span>
+                <button
+                  className="btn btn--sm"
+                  type="button"
+                  disabled={Boolean(joiningId)}
+                  onClick={() => onJoinPublic(group.id)}
+                >
+                  {joiningId === group.id ? "Joining…" : "Join"}
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : null}
     </>
   );
 }
@@ -472,6 +515,8 @@ export function LeaderPanel({
   codeCopied,
   onRenameGroup,
   onSelectEvent,
+  isPublic,
+  onSetVisibility,
 }: {
   groupName: string;
   events: readonly EventRecord[];
@@ -491,6 +536,8 @@ export function LeaderPanel({
   codeCopied: boolean;
   onRenameGroup: (name: string) => void;
   onSelectEvent: (eventId: string) => void;
+  isPublic: boolean;
+  onSetVisibility: (visibility: "public" | "code") => void;
 }) {
   const [confirmingRoster, setConfirmingRoster] = useState(false);
   const [needsEvent, setNeedsEvent] = useState(false);
@@ -520,7 +567,10 @@ export function LeaderPanel({
           <h2>You lead this group</h2>
           <p>{frozen ? "The roster is locked for this event." : "Opening locks the roster as it stands."}</p>
         </div>
-        <span className="chip chip--accent">Leader</span>
+        <div className="page-actions">
+          <InlineRename label="Group name" value={groupName} busy={busy} onRename={onRenameGroup} />
+          <span className="chip chip--accent">Leader</span>
+        </div>
       </div>
       {joinCode ? (
         <div className="panel-body" style={{ borderBottom: "1px solid var(--line)" }}>
@@ -538,6 +588,19 @@ export function LeaderPanel({
               <Icon name={joinCodeActive ? "lock" : "plus"} size={14} />
               {joinCodeActive ? "Stop new joins" : "Reopen joining"}
             </button>
+            {/* Listed or not. The code above works either way, so this is
+                about whether people who were never sent it can find the
+                group at all. */}
+            <button
+              className="btn"
+              type="button"
+              disabled={busy}
+              aria-pressed={isPublic}
+              onClick={() => onSetVisibility(isPublic ? "code" : "public")}
+            >
+              <Icon name={isPublic ? "group" : "link"} size={14} />
+              {isPublic ? "Listed for everyone" : "Code only"}
+            </button>
             <span style={{ color: "var(--muted)", fontSize: "0.8125rem" }}>
               {joined} {joined === 1 ? "person has" : "people have"} joined
             </span>
@@ -549,9 +612,6 @@ export function LeaderPanel({
           ) : null}
         </div>
       ) : null}
-      <div className="panel-body panel-body--compact">
-        <InlineRename label="Group name" value={groupName} busy={busy} onRename={onRenameGroup} />
-      </div>
       <div className="panel-body" style={{ borderBottom: "1px solid var(--line)" }}>
         <form className="inline-form" onSubmit={(event) => {
           event.preventDefault();
@@ -581,12 +641,14 @@ export function LeaderPanel({
           </p>
         </div>
       ) : (
-        // One control does not want the three-across track the trio used: an
-        // auto-fit grid stretches a lone button the full width of the panel,
-        // which reads as a banner rather than something to press.
-        <div className="admin-grid admin-grid--single">
+        // The action and the sentence explaining it, on one line that uses the
+        // width. As a lone card it sat in a 340px box with the rest of the
+        // panel empty beside it, which read as an unfinished row rather than
+        // the thing this panel is for.
+        <div className="panel-foot">
+          <p>{control.note}</p>
           <button
-            className="state-btn"
+            className="btn btn--primary"
             type="button"
             disabled={busy}
             onClick={() => {
@@ -606,8 +668,7 @@ export function LeaderPanel({
               else onStateChange("open");
             }}
           >
-            <strong>{control.label}</strong>
-            <small>{control.note}</small>
+            {control.label}
           </button>
         </div>
       )}
@@ -700,8 +761,17 @@ export function ScoreSheet({
     // computed here landed on a width that no longer existed and the first
     // person stayed pinned to the left edge.
     const frame = requestAnimationFrame(() => {
-      const left = current.offsetLeft - (strip.clientWidth - current.offsetWidth) / 2;
-      strip.scrollTo({ left, behavior: settled.current ? "smooth" : "auto" });
+      // Measured from where the two boxes actually are, not from offsetLeft.
+      // offsetLeft is relative to the nearest positioned ancestor rather than
+      // the scroll container, so on a desktop -- where the sidebar and the
+      // page margin push the panel across -- it carried an offset that had
+      // nothing to do with this strip, and the active person ended up a third
+      // of a screen off and out of sight. A phone hid the bug: with the
+      // sidebar off-canvas that offset was zero.
+      const box = strip.getBoundingClientRect();
+      const item = current.getBoundingClientRect();
+      const delta = (item.left + item.width / 2) - (box.left + box.width / 2);
+      strip.scrollBy({ left: delta, behavior: settled.current ? "smooth" : "auto" });
       settled.current = true;
     });
     return () => cancelAnimationFrame(frame);

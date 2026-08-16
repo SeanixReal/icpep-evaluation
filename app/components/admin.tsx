@@ -358,7 +358,7 @@ export function AdminConsole({
   busy: boolean;
   error: string;
   onSelectGroup: (groupId: string) => void;
-  onCreateGroup: (name: string) => void;
+  onCreateGroup: (name: string, visibility: "public" | "code") => void;
   onStateChange: (state: "open" | "paused" | "closed", rosterMemberIds?: readonly string[]) => void;
   onAddGlobalTarget: (input: { displayName: string; title: string; email?: string }) => void;
   onToggleGlobalTarget: (targetId: string, active: boolean) => void;
@@ -380,6 +380,7 @@ export function AdminConsole({
   onArchiveGroup: (groupId: string, archived: boolean) => void;
 }) {
   const [groupName, setGroupName] = useState("");
+  const [publicGroup, setPublicGroup] = useState(false);
   const [personName, setPersonName] = useState("");
   const [personTitle, setPersonTitle] = useState("");
   const [personEmail, setPersonEmail] = useState("");
@@ -532,8 +533,9 @@ export function AdminConsole({
   const submitGroup = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!groupName.trim()) return;
-    onCreateGroup(groupName);
+    onCreateGroup(groupName, publicGroup ? "public" : "code");
     setGroupName("");
+    setPublicGroup(false);
   };
 
   const submitPerson = (event: FormEvent<HTMLFormElement>) => {
@@ -876,6 +878,17 @@ export function AdminConsole({
               <Icon name="plus" size={16} />
               Create group
             </button>
+            {/* An administrator sets a group up for other people; they are
+                never joined to it. This only decides whether members can find
+                it without being sent the code. */}
+            <label className="check-inline" style={{ flex: "1 1 100%" }}>
+              <input
+                type="checkbox"
+                checked={publicGroup}
+                onChange={(event) => setPublicGroup(event.target.checked)}
+              />
+              <span>Let anyone find and join this group, without a code.</span>
+            </label>
           </form>
         </div>
       </div>
@@ -918,9 +931,10 @@ export function AdminConsole({
                 </p>
               </div>
             ) : (
-              <div className="admin-grid admin-grid--single">
+              <div className="panel-foot">
+                <p>{lifecycleControl(campaignState).note}</p>
                 <button
-                  className="state-btn"
+                  className="btn btn--primary"
                   type="button"
                   disabled={busy}
                   onClick={() => {
@@ -934,8 +948,7 @@ export function AdminConsole({
                     else onStateChange("open");
                   }}
                 >
-                  <strong>{lifecycleControl(campaignState).label}</strong>
-                  <small>{lifecycleControl(campaignState).note}</small>
+                  {lifecycleControl(campaignState).label}
                 </button>
               </div>
             )}

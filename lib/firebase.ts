@@ -302,6 +302,26 @@ export async function joinAnotherGroup(joinCode: string): Promise<JoinGroupResul
   return authenticatedJsonRequest<JoinGroupResult>("/api/groups/join", { joinCode: code });
 }
 
+export interface PublicGroup {
+  id: string;
+  name: string;
+  memberCount: number;
+}
+
+/** Groups anybody signed in may join, no code needed. */
+export async function listPublicGroups(): Promise<PublicGroup[]> {
+  requireCurrentUser();
+  const result = await authenticatedJsonRequest<{ groups: PublicGroup[] }>("/api/groups/public");
+  return result.groups ?? [];
+}
+
+/** Join a public group from the list, without a code to type. */
+export async function joinPublicGroup(groupId: string): Promise<JoinGroupResult> {
+  requireCurrentUser();
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(groupId)) throw new Error("A valid group is required.");
+  return authenticatedJsonRequest<JoinGroupResult>("/api/groups/join", { groupId });
+}
+
 /** The groups the signed-in member belongs to, newest join last. */
 export async function listMyGroups(): Promise<GroupMembershipWithId[]> {
   const user = currentUser();
@@ -776,6 +796,24 @@ export async function removePlaceholderMember(groupId: string, memberId: string)
   );
 }
 
+/**
+ * List a group for everybody, or take it back to its code. The code itself is
+ * untouched and keeps working either way; this only decides whether people
+ * outside the group can find it.
+ */
+export async function setGroupVisibility(
+  groupId: string,
+  visibility: "public" | "code",
+): Promise<void> {
+  requireCurrentUser();
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(groupId)) throw new Error("A valid group ID is required.");
+  await authenticatedJsonRequest(
+    `/api/groups/${encodeURIComponent(groupId)}/visibility`,
+    { visibility },
+    { method: "PATCH" },
+  );
+}
+
 /** Stop or resume new joins once the roster is complete. */
 export async function setGroupInviteActive(groupId: string, active: boolean): Promise<GroupInvite> {
   requireCurrentUser();
@@ -820,6 +858,8 @@ export interface CreatedGroup {
  */
 export async function createGroup(input: {
   name: string;
+  /** "public" lists it for everybody to join; the default keeps it code-only. */
+  visibility?: "public" | "code";
   /** Required only on the very first group, when no profile exists yet. */
   displayName?: string;
   joinCode?: string;
@@ -835,6 +875,7 @@ export async function createGroup(input: {
     ...(input.joinCode ? { joinCode: normalizeJoinCode(input.joinCode) } : {}),
     ...(input.endsAt ? { endsAt: input.endsAt } : {}),
     ...(input.join === undefined ? {} : { join: input.join }),
+    ...(input.visibility ? { visibility: input.visibility } : {}),
   });
 }
 

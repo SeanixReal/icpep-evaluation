@@ -32,6 +32,12 @@ export interface CommitteeRecord {
   id: string;
   name: string;
   active: boolean;
+  /**
+   * "public" lists the group to everybody signed in and lets them join from
+   * that list; "code" (the default, and what an absent value means) keeps the
+   * invite code as the only way in.
+   */
+  visibility?: "public" | "code";
   /** The currently selected event campaign for this reusable group. */
   campaignId?: string;
   currentEventId?: string;
