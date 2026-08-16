@@ -588,7 +588,7 @@ export function ScoreSheet({
         </div>
 
         <table className="table score-table">
-          <caption className="sr-only">Scores for {target.displayName}. Every score starts at 10.</caption>
+          <caption className="sr-only">Scores for {target.displayName}. Every score starts at {DEFAULT_SCORE}.</caption>
           <thead>
             <tr>
               <th scope="col">#</th>
@@ -866,7 +866,7 @@ export function ReviewPanel({
       <div className="page-head">
         <div>
           <h1>Check your scores</h1>
-          <p>You changed {changed.size} of {targets.length * criteria.length}. The rest are 10.</p>
+          <p>You changed {changed.size} of {targets.length * criteria.length}. The rest are {DEFAULT_SCORE}.</p>
         </div>
       </div>
       {error ? <p className="notice notice--error" role="alert">{error}</p> : null}
