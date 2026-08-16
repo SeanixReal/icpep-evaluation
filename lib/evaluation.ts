@@ -64,8 +64,37 @@ export function toMillis(value: TimestampLike): number | null {
   return null;
 }
 
+/**
+ * Capitalisation somebody typed in a hurry, tidied without being flattened.
+ *
+ * A name reaches every roster, score sheet and result, so "sean", "SEAN" and
+ * "SeAn" should not each become a different person on the page. Each word is
+ * title-cased -- unless it is a spelling only a person would have chosen.
+ *
+ * What survives untouched: Mc and Mac before a capital (McDonald, MacArthur),
+ * O' and D' (O'Brien), anything hyphenated (Anne-Marie), and roman-numeral
+ * suffixes (III). Everything else is one capital and the rest lower, which is
+ * what fixes SeAn without inventing rules for names it cannot know.
+ *
+ * Particles are deliberately left alone rather than lowercased: "Dela Cruz"
+ * is how it is written here, and "dela Cruz" would be a correction nobody
+ * asked for.
+ */
+const PRESERVED_NAME_WORD = /^(?:Ma?c[A-Z]|[OD]'[A-Z]|[IVX]+$)|[-'’]/u;
+
+export function normaliseNameCasing(value: string): string {
+  return value
+    .split(" ")
+    .map((word) => {
+      if (!word) return word;
+      if (PRESERVED_NAME_WORD.test(word)) return word;
+      return word[0].toLocaleUpperCase() + word.slice(1).toLocaleLowerCase();
+    })
+    .join(" ");
+}
+
 export function normalizeFullName(value: string): string {
-  return value.trim().replace(/\s+/g, " ");
+  return normaliseNameCasing(value.trim().replace(/\s+/g, " "));
 }
 
 export function normalizeEmail(value: string): string {
@@ -150,8 +179,12 @@ export function effectiveCampaignStatus(
   const current = toMillis(now);
   const start = toMillis(window.startsAt);
   const end = toMillis(window.endsAt);
-  // Every non-archived lifecycle state obeys the response deadline. This also
-  // repairs legacy paused/draft records that were left behind after closing.
+  // A draft has never been opened, so a deadline that has passed says nothing
+  // about it. Reading it as closed told a group its evaluation was over
+  // before the leader had started it, and hid the controls to do so.
+  if (window.status === "draft" && window.manualOverride == null) return "draft";
+  // Every other non-archived state obeys the response deadline. This also
+  // repairs legacy paused records that were left behind after closing.
   if (current != null && end != null && current >= end) return "closed";
   if (window.manualOverride === "paused") return "paused";
   if (window.manualOverride === "open") return "open";

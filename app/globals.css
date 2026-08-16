@@ -466,6 +466,8 @@ p { margin: 0; }
 
 
 .check { display: flex; gap: 10px; align-items: flex-start; padding: 13px; border: 1px solid var(--line); border-radius: 9px; background: var(--raised); }
+.check-inline { display: flex; align-items: center; gap: 9px; font-size: 0.875rem; cursor: pointer; }
+.check-inline input { width: 18px; height: 18px; flex: 0 0 auto; accent-color: var(--accent); }
 .check input { width: 18px; height: 18px; flex: 0 0 auto; margin-top: 2px; accent-color: var(--accent); }
 .check label { font-size: 0.875rem; cursor: pointer; }
 .check small { display: block; margin-top: 2px; color: var(--muted); font-size: 0.8125rem; }

@@ -6,7 +6,6 @@ import {
   EvaluationHistoryPanel,
   GroupsDashboard,
   LeaderPanel,
-  ReviewPanel,
   RosterPanel,
   ScoreSheet,
   scoreKey,
@@ -37,7 +36,7 @@ import {
 } from "./sample";
 
 type View = "dashboard" | "group" | "admin";
-type GroupView = "roster" | "score" | "review" | "done";
+type GroupView = "roster" | "score" | "done";
 
 /**
  * The real screens, driven by invented data held in this component's state.
@@ -164,19 +163,6 @@ export function DemoWorkbench() {
               onLinkOfficer={() => undefined}
               onArchiveGroup={() => undefined}
             />
-          ) : groupView === "review" && target ? (
-            <ReviewPanel
-              targets={sampleTargets}
-              criteria={sampleCriteria}
-              answers={answers}
-              changed={changed}
-              acknowledged={acknowledged}
-              setAcknowledged={setAcknowledged}
-              onBack={() => setGroupView("score")}
-              onSubmit={submit}
-              submitting={false}
-              error=""
-            />
           ) : (
             <>
               <button className="page-back" type="button" onClick={() => setView("dashboard")}>
@@ -259,7 +245,11 @@ export function DemoWorkbench() {
                   onScoreChange={(criterionId, score) => setScore(target.id, criterionId, score)}
                   onPrevious={() => goToTarget(activeIndex - 1)}
                   onNext={() => goToTarget(activeIndex + 1)}
-                  onReview={() => setGroupView("review")}
+                  onSubmit={submit}
+                  acknowledged={acknowledged}
+                  setAcknowledged={setAcknowledged}
+                  submitting={false}
+                  submitError=""
                 />
               ) : (
                 <>
@@ -291,7 +281,6 @@ export function DemoWorkbench() {
                 </div>
                 <div className="btn-row" style={{ padding: 16 }}>
                   <button className="btn btn--sm" type="button" onClick={() => { setGroupView("score"); setStatus("open"); }}>Scoring</button>
-                  <button className="btn btn--sm" type="button" onClick={() => setGroupView("review")}>Review</button>
                   <button className="btn btn--sm" type="button" onClick={() => setGroupView("done")}>Submitted</button>
                   <button className="btn btn--sm" type="button" onClick={() => { setGroupView("roster"); setStatus("closed"); }}>Closed</button>
                 </div>

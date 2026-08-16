@@ -242,34 +242,41 @@ export function ClaimNamePanel({
 function AddPlaceholderForm({ busy, onAdd }: { busy: boolean; onAdd: (displayName: string) => void }) {
   const [name, setName] = useState("");
   return (
-    <form
-      className="inline-form"
-      onSubmit={(event) => {
-        event.preventDefault();
-        const normalized = name.trim().replace(/\s+/g, " ");
-        if (normalized.length < 2) return;
-        onAdd(normalized);
-        setName("");
-      }}
-    >
-      <label className="field">
-        <span>Add someone who hasn&apos;t signed in</span>
-        <input
-          className="input"
-          value={name}
-          onChange={(event) => setName(event.target.value)}
-          placeholder="Jamie Dela Cruz"
-          minLength={2}
-          maxLength={120}
-          required
-        />
+    <>
+      {/* The hint sits under the form, not inside the field. An inline form
+          aligns its controls to the bottom, so a hint inside the label pushed
+          the button down past the input it belongs beside. */}
+      <form
+        className="inline-form"
+        onSubmit={(event) => {
+          event.preventDefault();
+          const normalized = name.trim().replace(/\s+/g, " ");
+          if (normalized.length < 2) return;
+          onAdd(normalized);
+          setName("");
+        }}
+      >
+        <label className="field">
+          <span>Add someone who hasn&apos;t signed in</span>
+          <input
+            className="input"
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+            placeholder="Jamie Dela Cruz"
+            minLength={2}
+            maxLength={120}
+            required
+          />
+        </label>
+        <button className="btn" type="submit" disabled={busy}>
+          <Icon name="plus" size={16} />
+          Add person
+        </button>
+      </form>
+      <p className="field" style={{ marginTop: 8 }}>
         <small>They can be scored straight away, and claim this name when they sign in.</small>
-      </label>
-      <button className="btn" type="submit" disabled={busy}>
-        <Icon name="plus" size={16} />
-        Add person
-      </button>
-    </form>
+      </p>
+    </>
   );
 }
 
@@ -617,7 +624,11 @@ export function ScoreSheet({
   onScoreChange,
   onPrevious,
   onNext,
-  onReview,
+  onSubmit,
+  acknowledged,
+  setAcknowledged,
+  submitting,
+  submitError,
 }: {
   targets: readonly CampaignTarget[];
   target: CampaignTarget;
@@ -633,10 +644,16 @@ export function ScoreSheet({
   onScoreChange: (criterionId: string, score: number) => void;
   onPrevious: () => void;
   onNext: () => void;
-  onReview: () => void;
+  onSubmit: () => void;
+  acknowledged: boolean;
+  setAcknowledged: (value: boolean) => void;
+  submitting: boolean;
+  submitError: string;
 }) {
   const touchStart = useRef<number | null>(null);
   const peopleRef = useRef<HTMLDivElement>(null);
+  /** The first centring jumps; the ones after it glide. */
+  const settled = useRef(false);
   const last = targetIndex === targets.length - 1;
 
   // Keep whoever is being scored in the middle of the strip. Snap alignment
@@ -646,11 +663,17 @@ export function ScoreSheet({
     const strip = peopleRef.current;
     const current = strip?.children[targetIndex] as HTMLElement | undefined;
     if (!strip || !current) return;
-    strip.scrollTo({
-      left: current.offsetLeft - (strip.clientWidth - current.offsetWidth) / 2,
-      behavior: "smooth",
+    // After layout, not during it. On first paint the strip has not been
+    // measured yet -- fonts and the roster arrive together -- so a scroll
+    // computed here landed on a width that no longer existed and the first
+    // person stayed pinned to the left edge.
+    const frame = requestAnimationFrame(() => {
+      const left = current.offsetLeft - (strip.clientWidth - current.offsetWidth) / 2;
+      strip.scrollTo({ left, behavior: settled.current ? "smooth" : "auto" });
+      settled.current = true;
     });
-  }, [targetIndex]);
+    return () => cancelAnimationFrame(frame);
+  }, [targetIndex, targets.length]);
 
   return (
     <div className="panel">
@@ -737,6 +760,25 @@ export function ScoreSheet({
 
       {disabled ? <p className="table-note" role="status">{disabledMessage}</p> : null}
 
+      {/* The last person is the end of the evaluation. A separate review
+          screen re-listed every score somebody had just set, one swipe
+          earlier, and asked them to read it again. The tick is the pause
+          before something that cannot be undone. */}
+      {last ? (
+        <div className="panel-body" style={{ borderTop: "1px solid var(--line)" }}>
+          <label className="check-inline">
+            <input
+              type="checkbox"
+              checked={acknowledged}
+              onChange={(event) => setAcknowledged(event.target.checked)}
+              disabled={disabled}
+            />
+            <span>I&apos;ve checked my scores. They can&apos;t be changed after this.</span>
+          </label>
+          {submitError ? <p className="notice notice--error" role="alert" style={{ marginTop: 10 }}>{submitError}</p> : null}
+        </div>
+      ) : null}
+
       <div className="sheet-foot">
         <button className="btn" type="button" onClick={onPrevious} disabled={targetIndex === 0}>
           <Icon name="arrow-left" size={16} />
@@ -745,10 +787,22 @@ export function ScoreSheet({
         <span className="save-state" aria-live="polite">
           {saveState === "saving" ? "Saving…" : saveState === "saved" ? "Saved" : saveState === "error" ? "Not saved" : ""}
         </span>
-        <button className="btn btn--primary" type="button" onClick={last ? onReview : onNext} disabled={disabled}>
-          {last ? "Review" : "Next"}
-          <Icon name="arrow-right" size={16} />
-        </button>
+        {last ? (
+          <button
+            className="btn btn--primary"
+            type="button"
+            onClick={onSubmit}
+            disabled={disabled || !acknowledged || submitting}
+          >
+            <Icon name="lock" size={16} />
+            {submitting ? "Sending…" : "Submit evaluation"}
+          </button>
+        ) : (
+          <button className="btn btn--primary" type="button" onClick={onNext} disabled={disabled}>
+            Next
+            <Icon name="arrow-right" size={16} />
+          </button>
+        )}
       </div>
     </div>
   );
@@ -861,7 +915,7 @@ function ScoreScroller({
         ref={scrollerRef}
         className="score-scroller-window"
         role="spinbutton"
-        tabIndex={disabled ? -1 : 0}
+        tabIndex={-1}
         aria-label={label}
         aria-valuemin={1}
         aria-valuemax={10}
@@ -948,8 +1002,16 @@ function ScoreScroller({
               data-score={score}
               data-index={index}
               data-selected={selected ? "true" : "false"}
+                onPointerUp={(event) => {
+                // A tap, not the end of a swipe. Handled on pointerup because
+                // a touch that scrolls never produces a click, and the number
+                // under the thumb is what the person meant either way.
+                if (drag.current?.moved || disabled) return;
+                event.preventDefault();
+                select(score);
+              }}
               onClick={() => {
-                if (drag.current?.moved) return;
+                if (drag.current?.moved || disabled) return;
                 select(score);
               }}
             >
@@ -978,6 +1040,17 @@ function ScoreScroller({
           if (event.key === "Enter") {
             event.preventDefault();
             commitEntry((event.target as HTMLInputElement).value);
+            return;
+          }
+          // The readout is the row's single tab stop, so the scale has to be
+          // drivable from it. Arrows wrap the same way the track does rather
+          // than stopping dead at 1 and 10.
+          if (event.key === "ArrowUp" || event.key === "ArrowRight") {
+            event.preventDefault();
+            select(draft + 1);
+          } else if (event.key === "ArrowDown" || event.key === "ArrowLeft") {
+            event.preventDefault();
+            select(draft - 1);
           }
         }}
       />
@@ -985,96 +1058,6 @@ function ScoreScroller({
   );
 }
 
-export function ReviewPanel({
-  targets,
-  criteria,
-  answers,
-  changed,
-  acknowledged,
-  setAcknowledged,
-  onBack,
-  onSubmit,
-  submitting,
-  error,
-}: {
-  targets: readonly CampaignTarget[];
-  criteria: readonly RubricCriterion[];
-  answers: BallotAnswers;
-  changed: ReadonlySet<string>;
-  acknowledged: boolean;
-  setAcknowledged: (value: boolean) => void;
-  onBack: () => void;
-  onSubmit: () => void;
-  submitting: boolean;
-  error: string;
-}) {
-  return (
-    <>
-      <div className="page-head">
-        <div>
-          <h1>Check your scores</h1>
-          <p>You changed {changed.size} of {targets.length * criteria.length}. The rest are {DEFAULT_SCORE}.</p>
-        </div>
-      </div>
-      {error ? <p className="notice notice--error" role="alert">{error}</p> : null}
-      {targets.map((target) => (
-        <div className="panel" key={target.id}>
-          <div className="panel-head">
-            <h2>{target.displayName}</h2>
-            <span className="chip">{targetTitle(target)}</span>
-          </div>
-          <table className="table score-table">
-            <tbody>
-              {criteria.map((criterion, index) => {
-                const score = answers[target.id]?.[criterion.id] ?? DEFAULT_SCORE;
-                const isChanged = changed.has(scoreKey(target.id, criterion.id));
-                return (
-                  <tr key={criterion.id}>
-                    <td>{index + 1}</td>
-                    <th scope="row">{criterion.label}</th>
-                    <td className="num" style={isChanged ? { color: "var(--accent)", fontWeight: 700 } : undefined}>{score}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      ))}
-      <div className="panel">
-        <div className="panel-body" style={{ display: "grid", gap: 14 }}>
-          <div className="check">
-            <input
-              id="ack"
-              type="checkbox"
-              checked={acknowledged}
-              onChange={(event) => setAcknowledged(event.target.checked)}
-            />
-            <label htmlFor="ack">
-              I checked every score.
-              <small>You can&apos;t change this after you send it.</small>
-            </label>
-          </div>
-          <div className="btn-row" style={{ justifyContent: "space-between" }}>
-            <button className="btn" type="button" onClick={onBack}>
-              <Icon name="arrow-left" size={16} />
-              Back to scoring
-            </button>
-            <button className="btn btn--primary" type="button" disabled={!acknowledged || submitting} onClick={onSubmit}>
-              <Icon name="lock" size={16} />
-              {submitting ? "Sending…" : "Submit evaluation"}
-            </button>
-          </div>
-        </div>
-      </div>
-    </>
-  );
-}
-
-/**
- * The confirmation a member sees after sending their scores. It is a panel on
- * the group page rather than a page of its own: submitting ends the scoring,
- * not the membership, so the roster and the event history stay underneath it.
- */
 export function DonePanel() {
   return (
     <div className="panel">

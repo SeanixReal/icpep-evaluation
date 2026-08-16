@@ -156,7 +156,11 @@ test("event reuse binds roster confirmation and preserves scalable historical el
   const admin = await source("app/components/admin.tsx");
 
   assert.match(page, /key=\{inviteCode \|\| "manual"\}/);
-  assert.match(page, /loadCampaignWorkspace\(membership\.campaignId\),\s*listEvents\(\)/);
+  // The group document decides which event is running. A member holding a
+  // membership from before their leader moved on would otherwise be shown
+  // the previous evaluation and told it is closed.
+  assert.match(page, /const campaignId = typeof group\?\.campaignId === "string" && group\.campaignId/);
+  assert.match(page, /loadCampaignWorkspace\(campaignId\)/);
   assert.match(state, /frozenMemberIds[\s\S]*confirmedMemberIds/);
   // Placeholders are scored but cannot vote, so they are not counted
   // among the people the progress figure is waiting for.
@@ -423,12 +427,20 @@ test("members can see which event they are scoring", async () => {
   assert.match(page, /campaign\?\.title \? <span>Event <strong>\{campaign\.title\}<\/strong><\/span>/);
 });
 
-test("an in-app browser is told sign-in cannot work there", async () => {
+test("an in-app browser is warned by a failure, not by a prediction", async () => {
   const access = await source("app/components/access.tsx");
-  // Messenger and friends partition the storage Google sign-in needs, which
-  // surfaces as "missing initial state" only after the attempt fails.
+  const page = await source("app/page.tsx");
+
+  // Messenger and friends can partition the storage Google sign-in needs,
+  // which surfaces as "missing initial state". That block was never
+  // universal, so announcing it up front turned people away from a sign-in
+  // that would have worked.
+  assert.doesNotMatch(access, /in-app browser, which blocks Google sign-in/);
+  assert.match(page, /missing initial state/);
+  assert.match(page, /This browser blocked Google sign-in/);
+  // The detection survives, to word the error once an attempt has failed.
   assert.match(access, /IN_APP_AGENTS/);
-  assert.match(access, /in-app browser, which blocks Google sign-in/);
+  assert.match(access, /Open in browser/);
   // Client-only fact, so the server snapshot is false rather than a mismatch.
   assert.match(access, /useSyncExternalStore\(subscribeNothing, isInAppBrowser, \(\) => false\)/);
 });
