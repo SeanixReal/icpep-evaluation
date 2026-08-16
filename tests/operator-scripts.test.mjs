@@ -463,3 +463,22 @@ test("submitting keeps a member inside their group, with their own event history
   assert.match(route, /Only this group's members can see their evaluation history/);
   assert.match(client, /\/history`/);
 });
+
+test("an administrator who is also a member cannot answer an evaluation twice", async () => {
+  const client = await source("lib/firebase.ts");
+  const page = await source("app/page.tsx");
+  const route = await source("app/api/ballots/submit/route.ts");
+
+  // The workspace used to skip the draft read for anyone holding the admin
+  // claim, so a leader who is also an administrator came back to a submitted
+  // evaluation reading as not started and was put back on the score sheet.
+  assert.doesNotMatch(client, /await isAdminClaim\(user\)\s*\n?\s*\? null/);
+  assert.match(client, /const draftSnapshot = await getDoc\(\s*\n?\s*doc\(db, firebasePaths\.campaigns, campaignId, firebasePaths\.drafts, deterministicBallotId\(user\.uid\)\),\s*\n?\s*\)\.catch\(\(\) => null\)/);
+
+  // The ballot is deterministic by UID and the route never overwrites one, so
+  // a duplicate says so instead of showing a confirmation for scores that
+  // were discarded.
+  assert.match(route, /if \(ballotSnapshot\.exists\) return \{ alreadySubmitted: true as const \}/);
+  assert.match(client, /alreadySubmitted: result\?\.alreadySubmitted === true/);
+  assert.match(page, /these scores were not recorded/);
+});
