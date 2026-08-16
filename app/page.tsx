@@ -16,7 +16,7 @@ import {
 } from "./components/evaluate";
 import { Icon } from "./components/icons";
 import { BottomNav, Sidebar, TopBar } from "./components/shell";
-import { effectiveCampaignStatus } from "../lib/evaluation";
+import { effectiveCampaignStatus, toMillis } from "../lib/evaluation";
 import { captureAnalytics, identifyAnalytics, resetAnalytics } from "../lib/analytics";
 import { buildGroupInviteUrl, inviteCodeFromHash, locationWithoutInvite } from "../lib/invites";
 import {
@@ -521,13 +521,32 @@ export default function Home() {
       // marked in the prompt as the likely answer -- but taken by them.
       const myName = displayNameRef.current.trim().toLowerCase();
       const unclaimed = roster.filter((member) => member.placeholder);
-      const alreadyClaimed = roster.some((item) =>
-        item.uid === uid && typeof item.claimedPlaceholderId === "string");
+      const mine = roster.find((item) => item.uid === uid);
+      const alreadyClaimed = typeof mine?.claimedPlaceholderId === "string";
       const exact = unclaimed.filter((member) =>
         member.displayName.trim().toLowerCase() === myName);
+
+      /**
+       * Who this question is actually for.
+       *
+       * It was asked of anyone who had not claimed a name, which is every
+       * ordinary member: they joined as themselves, were never a waiting
+       * name, and got interrupted every time they opened the group because
+       * somebody else's name was still unclaimed.
+       *
+       * Two people have a real question to answer. Somebody whose own name is
+       * sitting in the list -- the leader typed it before they signed up, and
+       * their scores are going to that row. And somebody who arrived after the
+       * roster froze, who is not being scored at all unless one of these names
+       * turns out to be theirs.
+       */
+      const frozenAt = toMillis(workspace.campaign.rosterFrozenAt);
+      const joinedAt = toMillis(mine?.joinedAt ?? null);
+      const arrivedAfterFreeze = frozenAt != null && (joinedAt == null || joinedAt > frozenAt);
       if (current()) {
         setLikelyPlaceholderId(exact.length === 1 ? exact[0].uid : null);
-        setClaimPromptOpen(unclaimed.length > 0 && !alreadyClaimed);
+        setClaimPromptOpen(unclaimed.length > 0 && !alreadyClaimed &&
+          (exact.length > 0 || arrivedAfterFreeze));
       }
 
       // committees/{groupId}.ownerUid is the same field the server checks, so
