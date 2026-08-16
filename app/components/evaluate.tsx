@@ -677,6 +677,8 @@ function ScoreScroller({
   const scrollerRef = useRef<HTMLDivElement>(null);
   const settleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const drag = useRef<{ pointerId: number; startX: number; startLeft: number; moved: boolean } | null>(null);
+  /** True when the scroll being settled came from a swipe, not from centring. */
+  const settledByHand = useRef(false);
 
   /** Centre the item at `index` within the rendered cycles. */
   const scrollToIndex = (index: number, smooth: boolean) => {
@@ -695,13 +697,21 @@ function ScoreScroller({
     };
   }, [value]);
 
-  const select = (score: number, smooth = true) => {
+  /**
+   * `deliberate` separates a person choosing a number from the control
+   * re-centring itself. Tapping the number already showing is still a choice
+   * -- somebody looked at this criterion and settled on it, which is what the
+   * marked state means -- but the scroll that centres the value on mount must
+   * not mark anything, or every row would arrive already marked and each one
+   * would cost a draft write.
+   */
+  const select = (score: number, { smooth = true, deliberate = true } = {}) => {
     // Wrapping, not clamping: one past ten is one, one before one is ten.
     const safe = wrapScore(score);
     setDraft(safe);
     setEntry(String(safe));
     scrollToIndex(SCALE_LENGTH + scoreIndex(safe), smooth);
-    if (safe !== value) onCommit(safe);
+    if (safe !== value || (deliberate && !changed)) onCommit(safe);
   };
 
   /** Typed entry only lands when it is a whole number on the scale. */
@@ -728,10 +738,11 @@ function ScoreScroller({
         closestDistance = distance;
       }
     }
-    // select() re-centres on the middle cycle, which is also what silently
-    // returns a swipe that ran into an outer copy back to the middle, so
-    // there is always a full turn of the scale left in either direction.
-    select(closestScore, false);
+    // Re-centring on the middle cycle is also what silently returns a swipe
+    // that ran into an outer copy, so there is always a full turn of the
+    // scale left in either direction.
+    select(closestScore, { smooth: false, deliberate: settledByHand.current });
+    settledByHand.current = false;
   };
 
   return (
@@ -772,6 +783,8 @@ function ScoreScroller({
           if (settleTimer.current) clearTimeout(settleTimer.current);
           settleTimer.current = setTimeout(settle, 100);
         }}
+        onPointerDownCapture={() => { settledByHand.current = true; }}
+        onTouchStartCapture={() => { settledByHand.current = true; }}
         onWheel={(event) => {
           // A mouse has no swipe, and a horizontal track ignores a vertical
           // wheel. Up means the next number up, which is the direction the

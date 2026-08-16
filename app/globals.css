@@ -583,7 +583,10 @@ p { margin: 0; }
     font-size: 0.8125rem; font-weight: 600; line-height: 1.25;
   }
   .score-table td:last-child { flex: 0 0 auto; width: auto; }
-  .score-scroller { grid-template-columns: 146px 34px; gap: 6px; min-height: 42px; }
+  /* Wide enough for the centred number, both neighbours whole, and half of
+     the two beyond them: 17 + 34 + 34 + 34 + 17 plus the gaps. Seeing a
+     number cut in half at each end is what says the scale continues. */
+  .score-scroller { grid-template-columns: 166px 34px; gap: 6px; min-height: 42px; }
   .score-scroller-track { padding: 3px; }
   .score-scroller-track::before { width: 34px; height: 34px; }
   .score-scroller-window { gap: 4px; padding-inline: calc(50% - 17px); }
