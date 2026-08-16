@@ -483,6 +483,17 @@ p { margin: 0; }
 .state-btn small { color: var(--muted); font-size: 0.75rem; }
 .state-btn[aria-pressed="true"] strong { color: var(--accent); }
 .code-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+
+/* Two states, one lit. Used where a single toggle would leave somebody
+   guessing whether the label is the current state or the thing it does. */
+.segmented { display: inline-flex; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; }
+.segmented button {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 38px; padding: 0 12px;
+  color: var(--muted); font-size: 0.8125rem; font-weight: 600;
+}
+.segmented button + button { border-left: 1px solid var(--line); }
+.segmented button:hover:not(:disabled) { background: var(--raised); color: var(--text); }
+.segmented button[aria-pressed="true"] { background: var(--accent); color: var(--accent-text); }
 .code {
   padding: 9px 12px; border: 1px dashed var(--line-strong); border-radius: 8px;
   background: var(--raised); font-weight: 700; letter-spacing: 0.1em;

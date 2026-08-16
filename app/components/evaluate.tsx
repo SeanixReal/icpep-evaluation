@@ -588,21 +588,30 @@ export function LeaderPanel({
               <Icon name={joinCodeActive ? "lock" : "plus"} size={14} />
               {joinCodeActive ? "Stop new joins" : "Reopen joining"}
             </button>
-            {/* The code above works either way; this is whether people who
-                were never sent it can find the group at all. */}
-            <button
-              className="btn"
-              type="button"
-              disabled={busy}
-              aria-pressed={isPublic}
-              aria-label={isPublic
-                ? "Public. Anyone can find and join this group. Switch to private."
-                : "Private. Only the code gets people in. Switch to public."}
-              onClick={() => onSetVisibility(isPublic ? "code" : "public")}
-            >
-              <Icon name={isPublic ? "group" : "lock"} size={14} />
-              {isPublic ? "Public" : "Private"}
-            </button>
+            {/* Both options on screen, one of them lit. A single button
+                labelled "Public" cannot say whether that is the state it is
+                in or the state it would move to, and the answer decides who
+                can find the group. */}
+            <span className="segmented" role="group" aria-label="Who can join this group">
+              <button
+                type="button"
+                disabled={busy}
+                aria-pressed={isPublic}
+                onClick={() => onSetVisibility("public")}
+              >
+                <Icon name="group" size={14} />
+                Public
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                aria-pressed={!isPublic}
+                onClick={() => onSetVisibility("code")}
+              >
+                <Icon name="lock" size={14} />
+                Private
+              </button>
+            </span>
             <span style={{ color: "var(--muted)", fontSize: "0.8125rem" }}>
               {joined} {joined === 1 ? "person has" : "people have"} joined
             </span>
