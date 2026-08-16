@@ -13,9 +13,18 @@ if (token) {
     capture_pageview: false,
     capture_pageleave: false,
     capture_exceptions: false,
-    disable_session_recording: true,
+    // Session replay is on by the project owner's decision, so recordings can
+    // be watched to see where people get stuck. What it may show is still
+    // constrained: masking stays on, so a replay carries layout, navigation,
+    // and timing rather than the names and scores on screen. Inputs are never
+    // recorded, which keeps the score a member typed out of the recording.
+    disable_session_recording: false,
     mask_all_text: true,
     mask_all_element_attributes: true,
+    session_recording: {
+      maskAllInputs: true,
+      maskTextSelector: "*",
+    },
     person_profiles: "identified_only",
     // PostHog adds browser context even when automatic pageviews are off.
     // Strip every URL/path/referrer/host property so #join invite codes can

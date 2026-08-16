@@ -109,8 +109,14 @@ test("PostHog is limited to explicit privacy-safe lifecycle events", async () =>
   const analytics = await source("lib/analytics.ts");
   assert.match(instrumentation, /autocapture: false/);
   assert.match(instrumentation, /capture_pageview: false/);
-  assert.match(instrumentation, /disable_session_recording: true/);
+  // Session replay is on by the project owner's decision. Masking is what
+  // keeps a recording to layout and navigation rather than the names and
+  // scores on screen, so it is asserted alongside, not instead.
+  assert.match(instrumentation, /disable_session_recording: false/);
   assert.match(instrumentation, /mask_all_text: true/);
+  assert.match(instrumentation, /mask_all_element_attributes: true/);
+  assert.match(instrumentation, /maskAllInputs: true/);
+  assert.match(instrumentation, /maskTextSelector: "\*"/);
   assert.match(instrumentation, /before_send/);
   assert.match(instrumentation, /stripLocationProperties/);
   assert.match(analytics, /posthog\.identify\(uid\)/);
