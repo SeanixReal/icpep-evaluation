@@ -9,6 +9,7 @@ import {
 import {
   ApiError,
   conflict,
+  isAdmin,
   notFound,
   requireAdminOrGroupOwner,
   sendError,
@@ -21,13 +22,16 @@ export const dynamic = "force-dynamic";
 type RouteContext = { params: Promise<{ campaignId: string }> | { campaignId: string } };
 
 /**
- * Privacy-safe campaign results for the group's leader or an administrator. No
- * raw ballot rows, UIDs, names, emails, or membership details leave this route.
+ * Campaign results. Scores are for administrators only.
  *
- * Scores stay suppressed below the campaign threshold. Participation counts
- * (`progress`) are returned unsuppressed because a leader has to know whether
- * the group has finished before closing, and a count of submissions reveals no
- * score. Who submitted is never returned.
+ * A leader runs their own group but does not read its scores: they are in the
+ * group, often scored by it, and an average they can see is an average about
+ * people sitting next to them. They still get `progress` -- how many of the
+ * eligible have submitted -- because they cannot decide when to close without
+ * it, and a count of submissions carries no score and names nobody.
+ *
+ * No raw ballot rows, UIDs, names, emails, or membership details leave this
+ * route for anybody, and who submitted is never returned.
  */
 export async function GET(_request: Request, context: RouteContext): Promise<NextResponse> {
   try {
@@ -50,6 +54,7 @@ export async function GET(_request: Request, context: RouteContext): Promise<Nex
     const ownerGroupSnapshot = await db.doc(`committees/${ownerGroupId}`).get();
     if (!ownerGroupSnapshot.exists) notFound();
     requireAdminOrGroupOwner(token, ownerGroupSnapshot.data()?.ownerUid);
+    const scoresVisible = isAdmin(token);
 
     const targetIds = Array.isArray(campaign.targetIds) ? campaign.targetIds : [];
     const criterionIds = Array.isArray(campaign.criterionIds) ? campaign.criterionIds : [];
@@ -119,9 +124,12 @@ export async function GET(_request: Request, context: RouteContext): Promise<Nex
       ? Math.max(currentRosterUids.size, observedVoterUids.size)
       : Math.max(frozenEligibleCount, observedVoterUids.size);
     const startedCount = startedUids.size;
-    const minRespondents = Number.isInteger(campaign.minRespondents) && campaign.minRespondents >= 5
+    // A campaign carries its own threshold and one is the floor. This used to
+    // clamp up to five, which is why results stayed hidden however many people
+    // had answered.
+    const minRespondents = Number.isInteger(campaign.minRespondents) && campaign.minRespondents >= 1
       ? campaign.minRespondents
-      : 5;
+      : 1;
     const metrics = privacySafeMetrics(
       rubric.targets,
       rubric.criteria,
@@ -131,7 +139,17 @@ export async function GET(_request: Request, context: RouteContext): Promise<Nex
     );
     return NextResponse.json({
       campaignId,
-      ...metrics,
+      // A leader receives the shape without the numbers, so nothing downstream
+      // has to guess whether a null means "suppressed" or "not for you".
+      ...(scoresVisible ? metrics : {
+        eligibleCount: null,
+        startedCount: null,
+        submittedCount: null,
+        completionRate: null,
+        populationSuppressed: true,
+        aggregates: [],
+        committeeAggregates: [],
+      }),
       // Participation only, so a leader can tell whether the group has
       // finished. Carries no score and never names a respondent.
       progress: {

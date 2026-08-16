@@ -142,7 +142,7 @@ service cloud.firestore {
         data.expectedScoreKeys is list &&
         data.expectedScoreKeys.size() == data.targetIds.size() * data.criterionIds.size() &&
         data.rubricVersion is int && data.rubricVersion > 0 &&
-        data.minRespondents is int && data.minRespondents >= 5 &&
+        data.minRespondents is int && data.minRespondents >= 1 &&
         (!('eventId' in data) ||
           (data.eventId is string && data.eventId.size() > 0 && data.eventId.size() <= 128)) &&
         validCampaignState(data.status) &&

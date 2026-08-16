@@ -158,10 +158,15 @@ test("score aggregates exclude missing/N/A values and suppress below k", () => {
   assert.equal(suppressed.submittedCount, null);
   assert.equal(suppressed.committeeAggregates[0].suppressed, true);
 
-  // The privacy threshold is clamped to k=5 even if a caller supplies a
-  // lower value; no aggregate is exposed for four respondents.
-  const clamped = aggregateCampaignResults(targets, DEFAULT_RUBRIC_CRITERIA, ballots.slice(0, 4), { minRespondents: 1 });
-  assert.equal(clamped.aggregates[0].suppressed, true);
+  // Nothing is clamped upward any more. Withholding an average until five
+  // people had answered hid almost everything in a chapter this size, so a
+  // threshold is honoured when it is configured and one is the floor.
+  const open = aggregateCampaignResults(targets, DEFAULT_RUBRIC_CRITERIA, ballots.slice(0, 4), { minRespondents: 1 });
+  assert.equal(open.aggregates[0].suppressed, false);
+  assert.equal(open.aggregates[0].n, 4);
+  const single = aggregateCampaignResults(targets, DEFAULT_RUBRIC_CRITERIA, ballots.slice(0, 1), {});
+  assert.equal(single.aggregates[0].suppressed, false);
+  assert.equal(single.aggregates[0].n, 1);
 });
 
 test("csv export quotes what needs quoting and defuses formulas", async () => {

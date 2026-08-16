@@ -434,9 +434,15 @@ export function aggregateCampaignResults(
   ballots: readonly BallotWithCommittee[],
   options: AggregateOptions = {},
 ): CampaignMetrics {
-  const threshold = Number.isInteger(options.minRespondents) && (options.minRespondents as number) >= 5
+  // One, not five. Withholding an average until five people had answered hid
+  // almost everything in a chapter this size, which is the opposite of what
+  // results are for. Suppression is still available by configuring
+  // minRespondents upward; it is simply not imposed. The trade is stated
+  // where members see it: at one respondent the average is that person's
+  // score, so a small group's results are effectively attributable.
+  const threshold = Number.isInteger(options.minRespondents) && (options.minRespondents as number) >= 1
     ? (options.minRespondents as number)
-    : 5;
+    : 1;
   const activeTargets = targets.filter((target) => target.active).sort((a, b) => a.order - b.order);
   const activeCriteria = criteria.filter((criterion) => criterion.active).sort((a, b) => a.order - b.order);
   const aggregates: CriterionAggregate[] = [];
@@ -507,7 +513,7 @@ export function withCampaignPopulation(
 export const aggregateEvaluationResults = (
   questions: readonly EvaluationQuestion[],
   submissions: readonly Pick<CampaignBallot, "answers">[],
-  minRespondents = 5,
+  minRespondents = 1,
 ): CampaignMetrics => {
   const targets: CampaignTarget[] = [{ id: "target", displayName: "Target", role: "execom", order: 0, active: true }];
   const criteria: RubricCriterion[] = questions.map((question) => ({
