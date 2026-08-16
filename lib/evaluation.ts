@@ -217,7 +217,9 @@ export function validateCampaignTargets(
 
 export function validateRubricCriteria(criteria: readonly Partial<RubricCriterion>[]): ValidationResult {
   const errors: string[] = [];
-  if (criteria.length !== 10) errors.push("A campaign must contain exactly 10 rubric criteria.");
+  if (criteria.length < MIN_RUBRIC_CRITERIA || criteria.length > MAX_RUBRIC_CRITERIA) {
+    errors.push(`A campaign must contain between ${MIN_RUBRIC_CRITERIA} and ${MAX_RUBRIC_CRITERIA} rubric criteria.`);
+  }
   const ids = new Set<string>();
   const orders = new Set<number>();
   criteria.forEach((criterion, index) => {
@@ -274,28 +276,35 @@ export function validateCampaignRubric(
  * are editable campaign copy only before a campaign opens.
  */
 /** The ten supplied ICpEP criteria. This is the only copy in the codebase. */
+/**
+ * Five criteria, and the IDs are the ones the ten-criterion rubric used, so
+ * an evaluation already running keeps every score it has collected. Nothing
+ * reads a fixed count any more: a campaign's own criterionIds are what it is
+ * validated against, which is what lets the old and the new coexist.
+ */
 export const DEFAULT_RUBRIC_CRITERIA: RubricCriterion[] = [
   ["attendance", "Attendance at meetings", "Shows up to meetings."],
-  ["presentation", "Quality of meeting presentations", "Comes prepared and presents clearly."],
   ["participation", "Participation in discussions", "Speaks up and adds something useful."],
   ["respect", "Respect for others' opinions", "Disagrees without dismissing people."],
   ["deadlines", "Meeting deadlines", "Delivers on time, or says early when they can't."],
-  ["project-execution", "Contribution to project execution", "Helps the group actually finish things."],
-  ["report-writing", "Contribution to report writing", "Pulls weight on reports and documentation."],
   ["leadership-initiative", "Leadership and initiative", "Takes ownership without being asked."],
-  ["creative-approach", "Creative approach", "Brings workable ideas to problems."],
-  ["project-knowledge", "Knowledge of the project", "Knows the goals and where things stand."],
 ].map(([id, label, prompt], order) => ({ id, label, prompt, order, active: true, min: 1 as const, max: 10 as const }));
+
+/** A rubric may hold this many criteria. The scale itself is always 1-10. */
+export const MIN_RUBRIC_CRITERIA = 1;
+export const MAX_RUBRIC_CRITERIA = 20;
 
 /**
  * The score every cell starts on before anyone touches it.
  *
- * Sitting at the top of the scale made the picker look like a number box:
- * there was nothing to the right of the starting value, so the swipe had no
- * visible room to move into. Starting mid-scale puts numbers on both sides,
- * which is what makes it read as a scale you drag.
+ * Ten again. Starting at the top of the scale once made the picker read as a
+ * number box, because there was nothing to the right of the starting value
+ * for the swipe to move into. The scale wraps now -- past ten it comes back
+ * around to one -- so the top of the range has numbers on both sides of it
+ * like every other value, and the default can be what the rubric means by
+ * "no complaint".
  */
-export const DEFAULT_SCORE = 8;
+export const DEFAULT_SCORE = 10;
 
 /**
  * Written onto a draft so a stored answer map can always be read back against
@@ -303,7 +312,7 @@ export const DEFAULT_SCORE = 8;
  * default carry `explicit-score-10` and stay valid.
  */
 export const DEFAULT_SCORE_POLICY = `explicit-score-${DEFAULT_SCORE}` as const;
-export const LEGACY_DEFAULT_SCORE_POLICIES = ["explicit-score-7", "explicit-score-10"] as const;
+export const LEGACY_DEFAULT_SCORE_POLICIES = ["explicit-score-7", "explicit-score-8"] as const;
 
 /** Every policy a draft may legitimately carry, current or historical. */
 export const ACCEPTED_DEFAULT_SCORE_POLICIES: readonly string[] = [

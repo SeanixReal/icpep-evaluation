@@ -356,6 +356,7 @@ export function AdminConsole({
   const [confirmingRoster, setConfirmingRoster] = useState(false);
   const [linkingUser, setLinkingUser] = useState<AdminUserRecord | null>(null);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
+  const [cohortPage, setCohortPage] = useState(0);
 
   const selectedGroup = groups.find((group) => group.id === selectedGroupId) ?? null;
   const selectedEvent = selectedGroup
@@ -382,6 +383,23 @@ export function AdminConsole({
    * One suppressed criterion suppresses the person: a partial average is a
    * different number wearing the same label.
    */
+  /**
+   * The event's people split into the cohorts they were scored by: the
+   * club-wide officers every group rated, then one page per group. Insertion
+   * order is preserved, so officers stay first and groups stay alphabetical.
+   */
+  const cohorts = (() => {
+    const showing = eventResults && eventResults.eventId === resultsEvent ? eventResults.everyone : [];
+    const byCohort = new Map<string, typeof showing>();
+    for (const person of showing) {
+      const name = person.groupName ?? "Club-wide officers";
+      byCohort.set(name, [...(byCohort.get(name) ?? []), person]);
+    }
+    return [...byCohort.entries()].map(([name, people]) => ({ name, people }));
+  })();
+  // A shorter event, or a different one, must not leave the pager past its end.
+  const page = Math.min(cohortPage, Math.max(0, cohorts.length - 1));
+
   const overallByTarget = targets.flatMap((target) => {
     const rows = results?.aggregates.filter((row) => row.targetId === target.id) ?? [];
     if (rows.length === 0) return [];
@@ -434,26 +452,38 @@ export function AdminConsole({
    * groups that scored the same officer, so the columns are the union of the
    * labels actually reported rather than one group's rubric.
    */
+  /**
+   * Everyone the event scored, in one file: the officers pooled across every
+   * group, then each group's own people. Criterion columns come from the
+   * officers, whose rubric is the one shared across groups; a member's
+   * breakdown belongs to their group's own export, where the criteria are
+   * that group's.
+   */
   const exportEventResults = () => {
     if (!eventResults) return;
     const labels = [...new Set(eventResults.people.flatMap((person) =>
       person.criteria.map((criterion) => criterion.label)))];
-    const rows: CsvValue[][] = [["Officer", "Title", "Responses", "Overall average", ...labels]];
-    for (const person of eventResults.people) {
-      const byLabel = new Map(person.criteria.map((criterion) => [criterion.label, criterion]));
+    const criteriaByPerson = new Map(eventResults.people.map((person) =>
+      [person.globalTargetId, new Map(person.criteria.map((criterion) => [criterion.label, criterion]))]));
+    const rows: CsvValue[][] = [["Person", "Title", "Group", "Responses", "Overall average", ...labels]];
+    for (const person of eventResults.everyone) {
+      const byLabel = criteriaByPerson.get(person.id);
       rows.push([
         person.displayName,
         person.title,
+        // "Club-wide" already says an officer was scored by every group,
+        // so a separate column repeating the group name earned nothing.
+        person.groupName ?? "Club-wide",
         person.respondentCount ?? "Hidden",
         person.overallMean == null ? "Hidden" : Number(person.overallMean.toFixed(2)),
         ...labels.map((label) => {
-          const cell = byLabel.get(label);
+          const cell = byLabel?.get(label);
           if (!cell) return "";
           return cell.mean == null ? "Hidden" : Number(cell.mean.toFixed(2));
         }),
       ]);
     }
-    downloadCsv(csvFilename(eventResults.eventTitle, "club-wide results"), toCsv(rows));
+    downloadCsv(csvFilename(eventResults.eventTitle, "results"), toCsv(rows));
   };
 
   const submitGroup = (event: FormEvent<HTMLFormElement>) => {
@@ -570,7 +600,7 @@ export function AdminConsole({
             </label>
             <button className="btn" type="submit">View results</button>
           </form>
-          {eventResults ? (
+          {eventResults && eventResults.eventId === resultsEvent ? (
             <div className="event-results">
               <p className="table-note">
                 <strong>{eventResults.eventTitle}</strong> · {eventResults.uniqueRespondentCount ?? "Hidden"} unique respondents · one response per Google account
@@ -640,6 +670,72 @@ export function AdminConsole({
                   </table>
                 </>
               ) : <p className="table-note">No officer ratings have been submitted for this event.</p>}
+              {/* The officers above are the club-wide people every group
+                  scores. This is the whole event: those officers plus each
+                  group's own members, one number each. */}
+              {cohorts.length ? (
+                <>
+                  {/* A chapter-wide event is every group's roster in one list,
+                      which is hundreds of rows. It reads a cohort at a time --
+                      the club-wide officers, then each group -- because that
+                      is the unit somebody actually compares within. The export
+                      still carries all of them. */}
+                  <div className="page-actions" style={{ padding: "12px 0 4px" }}>
+                    <strong style={{ fontSize: "0.875rem" }}>{cohorts[page]?.name}</strong>
+                    <span className="chip">{cohorts[page]?.people.length} {cohorts[page]?.people.length === 1 ? "person" : "people"}</span>
+                    {cohorts.length > 1 ? (
+                      <span className="user-actions">
+                        <button
+                          className="btn btn--sm"
+                          type="button"
+                          disabled={page === 0}
+                          onClick={() => setCohortPage(page - 1)}
+                        >
+                          <Icon name="arrow-left" size={14} />
+                          <span className="sr-only">Previous group</span>
+                        </button>
+                        <span style={{ color: "var(--muted)", fontSize: "0.8125rem" }}>
+                          {page + 1} of {cohorts.length}
+                        </span>
+                        <button
+                          className="btn btn--sm"
+                          type="button"
+                          disabled={page >= cohorts.length - 1}
+                          onClick={() => setCohortPage(page + 1)}
+                        >
+                          <span className="sr-only">Next group</span>
+                          <Icon name="arrow-right" size={14} />
+                        </button>
+                      </span>
+                    ) : null}
+                  </div>
+                  <table className="table">
+                    <thead>
+                      <tr>
+                        <th scope="col">Person</th><th scope="col">Group</th>
+                        <th scope="col">Responses</th><th scope="col">Overall average</th>
+                      </tr>
+                    </thead>
+                    <tbody>{(cohorts[page]?.people ?? []).map((person) => (
+                      <tr key={`${person.kind}-${person.id}`}>
+                        <th scope="row">
+                          <span className="user-cell">
+                            <strong>{person.displayName}</strong>
+                            <span>{person.title}</span>
+                          </span>
+                        </th>
+                        <td>
+                          {person.groupName
+                            ? person.groupName
+                            : <span className="chip chip--accent">Club-wide</span>}
+                        </td>
+                        <td>{person.respondentCount ?? "Hidden"}</td>
+                        <td className="num">{person.overallMean == null ? "—" : person.overallMean.toFixed(2)}</td>
+                      </tr>
+                    ))}</tbody>
+                  </table>
+                </>
+              ) : null}
               {eventResults.suppressed ? <p className="notice notice--info">Averages remain hidden until at least {eventResults.minimumRespondents} unique respondents submit.</p> : null}
             </div>
           ) : null}

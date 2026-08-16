@@ -208,6 +208,8 @@ export default function Home() {
   const draftQueue = useRef<Promise<void>>(Promise.resolve());
   const openGroupToken = useRef(0);
   const inviteCodeRef = useRef(inviteCode);
+  /** The invite code already followed, so it is never joined twice. */
+  const joinedInvite = useRef("");
 
   /**
    * Each panel loads on its own. Promise.all would discard four good results
@@ -314,7 +316,10 @@ export default function Home() {
           setPhase("ready");
           // A member with nothing to open has exactly one next step, so ask
           // for the code straight away rather than showing an empty page.
-          if (!admin && (inviteCodeRef.current || myGroups.length === 0)) {
+          // An invite link already carries the code, so it is not asked for:
+          // the effect below joins with it, and the dialog only appears if
+          // that fails and there is something to correct.
+          if (!admin && !inviteCodeRef.current && myGroups.length === 0) {
             setJoinError("");
             setJoinOpen(true);
           }
@@ -578,10 +583,34 @@ export default function Home() {
       captureAnalytics("group_joined");
     } catch (error) {
       setJoinError(friendlyError(error, "That code didn't work. Check it with your facilitator."));
+      // An invite that fails silently leaves somebody on an empty dashboard
+      // wondering what the link did. Show the dialog so the error, and the
+      // code that caused it, are both in front of them.
+      setJoinOpen(true);
     } finally {
       setJoinBusy(false);
     }
   };
+
+  /**
+   * Follow an invite link through to being in the group.
+   *
+   * The code is in the URL, and the name and the Google account are collected
+   * on the way in, so there was nothing left to ask -- yet the last step was a
+   * dialog asking for the code that was already known. It joins as soon as
+   * there is a profile to join with, which for a new member is the moment
+   * they finish naming themselves. The dialog is kept for the failure, where
+   * there genuinely is something to fix.
+   */
+  useEffect(() => {
+    if (!hasProfile || !inviteCode || joinBusy) return;
+    if (joinedInvite.current === inviteCode) return;
+    joinedInvite.current = inviteCode;
+    void handleJoin({ fullName: profileName, joinCode: inviteCode });
+    // handleJoin is recreated every render; the ref above is what makes this
+    // run once per code rather than once per render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hasProfile, inviteCode, joinBusy]);
 
   const handleRenameProfile = async (displayName: string) => {
     setProfileBusy(true);
@@ -880,6 +909,8 @@ export default function Home() {
         onAdmin={() => { setView("admin"); setMenuOpen(false); void loadAdmin(); }}
         onJoin={() => { setJoinError(""); setJoinOpen(true); setMenuOpen(false); }}
         onSignOut={handleSignOut}
+        onRenameProfile={(name) => void handleRenameProfile(name)}
+        profileBusy={profileBusy}
       />
 
       <div className="main">
@@ -888,12 +919,9 @@ export default function Home() {
           {view === "dashboard" ? (
             <GroupsDashboard
               groups={memberships}
-              displayName={profileName || authUser.displayName}
-              busy={profileBusy}
               error={accessError}
               onOpen={(groupId) => void openGroup(groupId)}
               onJoin={() => { setJoinError(""); setJoinOpen(true); }}
-              onRenameProfile={(name) => void handleRenameProfile(name)}
             />
           ) : view === "admin" ? (
             <AdminConsole

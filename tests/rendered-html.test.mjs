@@ -69,7 +69,9 @@ test("groups, scoring, and admin controls exist in the client surface", async ()
   assert.match(source, /<h2>Evaluation submitted<\/h2>/i);
   assert.match(source, /<h2>Your evaluations<\/h2>/i);
   assert.match(source, /You submitted on/i);
-  assert.match(source, /All \$\{DEFAULT_SCORE\}s|changed from \{DEFAULT_SCORE\}/);
+  // The sheet no longer counts what you changed, in the tabs or the header:
+  // it is a scale you set, not a diff against a starting number.
+  assert.doesNotMatch(source, /changed from|\$\{count\} changed|changedHere/);
 
   // A group leader runs their own group without an administrator. Creating a
   // group is the exception behind a link, not a step every member is asked for.

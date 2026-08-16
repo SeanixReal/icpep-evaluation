@@ -165,13 +165,13 @@ export async function POST(request: Request, context: RouteContext): Promise<Nex
         const criterionIds = Array.isArray(campaign.criterionIds)
           ? campaign.criterionIds.filter((id: unknown): id is string => safeId(id))
           : [];
-        if (criterionIds.length !== 10) conflict();
+        if (criterionIds.length === 0) conflict();
         const criterionRefs = criterionIds.map((id) => db.doc(`campaigns/${campaignId}/criteria/${id}`));
         const criterionSnapshots = await transaction.getAll(...criterionRefs);
         if (criterionSnapshots.some((snapshot) => !snapshot.exists)) conflict();
         const criteria = activeRubricCriteria(criterionSnapshots
           .map((snapshot) => ({ id: snapshot.id, ...snapshot.data() }) as RubricCriterion));
-        if (criteria.length !== 10 || criteria.some((criterion) => criterion.min !== 1 || criterion.max !== 10) ||
+        if (criteria.length !== criterionIds.length || criteria.some((criterion) => criterion.min !== 1 || criterion.max !== 10) ||
             !criterionIds.every((id, index) => criteria[index]?.id === id)) conflict();
 
         // Club-wide people (president, ExeCom) are evaluated by every group.

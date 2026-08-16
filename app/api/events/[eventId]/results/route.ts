@@ -8,7 +8,7 @@ import {
   sendError,
   verifyBearerToken,
 } from "../../../../../lib/server/http";
-import type { EventOfficerResult, EventResults } from "../../../../../lib/types";
+import type { EventOfficerResult, EventPersonResult, EventResults } from "../../../../../lib/types";
 
 export const runtime = "nodejs";
 
@@ -153,6 +153,89 @@ export async function GET(request: Request, context: RouteContext): Promise<Next
       };
     }).sort((left, right) => left.displayName.localeCompare(right.displayName));
 
+    /**
+     * Everyone the event scored, not only the club-wide officers.
+     *
+     * A group member is a target in exactly one campaign, so their average
+     * comes from that group's ballots alone and needs no cross-campaign
+     * deduplication -- which is the opposite of an officer, scored by every
+     * group at once. The group name travels with the row to say which cohort
+     * the number came from.
+     */
+    const groupNames = new Map<string, string>();
+    const rosterIds = [...new Set(campaignSnapshot.docs
+      .map((campaign) => campaign.data()?.rosterCommitteeId)
+      .filter((id): id is string => safeId(id)))];
+    if (rosterIds.length > 0) {
+      const groups = await db.getAll(...rosterIds.map((id) => db.doc(`committees/${id}`)));
+      groups.forEach((group) => {
+        const name = group.data()?.name;
+        if (group.exists && typeof name === "string") groupNames.set(group.id, name);
+      });
+    }
+
+    const memberResults = (await Promise.all(campaignSnapshot.docs.map(async (campaign): Promise<EventPersonResult[]> => {
+      const [targetSnapshot, ballotSnapshot] = await Promise.all([
+        campaign.ref.collection("targets").get(),
+        campaign.ref.collection("ballots").get(),
+      ]);
+      const ballots = ballotSnapshot.docs
+        .map((ballot) => ballot.data() ?? {})
+        .filter((data) => data.state === "submitted" && data.answers && typeof data.answers === "object");
+      const rosterId = campaign.data()?.rosterCommitteeId;
+      const groupName = safeId(rosterId) ? groupNames.get(rosterId) ?? null : null;
+
+      return targetSnapshot.docs.flatMap((target) => {
+        const data = target.data() ?? {};
+        const metadata = data.metadata && typeof data.metadata === "object" ? data.metadata as Record<string, unknown> : {};
+        // Officers are reported above, pooled across every group.
+        if (metadata.source === "global") return [];
+        const scores: number[] = [];
+        const voters = new Set<string>();
+        ballotSnapshot.docs.forEach((ballot) => {
+          const answers = (ballot.data()?.answers ?? {}) as Record<string, Record<string, number>>;
+          const cells = answers[target.id];
+          if (!cells || typeof cells !== "object") return;
+          let contributed = false;
+          Object.values(cells).forEach((score) => {
+            if (!Number.isInteger(score) || score < 1 || score > 10) return;
+            scores.push(score);
+            contributed = true;
+          });
+          if (contributed) voters.add(ballot.id);
+        });
+        const suppressed = voters.size < minimumRespondents;
+        return [{
+          id: `${campaign.id}:${target.id}`,
+          displayName: typeof data.displayName === "string" ? data.displayName : "Member",
+          title: typeof metadata.positionTitle === "string" ? metadata.positionTitle : "Member",
+          groupName,
+          kind: "member" as const,
+          respondentCount: suppressed ? null : voters.size,
+          overallMean: suppressed || scores.length === 0
+            ? null
+            : scores.reduce((sum, score) => sum + score, 0) / scores.length,
+          suppressed,
+        }];
+      }).filter(() => ballots.length > 0);
+    }))).flat();
+
+    const everyone: EventPersonResult[] = [
+      ...resultPeople.map((officer) => ({
+        id: officer.globalTargetId,
+        displayName: officer.displayName,
+        title: officer.title,
+        groupName: null,
+        kind: "officer" as const,
+        respondentCount: officer.respondentCount,
+        overallMean: officer.overallMean,
+        suppressed: officer.suppressed,
+      })),
+      ...memberResults.sort((left, right) =>
+        (left.groupName ?? "").localeCompare(right.groupName ?? "") ||
+        left.displayName.localeCompare(right.displayName)),
+    ];
+
     const payload: EventResults = {
       eventId,
       eventTitle,
@@ -160,6 +243,7 @@ export async function GET(request: Request, context: RouteContext): Promise<Next
       uniqueRespondentCount: unique.size < minimumRespondents ? null : unique.size,
       suppressed: unique.size < minimumRespondents,
       people: resultPeople,
+      everyone,
     };
     return NextResponse.json(payload);
   } catch (error) {

@@ -75,6 +75,25 @@ export interface EventOfficerResult {
   criteria: EventOfficerCriterionResult[];
 }
 
+/**
+ * One person scored in an event, with the single number that summarises it.
+ *
+ * Officers are pooled across every group that scored them; a group member is
+ * scored only inside their own group, so their row carries the group name to
+ * say which cohort the average comes from.
+ */
+export interface EventPersonResult {
+  id: string;
+  displayName: string;
+  /** Officer title, or the position a group member holds. */
+  title: string;
+  groupName: string | null;
+  kind: "officer" | "member";
+  respondentCount: number | null;
+  overallMean: number | null;
+  suppressed: boolean;
+}
+
 export interface EventResults {
   eventId: string;
   eventTitle: string;
@@ -82,6 +101,8 @@ export interface EventResults {
   uniqueRespondentCount: number | null;
   suppressed: boolean;
   people: EventOfficerResult[];
+  /** Everyone the event scored, officers and group members alike. */
+  everyone: EventPersonResult[];
 }
 
 /**

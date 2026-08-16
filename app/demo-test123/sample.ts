@@ -180,6 +180,28 @@ export const sampleEventResults: EventResults = {
   minimumRespondents: 1,
   uniqueRespondentCount: 26,
   suppressed: false,
+  everyone: [
+    ...sampleGlobalTargets.map((officer, index) => ({
+      id: officer.id,
+      displayName: officer.displayName,
+      title: officer.title ?? "",
+      groupName: null,
+      kind: "officer" as const,
+      respondentCount: 26 - index * 3,
+      overallMean: Number((9.1 - index * 0.45).toFixed(2)),
+      suppressed: false,
+    })),
+    ...sampleMembers.slice(1).map((member, index) => ({
+      id: `demo:${member.uid}`,
+      displayName: member.displayName,
+      title: "Member",
+      groupName: "Research and Development Committee",
+      kind: "member" as const,
+      respondentCount: 4,
+      overallMean: Number((8.9 - index * 0.6).toFixed(2)),
+      suppressed: false,
+    })),
+  ],
   people: sampleGlobalTargets.map((officer, index) => ({
     globalTargetId: officer.id,
     displayName: officer.displayName,
