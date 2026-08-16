@@ -7,6 +7,7 @@ import {
   effectiveCampaignStatus,
   expectedScoreKeysForRubric,
   isJoinCodeUsable,
+  normaliseNameCasing,
   normalizeJoinCode,
   validateBallot,
   validateOnboarding,
@@ -24,8 +25,8 @@ import type {
 } from "../types";
 
 export { ACCEPTED_DEFAULT_SCORE_POLICIES, aggregateCampaignResults, activeCampaignTargets, activeRubricCriteria,
-  effectiveCampaignStatus, expectedScoreKeysForRubric, isJoinCodeUsable, normalizeJoinCode, validateBallot,
-  validateOnboarding };
+  effectiveCampaignStatus, expectedScoreKeysForRubric, isJoinCodeUsable, normaliseNameCasing, normalizeJoinCode,
+  validateBallot, validateOnboarding };
 
 export const ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
 export const CODE_PATTERN = /^[A-Z0-9_-]{3,64}$/;
@@ -41,7 +42,9 @@ export function safeId(value: unknown): value is string {
 
 export function normaliseDisplayName(value: unknown): string | null {
   if (typeof value !== "string") return null;
-  const displayName = value.trim().replace(/\s+/g, " ");
+  // Casing is tidied here so every route that accepts a name -- sign-up,
+  // rename, and a placeholder a leader typed -- writes the same spelling.
+  const displayName = normaliseNameCasing(value.trim().replace(/\s+/g, " "));
   return displayName.length >= 2 && displayName.length <= 120 ? displayName : null;
 }
 

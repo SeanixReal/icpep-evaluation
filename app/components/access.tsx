@@ -5,10 +5,16 @@ import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } fro
 import { Icon } from "./icons";
 
 /**
- * Messenger, Instagram and similar in-app browsers partition or block the
- * storage Google sign-in needs to finish, which surfaces as "Unable to process
- * request due to missing initial state". Nothing in the app can fix that from
- * inside, so the honest move is to say so before the attempt fails.
+ * Messenger, Instagram and similar in-app browsers can partition the storage
+ * Google sign-in needs, which surfaces as "Unable to process request due to
+ * missing initial state".
+ *
+ * This used to be announced before the attempt, on the assumption that it
+ * always fails there. It does not: the block was never universal and these
+ * browsers have changed, so the warning was turning people away from a
+ * sign-in that would have worked. The detection is kept only to word the
+ * error when an attempt actually fails -- guidance earned by a failure rather
+ * than predicted before one.
  */
 const IN_APP_AGENTS = /FBAN|FBAV|FB_IAB|FBIOS|Instagram|Twitter|WebView/i;
 
@@ -49,13 +55,14 @@ export function AccessView({
             door once before the client snapshot swapped it. */}
         <div className="access-door">
           <h1>Sign in to score your group.</h1>
-          {inApp ? (
-            <p className="notice notice--warn" role="status" style={{ marginTop: 18 }}>
-              This is an in-app browser, which blocks Google sign-in. Tap the ⋯ menu and choose
-              &ldquo;Open in browser&rdquo;, then sign in there.
+          {error ? (
+            <p className="notice notice--error" role="alert" style={{ marginTop: 18 }}>
+              {error}
+              {inApp ? (
+                <> Tap the ⋯ menu and choose &ldquo;Open in browser&rdquo;, then sign in there.</>
+              ) : null}
             </p>
           ) : null}
-          {error ? <p className="notice notice--error" role="alert" style={{ marginTop: 18 }}>{error}</p> : null}
           <button className="google-btn" type="button" onClick={onGoogle} disabled={busy}>
             <Image src="/brand/google-g-logo.png" alt="" width={18} height={18} />
             {busy ? "Opening Google…" : "Continue with Google"}

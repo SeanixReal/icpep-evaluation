@@ -9,7 +9,6 @@ import {
   EvaluationHistoryPanel,
   GroupsDashboard,
   LeaderPanel,
-  ReviewPanel,
   RosterPanel,
   ScoreSheet,
   scoreKey,
@@ -87,7 +86,7 @@ import type {
 
 type Phase = "loading" | "signed-out" | "ready";
 type View = "dashboard" | "group" | "admin";
-type GroupView = "roster" | "score" | "review" | "done";
+type GroupView = "roster" | "score" | "done";
 type SaveState = "idle" | "saving" | "saved" | "error";
 
 function isFirebaseConfigured(): boolean {
@@ -107,10 +106,17 @@ function cloneAnswers(source: BallotAnswers): BallotAnswers {
 
 function friendlyError(error: unknown, fallback: string): string {
   const code = typeof error === "object" && error !== null && "code" in error ? String(error.code) : "";
+  const message = error instanceof Error ? error.message : "";
   if (code.includes("popup-closed") || code.includes("cancelled-popup")) return "Sign-in was cancelled.";
   if (code.includes("popup-blocked")) return "Your browser blocked the Google window. Allow pop-ups and try again.";
   if (code.includes("too-many-requests")) return "Too many tries. Wait a moment and try again.";
-  if (error instanceof Error && error.message) return error.message;
+  // The in-app browser failure, in the two shapes it arrives as. Announcing it
+  // before the attempt turned people away from a sign-in that often works, so
+  // it is said only once an attempt has actually failed this way.
+  if (code.includes("web-storage-unsupported") || /missing initial state|disallowed_useragent/i.test(message)) {
+    return "This browser blocked Google sign-in.";
+  }
+  if (message) return message;
   return fallback;
 }
 
@@ -267,8 +273,10 @@ export default function Home() {
   const uid = authUser?.uid ?? null;
   const activeMembership = memberships.find((item) => item.groupId === activeGroupId) ?? null;
   const campaignState: CampaignStatus = campaign ? effectiveCampaignStatus(campaign) : "draft";
-  const scoringOpen = campaign?.id === activeMembership?.campaignId &&
-    campaignState === "open" && targets.length > 0;
+  // Whichever campaign was actually loaded for this group, not whichever one
+  // the cached membership remembers: those disagree exactly when the leader
+  // has moved to the next event, which is when scoring must work.
+  const scoringOpen = campaignState === "open" && targets.length > 0;
   const leadsActiveGroup = groupOwnerUid !== null
     ? groupOwnerUid === uid
     : activeMembership?.role === "leader";
@@ -361,8 +369,7 @@ export default function Home() {
     if (!campaign || (!campaign.startsAt && !campaign.endsAt)) return;
     const timer = window.setInterval(() => {
       setClockTick((tick) => tick + 1);
-      if (campaign.id === activeMembership?.campaignId &&
-          effectiveCampaignStatus(campaign) === "open" && targets.length > 0) {
+      if (effectiveCampaignStatus(campaign) === "open" && targets.length > 0) {
         // A legacy scheduled campaign can become open while this page is idle.
         // Move only the waiting roster state; never disturb review/done.
         setGroupView((current) => current === "roster" ? "score" : current);
@@ -449,11 +456,27 @@ export default function Home() {
     setHistory([]);
     void loadHistory(groupId, current);
     try {
+      // The group document is the authority on which event is running. A
+      // member sitting on this page while their leader moved to the next
+      // event holds a membership pointing at the old campaign, and would
+      // otherwise be told the evaluation is closed -- the previous one is.
+      const group = await getGroup(groupId);
+      if (!current()) return;
+      const campaignId = typeof group?.campaignId === "string" && group.campaignId
+        ? group.campaignId
+        : membership.campaignId;
       const [workspace, nextEvents] = await Promise.all([
-        loadCampaignWorkspace(membership.campaignId),
+        loadCampaignWorkspace(campaignId),
         listEvents(),
       ]);
       if (!current()) return;
+      if (campaignId !== membership.campaignId) {
+        // Bring the cached list back in line, so the dashboard and the
+        // sidebar stop describing an event that has already finished.
+        const refreshed = await listMyGroups();
+        if (!current()) return;
+        setMemberships(refreshed);
+      }
       setEvents(nextEvents);
       const nextTargets = workspace.targets.filter((target) => target.active).sort((a, b) => a.order - b.order);
       const nextCriteria = workspace.criteria.filter((item) => item.active).sort((a, b) => a.order - b.order);
@@ -495,7 +518,7 @@ export default function Home() {
         });
         setSaveState("saved");
       }
-      const [roster, group] = await Promise.all([listGroupMembers(groupId), getGroup(groupId)]);
+      const roster = await listGroupMembers(groupId);
       if (!current()) return;
       setMembers(roster);
 
@@ -1113,19 +1136,6 @@ export default function Home() {
                 captureAnalytics(targetId ? "officer_linked" : "officer_unlinked");
               })}
             />
-          ) : groupView === "review" && activeTarget ? (
-            <ReviewPanel
-              targets={targets}
-              criteria={criteria}
-              answers={answers}
-              changed={changed}
-              acknowledged={acknowledged}
-              setAcknowledged={setAcknowledged}
-              onBack={() => setGroupView("score")}
-              onSubmit={() => void handleSubmit()}
-              submitting={submitting}
-              error={submitError}
-            />
           ) : (
             <>
               <button className="page-back" type="button" onClick={() => setView("dashboard")}>
@@ -1247,7 +1257,11 @@ export default function Home() {
                   onScoreChange={(criterionId, score) => setScore(activeTarget.id, criterionId, score)}
                   onPrevious={() => goToTarget(activeIndex - 1)}
                   onNext={() => goToTarget(activeIndex + 1)}
-                  onReview={() => setGroupView("review")}
+                  onSubmit={() => void handleSubmit()}
+                  acknowledged={acknowledged}
+                  setAcknowledged={setAcknowledged}
+                  submitting={submitting}
+                  submitError={submitError}
                 />
               ) : (
                 <>

@@ -109,7 +109,11 @@ test("effective campaign state respects manual overrides and schedule boundaries
   assert.equal(effectiveCampaignStatus({ ...scheduled, manualOverride: "paused" }, afterStart), "paused");
   assert.equal(effectiveCampaignStatus({ ...scheduled, manualOverride: "open" }, before), "open");
   assert.equal(effectiveCampaignStatus({ ...scheduled, manualOverride: "open" }, afterEnd), "closed");
-  assert.equal(effectiveCampaignStatus({ ...scheduled, status: "draft" }, afterEnd), "closed");
+  // A draft has never been opened, so a deadline that has passed says
+  // nothing about it: it stays a draft the leader can still start.
+  assert.equal(effectiveCampaignStatus({ ...scheduled, status: "draft" }, afterEnd), "draft");
+  // Unless somebody actually closed it, which is a decision, not a clock.
+  assert.equal(effectiveCampaignStatus({ ...scheduled, status: "draft", manualOverride: "closed" }, afterEnd), "closed");
   assert.equal(effectiveCampaignStatus({ ...scheduled, manualOverride: "paused" }, afterEnd), "closed");
   assert.equal(effectiveCampaignStatus({ ...scheduled, manualOverride: "closed" }, afterStart), "closed");
 });
