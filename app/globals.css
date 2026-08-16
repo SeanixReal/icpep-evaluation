@@ -279,6 +279,14 @@ p { margin: 0; }
 .access-brand span { display: block; color: var(--muted); font-size: 0.75rem; }
 .access-card h1 { font-size: 1.625rem; }
 .access-card > p { margin-top: 8px; color: var(--muted); font-size: 0.9375rem; }
+
+/* Which of the two states in the access card is visible. The default is the
+   door, so a first-time visitor and the prerendered HTML both show sign-in;
+   the pre-paint script in the layout flips it for a browser that had a
+   session, before anything is drawn. */
+.access-restoring { display: none; margin-top: 22px; }
+:root[data-session="restoring"] .access-door { display: none; }
+:root[data-session="restoring"] .access-restoring { display: block; }
 .google-btn {
   display: flex; align-items: center; justify-content: center; gap: 10px;
   width: 100%; min-height: 46px; margin-top: 22px;

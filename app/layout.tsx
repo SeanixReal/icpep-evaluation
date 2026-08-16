@@ -52,10 +52,18 @@ export const viewport: Viewport = {
 };
 
 /**
- * Apply the saved theme before first paint so a dark-mode member never sees a
- * white flash. Anything invalid falls through to the system preference.
+ * Two decisions that have to be made before the first paint, not after it.
+ *
+ * The theme, so a dark-mode member never sees a white flash. Anything invalid
+ * falls through to the system preference.
+ *
+ * And whether this browser was signed in, so the sign-in door is not painted
+ * at somebody who already has a session. React cannot decide that in time:
+ * hydration renders with the server snapshot, which cannot see localStorage,
+ * so the door appeared for one paint on every cold load and only a soft
+ * re-render afterwards looked right. The stylesheet reads this attribute.
  */
-const themeBootstrap = `try{var t=localStorage.getItem("icpep-theme");if(t==="dark"||t==="light"){document.documentElement.dataset.theme=t}}catch(e){}`;
+const themeBootstrap = `try{var t=localStorage.getItem("icpep-theme");if(t==="dark"||t==="light"){document.documentElement.dataset.theme=t}if(localStorage.getItem("icpep-session")==="1"){document.documentElement.dataset.session="restoring"}}catch(e){}`;
 
 export default function RootLayout({
   children,
