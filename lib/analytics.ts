@@ -8,6 +8,8 @@ export type AnalyticsEvent =
   | "group_created"
   | "group_joined"
   | "group_renamed"
+  | "group_listed"
+  | "group_unlisted"
   | "member_removed"
   | "leadership_transferred"
   | "profile_renamed"

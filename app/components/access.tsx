@@ -240,13 +240,14 @@ export function JoinGroupDialog({
   error: string;
   onClose: () => void;
   onJoin: (values: { fullName: string; joinCode: string }) => void;
-  onCreate: (values: { fullName: string; groupName: string }) => void;
+  onCreate: (values: { fullName: string; groupName: string; visibility: "public" | "code" }) => void;
 }) {
   const [mode, setMode] = useState<"join" | "create">("join");
   const [fullName, setFullName] = useState("");
   const [joinCode, setJoinCode] = useState(initialJoinCode);
   const [usingInvite, setUsingInvite] = useState(Boolean(initialJoinCode));
   const [groupName, setGroupName] = useState("");
+  const [publicGroup, setPublicGroup] = useState(false);
   const firstFieldRef = useRef<HTMLInputElement>(null);
   const joinCodeRef = useRef<HTMLInputElement>(null);
   const primaryActionRef = useRef<HTMLButtonElement>(null);
@@ -268,7 +269,7 @@ export function JoinGroupDialog({
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (creating) onCreate({ fullName, groupName });
+    if (creating) onCreate({ fullName, groupName, visibility: publicGroup ? "public" : "code" });
     else onJoin({ fullName, joinCode });
   };
 
@@ -307,18 +308,32 @@ export function JoinGroupDialog({
               </label>
             ) : null}
             {creating ? (
-              <label className="field">
-                <span>Group name</span>
-                <input
-                  ref={firstFieldRef}
-                  className="input"
-                  required
-                  maxLength={120}
-                  value={groupName}
-                  onChange={(event) => setGroupName(event.target.value)}
-                  placeholder="Research and Development Committee"
-                />
-              </label>
+              <>
+                <label className="field">
+                  <span>Group name</span>
+                  <input
+                    ref={firstFieldRef}
+                    className="input"
+                    required
+                    maxLength={120}
+                    value={groupName}
+                    onChange={(event) => setGroupName(event.target.value)}
+                    placeholder="Research and Development Committee"
+                  />
+                </label>
+                {/* A code is a private invitation; public is a noticeboard.
+                    The code still exists either way -- this only decides
+                    whether people can find the group without being sent
+                    one. */}
+                <label className="check-inline" style={{ marginTop: 12 }}>
+                  <input
+                    type="checkbox"
+                    checked={publicGroup}
+                    onChange={(event) => setPublicGroup(event.target.checked)}
+                  />
+                  <span>Let anyone find and join this group, without a code.</span>
+                </label>
+              </>
             ) : inviteReady ? (
               <div className="invite-ready" role="status">
                 <span className="invite-ready-mark" aria-hidden="true"><Icon name="link" size={18} /></span>

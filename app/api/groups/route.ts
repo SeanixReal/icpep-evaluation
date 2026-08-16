@@ -58,6 +58,12 @@ export async function POST(request: Request): Promise<NextResponse> {
     const name = normaliseGroupName(body.name);
     if (!name) badRequest();
     const wantsJoin = body.join === undefined ? true : body.join === true;
+    /**
+     * A public group is listed to everybody signed in and joined without a
+     * code. The code still exists and still works; it is simply no longer the
+     * only way in, which is what a chapter-wide group actually wants.
+     */
+    const visibility = body.visibility === "public" ? "public" : "code";
     // The first leader in a project has no group to join first, so they may
     // supply the name that creates their profile here.
     const requestedName = body.displayName === undefined ? null : normaliseDisplayName(body.displayName);
@@ -126,6 +132,7 @@ export async function POST(request: Request): Promise<NextResponse> {
       transaction.create(groupRef, {
         name,
         active: true,
+        visibility,
         campaignId: groupId,
         ownerUid: token.uid,
         createdBy: token.uid,
@@ -209,7 +216,7 @@ export async function POST(request: Request): Promise<NextResponse> {
     });
 
     return NextResponse.json({
-      group: { id: groupId, name, active: true, campaignId: groupId, ownerUid: token.uid },
+      group: { id: groupId, name, active: true, visibility, campaignId: groupId, ownerUid: token.uid },
       joinCode,
     }, { status: 201 });
   } catch (error) {

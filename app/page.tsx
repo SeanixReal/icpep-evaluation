@@ -35,6 +35,7 @@ import {
   isAdminClaim,
   joinAnotherGroup,
   joinGroupWithCode,
+  joinPublicGroup,
   listCommittees,
   listEvents,
   listGlobalTargets,
@@ -42,6 +43,7 @@ import {
   listJoinCodes,
   listMyGroupEvaluations,
   listMyGroups,
+  listPublicGroups,
   listUsers,
   linkGlobalTarget,
   loadCampaignWorkspace,
@@ -62,6 +64,7 @@ import {
   setGlobalTargetActive,
   setGroupArchived,
   setGroupInviteActive,
+  setGroupVisibility,
   type GroupInvite,
   signInWithGoogle,
   signOutCurrentUser,
@@ -167,6 +170,8 @@ export default function Home() {
   const [joinBusy, setJoinBusy] = useState(false);
   const [joinError, setJoinError] = useState("");
   const [createdInvite, setCreatedInvite] = useState<{ groupName: string; joinCode: string } | null>(null);
+  const [publicGroups, setPublicGroups] = useState<{ id: string; name: string; memberCount: number }[]>([]);
+  const [joiningPublicId, setJoiningPublicId] = useState("");
 
   const [activeGroupId, setActiveGroupId] = useState<string | null>(null);
   const [groupView, setGroupView] = useState<GroupView>("roster");
@@ -189,6 +194,7 @@ export default function Home() {
   const [leaderProgress, setLeaderProgress] = useState<{ eligible: number; started: number; submitted: number } | null>(null);
   const [leaderInvite, setLeaderInvite] = useState<GroupInvite | null>(null);
   const [groupOwnerUid, setGroupOwnerUid] = useState<string | null>(null);
+  const [groupIsPublic, setGroupIsPublic] = useState(false);
   const [managing, setManaging] = useState(false);
   const [claimPromptOpen, setClaimPromptOpen] = useState(false);
   const [likelyPlaceholderId, setLikelyPlaceholderId] = useState<string | null>(null);
@@ -223,6 +229,12 @@ export default function Home() {
   const inviteCodeRef = useRef(inviteCode);
   /** The invite code already followed, so it is never joined twice. */
   const joinedInvite = useRef("");
+  /**
+   * Set while opening the group somebody has this moment joined. Arriving is
+   * exactly when the waiting names are worth showing them, whatever their
+   * typed name happened to be and whether or not the roster has frozen.
+   */
+  const justJoined = useRef(false);
   /**
    * The name this person goes by, readable from callbacks that must not list
    * it as a dependency: openGroup is memoised on the group it opens, and
@@ -332,6 +344,9 @@ export default function Home() {
         try {
           const admin = await isAdminClaim(user, true);
           const [profile, myGroups, nextEvents] = await Promise.all([getCurrentMemberProfile(), listMyGroups(), listEvents()]);
+          // Best-effort: a dashboard is still a dashboard without the list of
+          // groups somebody could join.
+          void listPublicGroups().then(setPublicGroups).catch(() => setPublicGroups([]));
           setAdminClaim(admin);
           setHasProfile(Boolean(profile));
           setProfileName(profile?.displayName ?? user.displayName ?? "");
@@ -543,16 +558,19 @@ export default function Home() {
       const frozenAt = toMillis(workspace.campaign.rosterFrozenAt);
       const joinedAt = toMillis(mine?.joinedAt ?? null);
       const arrivedAfterFreeze = frozenAt != null && (joinedAt == null || joinedAt > frozenAt);
+      const arrivedJustNow = justJoined.current;
+      justJoined.current = false;
       if (current()) {
         setLikelyPlaceholderId(exact.length === 1 ? exact[0].uid : null);
         setClaimPromptOpen(unclaimed.length > 0 && !alreadyClaimed &&
-          (exact.length > 0 || arrivedAfterFreeze));
+          (arrivedJustNow || exact.length > 0 || arrivedAfterFreeze));
       }
 
       // committees/{groupId}.ownerUid is the same field the server checks, so
       // the panel appears exactly when the routes would accept the action. The
       // membership hint can be stale after a migration or a re-join.
       setGroupOwnerUid(group?.ownerUid ?? null);
+      setGroupIsPublic(group?.visibility === "public");
 
       // Leaders also see how far the group has got. This fails harmlessly
       // before the roster is frozen, when there is nothing to count yet.
@@ -598,7 +616,11 @@ export default function Home() {
     }
   };
 
-  const handleCreateGroup = async ({ fullName, groupName }: { fullName: string; groupName: string }) => {
+  const handleCreateGroup = async ({ fullName, groupName, visibility }: {
+    fullName: string;
+    groupName: string;
+    visibility: "public" | "code";
+  }) => {
     const name = groupName.trim();
     if (!name) return;
     setJoinBusy(true);
@@ -606,6 +628,7 @@ export default function Home() {
     try {
       const created = await createGroup({
         name,
+        visibility,
         ...(hasProfile ? {} : { displayName: fullName.trim() }),
       });
       const myGroups = await listMyGroups();
@@ -646,6 +669,9 @@ export default function Home() {
           locationWithoutInvite(window.location.pathname, window.location.search),
         );
       }
+      // They have just walked in. If names are waiting, this is the moment to
+      // ask which is theirs, whatever they typed on the way.
+      justJoined.current = true;
       await openGroup(result.group.id, myGroups);
       captureAnalytics("group_joined");
     } catch (error) {
@@ -678,6 +704,25 @@ export default function Home() {
     // run once per code rather than once per render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hasProfile, inviteCode, joinBusy]);
+
+  const handleJoinPublicGroup = async (groupId: string) => {
+    setJoiningPublicId(groupId);
+    setAccessError("");
+    try {
+      const result = await joinPublicGroup(groupId);
+      const myGroups = await listMyGroups();
+      setMemberships(myGroups);
+      // Same as any other arrival: if names are waiting, they are asked.
+      justJoined.current = true;
+      await openGroup(result.group.id, myGroups);
+      captureAnalytics("group_joined");
+      void listPublicGroups().then(setPublicGroups).catch(() => undefined);
+    } catch (error) {
+      setAccessError(friendlyError(error, "That group couldn't be joined."));
+    } finally {
+      setJoiningPublicId("");
+    }
+  };
 
   const handleRenameProfile = async (displayName: string) => {
     setProfileBusy(true);
@@ -819,6 +864,21 @@ export default function Home() {
       await openGroup(activeGroupId);
     } catch (error) {
       setGroupError(friendlyError(error, "Leadership wasn't transferred."));
+    } finally {
+      setLeaderBusy(false);
+    }
+  };
+
+  const handleSetVisibility = async (visibility: "public" | "code") => {
+    if (!activeGroupId) return;
+    setLeaderBusy(true);
+    setGroupError("");
+    try {
+      await setGroupVisibility(activeGroupId, visibility);
+      setGroupIsPublic(visibility === "public");
+      captureAnalytics(visibility === "public" ? "group_listed" : "group_unlisted");
+    } catch (error) {
+      setGroupError(friendlyError(error, "That didn't change."));
     } finally {
       setLeaderBusy(false);
     }
@@ -1055,9 +1115,14 @@ export default function Home() {
           {view === "dashboard" ? (
             <GroupsDashboard
               groups={memberships}
+              // A group they are already in is not one they can join.
+              publicGroups={publicGroups.filter((group) =>
+                !memberships.some((membership) => membership.groupId === group.id))}
+              joiningId={joiningPublicId}
               error={accessError}
               onOpen={(groupId) => void openGroup(groupId)}
               onJoin={() => { setJoinError(""); setJoinOpen(true); }}
+              onJoinPublic={(groupId) => void handleJoinPublicGroup(groupId)}
             />
           ) : view === "admin" ? (
             <AdminConsole
@@ -1083,7 +1148,8 @@ export default function Home() {
               onSelectGroup={(groupId) => void selectAdminGroup(groupId)}
               // An administrator sets a group up for other people. Joining it
               // would put them on the roster their members are scored on.
-              onCreateGroup={(name) => void adminAction(() => createGroup({ name, join: false }))}
+              onCreateGroup={(name, visibility) => void adminAction(() =>
+                createGroup({ name, join: false, visibility }))}
               onAddPlaceholder={(displayName) => void adminAction(async () => {
                 if (!adminGroupId) throw new Error("Pick a group first.");
                 await addPlaceholderMember(adminGroupId, displayName);
@@ -1246,6 +1312,8 @@ export default function Home() {
                   codeCopied={codeCopied}
                   onRenameGroup={(name) => void handleRenameGroup(name)}
                   onSelectEvent={(eventId) => void handleSelectEvent(eventId)}
+                  isPublic={groupIsPublic}
+                  onSetVisibility={(visibility) => void handleSetVisibility(visibility)}
                 />
               ) : null}
 

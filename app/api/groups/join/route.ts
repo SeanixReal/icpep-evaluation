@@ -22,6 +22,9 @@ import {
 
 export const runtime = "nodejs";
 
+/** Written where a join code would be, for somebody who needed none. */
+const PUBLIC_JOIN_MARKER = "PUBLIC";
+
 /**
  * Join one group with its code. A member may hold several groups, so this
  * route is repeatable: the first call also creates the private profile, and
@@ -40,24 +43,35 @@ export async function POST(request: Request): Promise<NextResponse> {
     }
 
     const body = await readJsonObject(request);
-    const joinCode = normaliseCode(body.joinCode);
-    if (!joinCode) badRequest();
+    /**
+     * Two ways in. A code is a bearer token for one group, handed out by its
+     * leader. A public group needs none: it is listed to everybody, and
+     * choosing it from that list is the same act as typing a code somebody
+     * sent you. The group still has to say it is public -- the id alone opens
+     * nothing.
+     */
+    const joinCode = body.joinCode === undefined ? null : normaliseCode(body.joinCode);
+    const publicGroupId = body.groupId === undefined ? null
+      : safeId(body.groupId) ? String(body.groupId) : null;
+    if (!joinCode && !publicGroupId) badRequest();
     // A name is required on the first join and ignored afterwards; the profile
     // name stays the single source for every group the member is listed in.
     const requestedName = body.displayName === undefined ? null : normaliseDisplayName(body.displayName);
     if (body.displayName !== undefined && !requestedName) badRequest();
 
     const db = getAdminDb();
-    const joinCodeRef = db.doc(`joinCodes/${joinCode}`);
     const userRef = db.doc(`users/${token.uid}`);
 
     const result = await db.runTransaction(async (transaction) => {
-      const joinCodeSnapshot = await transaction.get(joinCodeRef);
-      if (!joinCodeSnapshot.exists) badRequest();
-      const joinCodeData = joinCodeSnapshot.data() ?? {};
-      if (!isActiveJoinCode({ ...joinCodeData, id: joinCode })) badRequest();
-
-      const committeeId = typeof joinCodeData.committeeId === "string" ? joinCodeData.committeeId : "";
+      let joinCodeData: Record<string, unknown> = {};
+      let committeeId = publicGroupId ?? "";
+      if (joinCode) {
+        const joinCodeSnapshot = await transaction.get(db.doc(`joinCodes/${joinCode}`));
+        if (!joinCodeSnapshot.exists) badRequest();
+        joinCodeData = joinCodeSnapshot.data() ?? {};
+        if (!isActiveJoinCode({ ...joinCodeData, id: joinCode })) badRequest();
+        committeeId = typeof joinCodeData.committeeId === "string" ? joinCodeData.committeeId : "";
+      }
       if (!safeId(committeeId)) badRequest();
 
       // The reusable group owns the current event pointer. A join code keeps
@@ -67,6 +81,8 @@ export async function POST(request: Request): Promise<NextResponse> {
       const committeeSnapshot = await transaction.get(committeeRef);
       if (!committeeSnapshot.exists || !activeCommittee(committeeSnapshot.data())) badRequest();
       const committee = committeeSnapshot.data() ?? {};
+      // Without a code, the group itself is the only thing granting entry.
+      if (!joinCode && committee.visibility !== "public") badRequest();
       const campaignId = safeId(committee.campaignId)
         ? committee.campaignId
         : typeof joinCodeData.campaignId === "string" && safeId(joinCodeData.campaignId)
@@ -99,7 +115,10 @@ export async function POST(request: Request): Promise<NextResponse> {
       // against the club-wide roster.
       const displayName = normaliseDisplayName(existingProfile?.displayName) ?? requestedName;
       if (!displayName) badRequest();
-      const validation = validateOnboarding({ fullName: displayName, email, joinCode });
+      // The code is validated as part of onboarding; a public join has none,
+      // so it is checked against the marker written in its place.
+      const joinedByCodeId = joinCode ?? PUBLIC_JOIN_MARKER;
+      const validation = validateOnboarding({ fullName: displayName, email, joinCode: joinedByCodeId });
       if (!validation.ok || !validation.value) badRequest();
 
       const existingRoster = rosterSnapshot.exists ? (rosterSnapshot.data() ?? {}) : null;
@@ -121,7 +140,7 @@ export async function POST(request: Request): Promise<NextResponse> {
         authProvider: "google.com",
         // Kept for operator convenience only. `memberships` is authoritative.
         committeeId,
-        joinCodeId: joinCode,
+        joinCodeId: joinedByCodeId,
         createdAt: existingProfile?.createdAt ?? FieldValue.serverTimestamp(),
         updatedAt: FieldValue.serverTimestamp(),
       }, { merge: true });
@@ -130,7 +149,7 @@ export async function POST(request: Request): Promise<NextResponse> {
         groupName,
         campaignId,
         position,
-        joinedByCodeId: joinCode,
+        joinedByCodeId: joinedByCodeId,
         active: true,
         joinedAt: membershipSnapshot.exists
           ? (membershipSnapshot.data()?.joinedAt ?? FieldValue.serverTimestamp())
@@ -142,13 +161,13 @@ export async function POST(request: Request): Promise<NextResponse> {
         position,
         active: true,
         joinedAt: existingRoster?.joinedAt ?? FieldValue.serverTimestamp(),
-        joinedByCodeId: joinCode,
+        joinedByCodeId: joinedByCodeId,
       });
 
       return {
         group: { id: committeeId, name: groupName, campaignId },
         membership: { groupId: committeeId, groupName, campaignId, position, active: true,
-          joinedByCodeId: joinCode },
+          joinedByCodeId: joinedByCodeId },
         // A member who joins after the roster is frozen still scores everyone,
         // but is not on this round's list of people being scored.
         joinedAfterFreeze: Boolean(campaign.rosterFrozenAt),

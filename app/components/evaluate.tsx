@@ -35,14 +35,21 @@ export function statusChip(status: CampaignStatus): { label: string; className: 
 
 export function GroupsDashboard({
   groups,
+  publicGroups,
+  joiningId,
   error,
   onOpen,
   onJoin,
+  onJoinPublic,
 }: {
   groups: readonly GroupMembershipWithId[];
+  /** Groups anybody may join, minus the ones they are already in. */
+  publicGroups: readonly { id: string; name: string; memberCount: number }[];
+  joiningId: string;
   error: string;
   onOpen: (groupId: string) => void;
   onJoin: () => void;
+  onJoinPublic: (groupId: string) => void;
 }) {
   return (
     <>
@@ -80,6 +87,42 @@ export function GroupsDashboard({
           ))}
         </div>
       )}
+
+      {/* Groups that need no code. Listing them is the point: a chapter-wide
+          group nobody can find is a code group with extra steps. */}
+      {publicGroups.length > 0 ? (
+        <div className="panel" style={{ marginTop: 16 }}>
+          <div className="panel-head">
+            <div>
+              <h2>Groups you can join</h2>
+            </div>
+            <span className="chip">{publicGroups.length}</span>
+          </div>
+          {/* Shaped like the cards above, because it is the same kind of
+              thing: a group, its size, and the one action available on it.
+              A roster row put the name, a chip and a button in one line and
+              the name -- the only part anybody reads -- lost. */}
+          <div className="panel-body join-list">
+            {publicGroups.map((group) => (
+              <div className="join-card" key={group.id}>
+                <span className="group-card-mark" aria-hidden="true">{group.name.slice(0, 1).toUpperCase()}</span>
+                <span className="join-card-body">
+                  <strong>{group.name}</strong>
+                  <span>{group.memberCount} {group.memberCount === 1 ? "person" : "people"}</span>
+                </span>
+                <button
+                  className="btn btn--sm"
+                  type="button"
+                  disabled={Boolean(joiningId)}
+                  onClick={() => onJoinPublic(group.id)}
+                >
+                  {joiningId === group.id ? "Joining…" : "Join"}
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : null}
     </>
   );
 }
@@ -472,6 +515,8 @@ export function LeaderPanel({
   codeCopied,
   onRenameGroup,
   onSelectEvent,
+  isPublic,
+  onSetVisibility,
 }: {
   groupName: string;
   events: readonly EventRecord[];
@@ -491,6 +536,8 @@ export function LeaderPanel({
   codeCopied: boolean;
   onRenameGroup: (name: string) => void;
   onSelectEvent: (eventId: string) => void;
+  isPublic: boolean;
+  onSetVisibility: (visibility: "public" | "code") => void;
 }) {
   const [confirmingRoster, setConfirmingRoster] = useState(false);
   const [needsEvent, setNeedsEvent] = useState(false);
@@ -540,6 +587,19 @@ export function LeaderPanel({
             <button className="btn" type="button" disabled={busy} onClick={() => onToggleJoinCode(!joinCodeActive)}>
               <Icon name={joinCodeActive ? "lock" : "plus"} size={14} />
               {joinCodeActive ? "Stop new joins" : "Reopen joining"}
+            </button>
+            {/* Listed or not. The code above works either way, so this is
+                about whether people who were never sent it can find the
+                group at all. */}
+            <button
+              className="btn"
+              type="button"
+              disabled={busy}
+              aria-pressed={isPublic}
+              onClick={() => onSetVisibility(isPublic ? "code" : "public")}
+            >
+              <Icon name={isPublic ? "group" : "link"} size={14} />
+              {isPublic ? "Listed for everyone" : "Code only"}
             </button>
             <span style={{ color: "var(--muted)", fontSize: "0.8125rem" }}>
               {joined} {joined === 1 ? "person has" : "people have"} joined
