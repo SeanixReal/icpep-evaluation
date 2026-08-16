@@ -887,7 +887,7 @@ export function AdminConsole({
                 checked={publicGroup}
                 onChange={(event) => setPublicGroup(event.target.checked)}
               />
-              <span>Let anyone find and join this group, without a code.</span>
+              <span>Public group. Anyone can find and join it.</span>
             </label>
           </form>
         </div>

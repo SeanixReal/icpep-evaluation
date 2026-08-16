@@ -331,7 +331,7 @@ export function JoinGroupDialog({
                     checked={publicGroup}
                     onChange={(event) => setPublicGroup(event.target.checked)}
                   />
-                  <span>Let anyone find and join this group, without a code.</span>
+                  <span>Public group. Anyone can find and join it.</span>
                 </label>
               </>
             ) : inviteReady ? (

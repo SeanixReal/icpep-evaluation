@@ -588,18 +588,20 @@ export function LeaderPanel({
               <Icon name={joinCodeActive ? "lock" : "plus"} size={14} />
               {joinCodeActive ? "Stop new joins" : "Reopen joining"}
             </button>
-            {/* Listed or not. The code above works either way, so this is
-                about whether people who were never sent it can find the
-                group at all. */}
+            {/* The code above works either way; this is whether people who
+                were never sent it can find the group at all. */}
             <button
               className="btn"
               type="button"
               disabled={busy}
               aria-pressed={isPublic}
+              aria-label={isPublic
+                ? "Public. Anyone can find and join this group. Switch to private."
+                : "Private. Only the code gets people in. Switch to public."}
               onClick={() => onSetVisibility(isPublic ? "code" : "public")}
             >
-              <Icon name={isPublic ? "group" : "link"} size={14} />
-              {isPublic ? "Listed for everyone" : "Code only"}
+              <Icon name={isPublic ? "group" : "lock"} size={14} />
+              {isPublic ? "Public" : "Private"}
             </button>
             <span style={{ color: "var(--muted)", fontSize: "0.8125rem" }}>
               {joined} {joined === 1 ? "person has" : "people have"} joined
