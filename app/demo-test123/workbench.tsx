@@ -155,6 +155,9 @@ export function DemoWorkbench() {
               onRenameEvent={() => undefined}
               onArchiveEvent={() => undefined}
               onCloseEvent={() => undefined}
+              onAddPlaceholder={() => undefined}
+              onRemovePlaceholder={() => undefined}
+              onSetLeader={() => undefined}
               onSelectEvent={() => undefined}
               onLoadEventResults={() => undefined}
               onRenameGroup={() => undefined}

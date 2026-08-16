@@ -1063,7 +1063,25 @@ export default function Home() {
               busy={adminBusy}
               error={adminError}
               onSelectGroup={(groupId) => void selectAdminGroup(groupId)}
-              onCreateGroup={(name) => void adminAction(() => createGroup({ name }))}
+              // An administrator sets a group up for other people. Joining it
+              // would put them on the roster their members are scored on.
+              onCreateGroup={(name) => void adminAction(() => createGroup({ name, join: false }))}
+              onAddPlaceholder={(displayName) => void adminAction(async () => {
+                if (!adminGroupId) throw new Error("Pick a group first.");
+                await addPlaceholderMember(adminGroupId, displayName);
+                captureAnalytics("placeholder_added");
+              })}
+              onRemovePlaceholder={(memberId, displayName) => void adminAction(async () => {
+                if (!adminGroupId) throw new Error("Pick a group first.");
+                if (!window.confirm(`Remove ${displayName} from this roster?`)) return;
+                await removePlaceholderMember(adminGroupId, memberId);
+              })}
+              onSetLeader={(uid, displayName) => void adminAction(async () => {
+                if (!adminGroupId) throw new Error("Pick a group first.");
+                if (!window.confirm(`Make ${displayName} the leader of this group?`)) return;
+                await transferGroupLeadership(adminGroupId, uid);
+                captureAnalytics("leadership_transferred");
+              })}
               onStateChange={(next, rosterMemberIds) => void adminAction(async () => {
                 const campaignId = adminCampaign?.id;
                 if (!campaignId) throw new Error("Pick a group first.");

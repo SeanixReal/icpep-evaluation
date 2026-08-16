@@ -2,7 +2,7 @@
 
 import { Fragment, useState, type FormEvent } from "react";
 import { Icon } from "./icons";
-import { InlineRename, positionLabel, RosterConfirmationDialog, statusChip, targetTitle } from "./evaluate";
+import { AddPlaceholderForm, InlineRename, positionLabel, RosterConfirmationDialog, statusChip, targetTitle } from "./evaluate";
 import { csvFilename, downloadCsv, toCsv, type CsvValue } from "../../lib/csv";
 import { isJoinCodeUsable } from "../../lib/evaluation";
 import { buildGroupInviteUrl } from "../../lib/invites";
@@ -300,6 +300,9 @@ export function AdminConsole({
   onRenameEvent,
   onArchiveEvent,
   onCloseEvent,
+  onAddPlaceholder,
+  onRemovePlaceholder,
+  onSetLeader,
   onSelectEvent,
   onLoadEventResults,
   onRenameGroup,
@@ -337,6 +340,9 @@ export function AdminConsole({
   onRenameEvent: (eventId: string, title: string) => void;
   onArchiveEvent: (eventId: string, archived: boolean) => void;
   onCloseEvent: (eventId: string) => void;
+  onAddPlaceholder: (displayName: string) => void;
+  onRemovePlaceholder: (memberId: string, displayName: string) => void;
+  onSetLeader: (uid: string, displayName: string) => void;
   onSelectEvent: (eventId: string) => void;
   onLoadEventResults: (eventId: string) => void;
   onRenameGroup: (name: string) => void;
@@ -902,6 +908,13 @@ export function AdminConsole({
               </div>
               <span className="chip">{targets.length || members.length}</span>
             </div>
+            {!targets.length && selectedGroupId ? (
+              <div className="panel-body" style={{ borderBottom: "1px solid var(--line)" }}>
+                {/* A group can be built before anybody signs in: the names go
+                    in here, and each person claims their own when they do. */}
+                <AddPlaceholderForm busy={busy} onAdd={onAddPlaceholder} />
+              </div>
+            ) : null}
             {targets.length ? (
               <table className="table">
                 <thead>
@@ -920,13 +933,50 @@ export function AdminConsole({
             ) : members.length ? (
               <table className="table">
                 <thead>
-                  <tr><th scope="col">Name</th><th scope="col">Position</th></tr>
+                  <tr>
+                    <th scope="col">Name</th><th scope="col">Position</th>
+                    <th scope="col"><span className="sr-only">Actions</span></th>
+                  </tr>
                 </thead>
                 <tbody>
                   {members.map((member) => (
                     <tr key={member.uid}>
                       <th scope="row">{member.displayName}</th>
-                      <td>{positionLabel(member.position)}</td>
+                      <td>
+                        {member.placeholder
+                          ? <span className="chip chip--warn">Not signed in yet</span>
+                          : positionLabel(member.position)}
+                        {member.uid === selectedGroup?.ownerUid
+                          ? <span className="chip chip--accent" style={{ marginLeft: 6 }}>Leader</span>
+                          : null}
+                      </td>
+                      <td className="num">
+                        <span className="user-actions">
+                          {/* Only an account can lead: a name waiting to be
+                              claimed has nobody behind it to open or close
+                              anything. */}
+                          {!member.placeholder && member.uid !== selectedGroup?.ownerUid ? (
+                            <button
+                              className="btn btn--sm"
+                              type="button"
+                              disabled={busy}
+                              onClick={() => onSetLeader(member.uid, member.displayName)}
+                            >
+                              Make leader
+                            </button>
+                          ) : null}
+                          {member.placeholder ? (
+                            <button
+                              className="btn btn--danger btn--sm"
+                              type="button"
+                              disabled={busy}
+                              onClick={() => onRemovePlaceholder(member.uid, member.displayName)}
+                            >
+                              Remove
+                            </button>
+                          ) : null}
+                        </span>
+                      </td>
                     </tr>
                   ))}
                 </tbody>
