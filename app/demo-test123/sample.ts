@@ -169,9 +169,11 @@ export const sampleAggregates = sampleTargets.flatMap((target, targetIndex) =>
 export const sampleResults = {
   eligibleCount: 4,
   startedCount: 4,
-  submittedCount: 4,
-  completionRate: 1,
+  submittedCount: 3,
+  completionRate: 0.75,
   aggregates: sampleAggregates,
+  // What a leader reads to decide whether closing is safe yet.
+  progress: { eligible: 4, started: 4, submitted: 3 },
 };
 
 export const sampleEventResults: EventResults = {

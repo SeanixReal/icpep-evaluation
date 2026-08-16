@@ -28,6 +28,8 @@ export interface AdminResults {
   completionRate: number | null;
   populationSuppressed?: boolean;
   aggregates: CriterionAggregate[];
+  /** Participation only: how many have answered, never who or what. */
+  progress?: { eligible: number; started: number; submitted: number };
 }
 
 /**
@@ -264,11 +266,20 @@ function PeopleDirectory({
   );
 }
 
-const STATE_CONTROLS = [
-  { id: "open", label: "Open", note: "People can score and submit." },
-  { id: "paused", label: "Pause", note: "Saved scores stay, submitting stops." },
-  { id: "closed", label: "Close", note: "Ends the evaluation for good." },
-] as const;
+/**
+ * One control, the same one a leader has. Running an evaluation is one
+ * decision made twice -- start it, then end it -- and pause was the least
+ * understood of the three by the people who had to use it.
+ */
+function lifecycleControl(state: CampaignStatus) {
+  if (state === "open") {
+    return { next: "closed" as const, label: "Close evaluation", note: "Ends it for good. Nobody can submit afterwards." };
+  }
+  if (state === "paused") {
+    return { next: "open" as const, label: "Resume evaluation", note: "Paused. People can score again." };
+  }
+  return { next: "open" as const, label: "Open evaluation", note: "Locks the roster and lets people score and submit." };
+}
 
 export function AdminConsole({
   groups,
@@ -296,6 +307,7 @@ export function AdminConsole({
   onAddGlobalTarget,
   onToggleGlobalTarget,
   onRemoveGlobalTarget,
+  onReorderGlobalTargets,
   onCreateEvent,
   onRenameEvent,
   onArchiveEvent,
@@ -336,6 +348,7 @@ export function AdminConsole({
   onAddGlobalTarget: (input: { displayName: string; title: string; email?: string }) => void;
   onToggleGlobalTarget: (targetId: string, active: boolean) => void;
   onRemoveGlobalTarget: (targetId: string) => void;
+  onReorderGlobalTargets: (ids: readonly string[]) => void;
   onCreateEvent: (title: string) => void;
   onRenameEvent: (eventId: string, title: string) => void;
   onArchiveEvent: (eventId: string, archived: boolean) => void;
@@ -372,6 +385,15 @@ export function AdminConsole({
     code.committeeId === selectedGroupId && isJoinCodeUsable(code));
   const status = statusChip(campaignState);
   const activeGlobals = globalTargets.filter((person) => person.active).length;
+
+  /** The whole list with one person shifted, which is what the route takes. */
+  const moveGlobalTarget = (index: number, delta: number) => {
+    const ids = globalTargets.map((person) => person.id);
+    const target = index + delta;
+    if (target < 0 || target >= ids.length) return ids;
+    [ids[index], ids[target]] = [ids[target], ids[index]];
+    return ids;
+  };
 
   const criterionLabel = (criterionId: string) =>
     criteria.find((item) => item.id === criterionId)?.label ?? criterionId;
@@ -874,24 +896,47 @@ export function AdminConsole({
               </form>
               <p className="field"><small>Members and criteria are reused; ratings stay separate for each event.</small></p>
             </div>
-            <div className="admin-grid">
-              {STATE_CONTROLS.map((control) => (
+            {campaignState === "closed" || campaignState === "archived" ? (
+              <div className="panel-body">
+                <p className="notice notice--info" role="status">
+                  This evaluation is closed. Select another event above to run this group again.
+                </p>
+              </div>
+            ) : (
+              <div className="admin-grid admin-grid--single">
                 <button
-                  key={control.id}
                   className="state-btn"
                   type="button"
-                  aria-pressed={campaignState === control.id}
-                  disabled={campaignState === control.id}
+                  disabled={busy}
                   onClick={() => {
-                    if (control.id === "open" && !campaign?.rosterFrozenAt) setConfirmingRoster(true);
-                    else onStateChange(control.id);
+                    const control = lifecycleControl(campaignState);
+                    if (control.next === "closed") {
+                      if (!window.confirm("Close this evaluation? Nobody can submit afterwards, and it cannot be reopened.")) return;
+                      onStateChange("closed");
+                      return;
+                    }
+                    if (!campaign?.rosterFrozenAt) setConfirmingRoster(true);
+                    else onStateChange("open");
                   }}
                 >
-                  <strong>{control.label}</strong>
-                  <small>{control.note}</small>
+                  <strong>{lifecycleControl(campaignState).label}</strong>
+                  <small>{lifecycleControl(campaignState).note}</small>
                 </button>
-              ))}
-            </div>
+              </div>
+            )}
+            {/* How many have answered, so closing is a decision rather than a
+                guess. It carries no score and names nobody. */}
+            {results?.progress ? (
+              <p className="table-note">
+                <strong>{results.progress.submitted}</strong> of {results.progress.eligible} submitted
+                {results.progress.started > results.progress.submitted
+                  ? ` · ${results.progress.started - results.progress.submitted} in progress`
+                  : ""}
+                {results.progress.eligible > 0 && results.progress.submitted >= results.progress.eligible
+                  ? " · everyone has answered"
+                  : ""}
+              </p>
+            ) : null}
             {selectedCode ? (
               <p className="table-note">
                 Group code <strong>{selectedCode.id}</strong> · {members.length} joined
@@ -1122,11 +1167,12 @@ export function AdminConsole({
             <thead>
               <tr>
                 <th scope="col">Name</th><th scope="col">Position</th>
-                <th scope="col">In every group</th><th scope="col"><span className="sr-only">Remove</span></th>
+                <th scope="col">In every group</th>
+                <th scope="col"><span className="sr-only">Order and removal</span></th>
               </tr>
             </thead>
             <tbody>
-              {globalTargets.map((person) => (
+              {globalTargets.map((person, index) => (
                 <tr key={person.id}>
                   <th scope="row">{person.displayName}</th>
                   <td>{person.title ?? positionLabel(person.position)}</td>
@@ -1141,9 +1187,33 @@ export function AdminConsole({
                     </button>
                   </td>
                   <td className="num">
-                    <button className="btn btn--danger btn--sm" type="button" onClick={() => onRemoveGlobalTarget(person.id)}>
-                      Remove
-                    </button>
+                    <span className="user-actions">
+                      {/* Buttons rather than dragging: this list is read and
+                          reordered on a phone as often as a desktop, and a
+                          drag has no keyboard or screen-reader equivalent
+                          without building one. */}
+                      <button
+                        className="btn btn--sm"
+                        type="button"
+                        disabled={busy || index === 0}
+                        aria-label={`Move ${person.displayName} earlier`}
+                        onClick={() => onReorderGlobalTargets(moveGlobalTarget(index, -1))}
+                      >
+                        <Icon name="arrow-left" size={14} />
+                      </button>
+                      <button
+                        className="btn btn--sm"
+                        type="button"
+                        disabled={busy || index === globalTargets.length - 1}
+                        aria-label={`Move ${person.displayName} later`}
+                        onClick={() => onReorderGlobalTargets(moveGlobalTarget(index, 1))}
+                      >
+                        <Icon name="arrow-right" size={14} />
+                      </button>
+                      <button className="btn btn--danger btn--sm" type="button" disabled={busy} onClick={() => onRemoveGlobalTarget(person.id)}>
+                        Remove
+                      </button>
+                    </span>
                   </td>
                 </tr>
               ))}

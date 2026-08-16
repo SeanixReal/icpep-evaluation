@@ -841,3 +841,45 @@ test("an administrator builds a group they are not in", async () => {
   assert.match(admin, /Make leader/);
   assert.match(page, /await transferGroupLeadership\(adminGroupId, uid\)/);
 });
+
+test("one lifecycle button everywhere, and an evaluation ends itself", async () => {
+  const admin = await source("app/components/admin.tsx");
+  const submit = await source("app/api/ballots/submit/route.ts");
+  const evaluate = await source("app/components/evaluate.tsx");
+
+  // The console had Open/Pause/Close while a leader had one button. Pause was
+  // the least understood of the three, so both surfaces now agree.
+  assert.doesNotMatch(admin, /STATE_CONTROLS/);
+  assert.doesNotMatch(admin, /label: "Pause"/);
+  assert.match(admin, /function lifecycleControl/);
+  assert.match(evaluate, /const control = status === "open"/);
+
+  // Closing is a decision, so it needs the count that informs it.
+  assert.match(admin, /results\?\.progress \? \(/);
+  assert.match(admin, /everyone has answered/);
+
+  // And when nobody is left who could submit, it closes itself.
+  assert.match(submit, /if \(stillOpen && expected > 0 && ballotSnapshot\.size >= expected\)/);
+  // Counted from the roster too: a placeholder claimed after the freeze is a
+  // voter the frozen figure never knew about.
+  assert.match(submit, /const expected = Math\.max\(voters, frozen\)/);
+  assert.match(submit, /member\.data\(\)\?\.placeholder !== true/);
+  // Best-effort: a stored ballot must not fail because the closing write did.
+  assert.match(submit, /\/\/ The ballot is in\. A leader can still close it by hand\./);
+});
+
+test("club-wide people can be put in the order they are scored", async () => {
+  const route = await source("app/api/global-targets/reorder/route.ts");
+  const admin = await source("app/components/admin.tsx");
+  const state = await source("app/api/campaigns/[campaignId]/state/route.ts");
+
+  // Officers lead every group's sheet, so their order is the order the whole
+  // chapter scores them in; it used to be whatever they were added in.
+  assert.match(state, /globalPeople\.sort\(\(left, right\) => left\.order - right\.order/);
+  assert.match(route, /requireAdminClaim\(token\)/);
+  // The whole list is sent, because two swaps racing can leave two people
+  // holding the same position.
+  assert.match(route, /new Set\(ids\)\.size !== ids\.length/);
+  assert.match(route, /The club-wide list changed\. Reload and try again\./);
+  assert.match(admin, /Move \$\{person\.displayName\} earlier/);
+});

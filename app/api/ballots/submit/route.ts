@@ -180,7 +180,48 @@ export async function POST(request: Request): Promise<NextResponse> {
       return { submitted: true as const, scoreCount: scoreKeys.length };
     });
 
-    return NextResponse.json(result, { status: 200 });
+    /**
+     * Close it once everybody has answered.
+     *
+     * Otherwise an evaluation stays open until somebody remembers to end it,
+     * and the group waits on a leader who has no reason to check. The
+     * decision is unambiguous: when there is nobody left who could submit,
+     * the evaluation is over.
+     *
+     * Counted from the roster rather than the frozen figure alone, because a
+     * placeholder claimed after the freeze adds a voter the freeze never knew
+     * about, and closing while they still owe an answer would lock them out.
+     * Best-effort and outside the transaction: a ballot that is safely stored
+     * must not fail because the closing write did.
+     */
+    let autoClosed = false;
+    if (result.submitted) {
+      try {
+        const [ballotSnapshot, rosterSnapshot, freshCampaign] = await Promise.all([
+          db.collection(`campaigns/${campaignId}/ballots`).get(),
+          db.collection(`committees/${committeeId}/members`).where("active", "==", true).get(),
+          campaignRef.get(),
+        ]);
+        const voters = rosterSnapshot.docs.filter((member) => member.data()?.placeholder !== true).length;
+        const frozen = Number.isInteger(freshCampaign.data()?.eligibleVoterCount)
+          ? Number(freshCampaign.data()?.eligibleVoterCount)
+          : 0;
+        const expected = Math.max(voters, frozen);
+        const stillOpen = effectiveCampaignStatus(freshCampaign.data() as never, new Date()) === "open";
+        if (stillOpen && expected > 0 && ballotSnapshot.size >= expected) {
+          await campaignRef.update({
+            status: "closed",
+            manualOverride: "closed",
+            updatedAt: FieldValue.serverTimestamp(),
+          });
+          autoClosed = true;
+        }
+      } catch {
+        // The ballot is in. A leader can still close it by hand.
+      }
+    }
+
+    return NextResponse.json({ ...result, autoClosed }, { status: 200 });
   } catch (error) {
     return sendError(error, "ballot submit route");
   }

@@ -23,6 +23,7 @@ export type AnalyticsEvent =
   | "evaluation_closed"
   | "ballot_submitted"
   | "global_officer_added"
+  | "officers_reordered"
   | "officer_linked"
   | "officer_unlinked"
   | "admin_granted"
