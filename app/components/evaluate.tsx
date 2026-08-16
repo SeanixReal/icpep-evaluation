@@ -247,9 +247,15 @@ export function ClaimNameDialog({
             ))}
           </div>
         </div>
-        <div className="dialog-foot">
+        <div className="dialog-foot" style={{ justifyContent: "space-between", alignItems: "center" }}>
+          {/* Declining is not a dead end: they joined with the code, so they
+              are already in the group under their own name. Saying so stops
+              it reading as the only way in. */}
+          <span style={{ color: "var(--muted)", fontSize: "0.75rem" }}>
+            You have already joined as yourself.
+          </span>
           <button className="btn" type="button" disabled={busy} onClick={onDecline}>
-            I&apos;m not on this list
+            None of these are me
           </button>
         </div>
       </div>
