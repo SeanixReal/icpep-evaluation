@@ -948,7 +948,12 @@ export function AdminConsole({
                     them, so this no longer claims otherwise. */}
                 <p>Averages only, never individual responses. With few respondents an average can still point to one.</p>
               </div>
-              <span className="chip chip--warn">Hidden under {campaign?.minRespondents ?? 5}</span>
+              {/* Only worth saying when a threshold was actually configured.
+                  The chip used to announce a floor of five that no longer
+                  exists, over a table of "Hidden". */}
+              {campaign?.minRespondents && campaign.minRespondents > 1
+                ? <span className="chip chip--warn">Hidden under {campaign.minRespondents}</span>
+                : null}
             </div>
             {results ? (
               <>

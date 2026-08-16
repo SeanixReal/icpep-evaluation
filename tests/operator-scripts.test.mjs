@@ -720,3 +720,38 @@ test("event results belong to the selected event, and read a cohort at a time", 
   // Paging is a reading aid, so the export still carries every cohort.
   assert.match(admin, /for \(const person of eventResults\.everyone\)/);
 });
+
+test("no result is withheld unless a threshold was deliberately configured", async () => {
+  const evaluation = await source("lib/evaluation.ts");
+  const results = await source("app/api/campaigns/[campaignId]/results/route.ts");
+  const create = await source("app/api/groups/route.ts");
+  const seed = await source("scripts/seed-campaign.mjs");
+  const rules = await source("firestore.rules");
+  const admin = await source("app/components/admin.tsx");
+
+  // The floor of five was removed once and survived in six places, which is
+  // why every row still read "Hidden" however many people had answered.
+  assert.doesNotMatch(evaluation, /minRespondents as number\) >= 5/);
+  assert.doesNotMatch(results, /campaign\.minRespondents >= 5/);
+  assert.match(create, /minRespondents: 1,/);
+  assert.match(seed, /minRespondents: 1,/);
+  assert.match(rules, /data\.minRespondents is int && data\.minRespondents >= 1/);
+  // And the chip only speaks when a threshold is actually set.
+  assert.match(admin, /campaign\.minRespondents > 1/);
+});
+
+test("scores are for administrators; a leader gets participation only", async () => {
+  const results = await source("app/api/campaigns/[campaignId]/results/route.ts");
+  const events = await source("app/api/events/[eventId]/results/route.ts");
+
+  // A leader is in the group and usually scored by it, so an average they can
+  // read is an average about the people sitting next to them.
+  assert.match(results, /const scoresVisible = isAdmin\(token\)/);
+  assert.match(results, /\.\.\.\(scoresVisible \? metrics : \{/);
+  assert.match(results, /aggregates: \[\],/);
+  // They still get the count, or they cannot tell when to close. It carries
+  // no score and names nobody.
+  assert.match(results, /progress: \{\s*\n\s*eligible: eligibleCount,/);
+  // Event-wide results were already admin-only and stay that way.
+  assert.match(events, /requireAdminClaim\(token\)/);
+});
