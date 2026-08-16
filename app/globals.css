@@ -96,6 +96,13 @@ html { min-width: 320px; }
 body {
   margin: 0;
   min-height: 100dvh;
+  /* No sideways document scroll. Wide content scrolls inside its own panel,
+     and without this a single overflowing element widens the layout viewport
+     -- which the fixed bottom bar then sizes itself to and holds open, so the
+     bar ends up wider than the content it sits over. `clip` rather than
+     `hidden` because `hidden` would make this a scroll container and break
+     the sticky rail and topbar. */
+  overflow-x: clip;
   background: var(--bg);
   color: var(--text);
   font-family: var(--font-ui);
@@ -325,7 +332,7 @@ p { margin: 0; }
 .panel-body--compact { padding-block: 10px; border-bottom: 1px solid var(--line); }
 
 .roster { display: grid; }
-.roster-row { display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--line); }
+.roster-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--line); }
 .roster-row:last-child { border-bottom: 0; }
 .roster-row strong { flex: 1; min-width: 0; font-size: 0.875rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
@@ -480,7 +487,10 @@ p { margin: 0; }
 .user-cell span { color: var(--muted); font-size: 0.75rem; overflow-wrap: anywhere; }
 .user-groups { display: flex; flex-wrap: wrap; gap: 6px; }
 .user-groups .chip--muted { background: none; border: 1px dashed var(--line-strong); }
-.user-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+/* min-width:0 is what lets this shrink: a flex item defaults to the width
+   of its content, so a row with three actions pushed the page wider than
+   the phone rather than wrapping inside it. */
+.user-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; min-width: 0; }
 
 /* ---------- bottom nav ---------- */
 
@@ -533,6 +543,10 @@ p { margin: 0; }
   .bottom-nav-item[aria-current="page"] .bottom-nav-dot { opacity: 1; }
   .page-head { flex-direction: column; gap: 12px; }
   .table th, .table td { padding: 10px 12px; }
+  /* An admin table is wider than a phone. Scrolling it inside its own panel
+     keeps the document itself from scrolling sideways, which otherwise slides
+     the whole page under a bottom bar that is fixed to the viewport. */
+  .table:not(.score-table) { display: block; overflow-x: auto; }
   .score-table, .score-table tbody, .score-table tr, .score-table th, .score-table td { display: block; width: 100%; }
   .score-table thead { display: none; }
   .score-table tr { padding: 12px; border-bottom: 1px solid var(--line); }

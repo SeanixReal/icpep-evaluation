@@ -297,6 +297,9 @@ export function AdminConsole({
   onToggleGlobalTarget,
   onRemoveGlobalTarget,
   onCreateEvent,
+  onRenameEvent,
+  onArchiveEvent,
+  onCloseEvent,
   onSelectEvent,
   onLoadEventResults,
   onRenameGroup,
@@ -331,6 +334,9 @@ export function AdminConsole({
   onToggleGlobalTarget: (targetId: string, active: boolean) => void;
   onRemoveGlobalTarget: (targetId: string) => void;
   onCreateEvent: (title: string) => void;
+  onRenameEvent: (eventId: string, title: string) => void;
+  onArchiveEvent: (eventId: string, archived: boolean) => void;
+  onCloseEvent: (eventId: string) => void;
   onSelectEvent: (eventId: string) => void;
   onLoadEventResults: (eventId: string) => void;
   onRenameGroup: (name: string) => void;
@@ -514,6 +520,45 @@ export function AdminConsole({
             <button className="btn btn--primary" type="submit"><Icon name="plus" size={16} />Create event</button>
           </form>
         </div>
+        {events.length ? (
+          <div className="roster">
+            {events.map((event) => (
+              <div className="roster-row" key={event.id}>
+                <strong>{event.title}</strong>
+                {event.active ? null : <span className="chip">Archived</span>}
+                <span className="user-actions">
+                  <InlineRename
+                    label="Event name"
+                    value={event.title}
+                    busy={busy}
+                    onRename={(title) => onRenameEvent(event.id, title)}
+                  />
+                  {/* Closing every group's evaluation at once cannot be taken
+                      back, so it asks. Archiving can, so it does not. */}
+                  <button
+                    className="btn btn--sm"
+                    type="button"
+                    disabled={busy}
+                    onClick={() => {
+                      if (!window.confirm(`Close ${event.title} for every group? Nobody can submit afterwards, and it cannot be reopened.`)) return;
+                      onCloseEvent(event.id);
+                    }}
+                  >
+                    Close everywhere
+                  </button>
+                  <button
+                    className="btn btn--sm"
+                    type="button"
+                    disabled={busy}
+                    onClick={() => onArchiveEvent(event.id, event.active)}
+                  >
+                    {event.active ? "Archive" : "Restore"}
+                  </button>
+                </span>
+              </div>
+            ))}
+          </div>
+        ) : null}
         <div className="panel-body" style={{ borderTop: "1px solid var(--line)" }}>
           <form className="inline-form" onSubmit={(event) => { event.preventDefault(); if (resultsEvent) onLoadEventResults(resultsEvent); }}>
             <label className="field">

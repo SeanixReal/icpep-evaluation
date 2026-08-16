@@ -633,3 +633,37 @@ test("a browser holding a session never paints the sign-in door", async () => {
   // A stale hint must not strand somebody on "signing you back in".
   assert.match(client, /delete document\.documentElement\.dataset\.session/);
 });
+
+test("an event can be renamed, archived, and closed everywhere", async () => {
+  const update = await source("app/api/events/[eventId]/route.ts");
+  const close = await source("app/api/events/[eventId]/close/route.ts");
+  const client = await source("lib/firebase.ts");
+  const admin = await source("app/components/admin.tsx");
+
+  // Only an administrator owns the event list; a leader runs their own group.
+  assert.match(update, /requireAdminClaim\(token\)/);
+  assert.match(close, /requireAdminClaim\(token\)/);
+
+  // Each campaign copied the event title when its group selected it, so a
+  // rename has to reach them or results keep the old name.
+  assert.match(update, /where\("eventId", "==", eventId\)/);
+  assert.match(update, /db\.bulkWriter\(\)/);
+  assert.ok(update.indexOf("db.bulkWriter()") > update.indexOf("db.runTransaction"));
+
+  // Archiving takes the event out of the pickers and touches no score.
+  assert.match(update, /active: body\.active as boolean/);
+  assert.doesNotMatch(update, /status: "closed"|drafts|ballots/);
+
+  // Closing everywhere skips what is already closed, so a second call is a
+  // no-op that still reports honestly.
+  assert.match(close, /state !== "closed" && state !== "archived"/);
+  assert.match(close, /alreadyClosed: campaigns\.size - open\.length/);
+  assert.match(close, /manualOverride: "closed"/);
+
+  assert.match(client, /export async function renameEvent/);
+  assert.match(client, /export async function setEventActive/);
+  assert.match(client, /export async function closeEventEverywhere/);
+  // Closing every group at once cannot be undone, so it asks first.
+  assert.match(admin, /Close .*for every group\? Nobody can submit afterwards/);
+  assert.match(admin, /\{event\.active \? "Archive" : "Restore"\}/);
+});

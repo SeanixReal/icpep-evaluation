@@ -13,6 +13,8 @@ export type AnalyticsEvent =
   | "profile_renamed"
   | "profile_named"
   | "event_created"
+  | "event_renamed"
+  | "event_archived"
   | "event_selected"
   | "evaluation_opened"
   | "evaluation_paused"

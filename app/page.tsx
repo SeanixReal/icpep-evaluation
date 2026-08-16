@@ -21,6 +21,7 @@ import { captureAnalytics, identifyAnalytics, resetAnalytics } from "../lib/anal
 import { buildGroupInviteUrl, inviteCodeFromHash, locationWithoutInvite } from "../lib/invites";
 import {
   addGlobalTarget,
+  closeEventEverywhere,
   createEvent,
   createGroup,
   getCampaignResults,
@@ -49,9 +50,11 @@ import {
   setUserGroupMembership,
   transferGroupLeadership,
   renameCurrentProfile,
+  renameEvent,
   renameGroup,
   saveCampaignDraft,
   selectGroupEvent,
+  setEventActive,
   setGlobalTargetActive,
   setGroupArchived,
   setGroupInviteActive,
@@ -930,6 +933,20 @@ export default function Home() {
               onCreateEvent={(title) => void adminAction(async () => {
                 await createEvent(title);
                 captureAnalytics("event_created");
+              })}
+              onRenameEvent={(eventId, title) => void adminAction(async () => {
+                // The campaigns created from this event copied its title, so
+                // the route carries the new one to them as well.
+                await renameEvent(eventId, title);
+                captureAnalytics("event_renamed");
+              })}
+              onArchiveEvent={(eventId, archived) => void adminAction(async () => {
+                await setEventActive(eventId, !archived);
+                captureAnalytics("event_archived");
+              })}
+              onCloseEvent={(eventId) => void adminAction(async () => {
+                await closeEventEverywhere(eventId);
+                captureAnalytics("evaluation_closed");
               })}
               onSelectEvent={(eventId) => void (async () => {
                 if (!adminGroupId) {
