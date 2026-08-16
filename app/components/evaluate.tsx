@@ -11,6 +11,7 @@ import type {
   CommitteeMemberWithId,
   EventRecord,
   GroupMembershipWithId,
+  MemberEvaluationHistoryEntry,
   RubricCriterion,
 } from "../../lib/types";
 
@@ -899,18 +900,111 @@ export function ReviewPanel({
   );
 }
 
-export function DonePanel({ groupName, onBack }: { groupName: string; onBack: () => void }) {
+/**
+ * The confirmation a member sees after sending their scores. It is a panel on
+ * the group page rather than a page of its own: submitting ends the scoring,
+ * not the membership, so the roster and the event history stay underneath it.
+ */
+export function DonePanel({ groupName }: { groupName: string }) {
   return (
     <div className="panel">
       <div className="done">
         <span className="done-mark"><Icon name="check" size={24} /></span>
-        <h1>Evaluation submitted</h1>
+        <h2>Evaluation submitted</h2>
         {/* Not "nobody sees them next to your name": results are no longer
             withheld below five respondents, and in a small group an average
             can be worked back to one person. Promise what still holds. */}
         <p>Your scores for {groupName} are in. They are combined into averages, never shown one by one.</p>
-        <button className="btn" type="button" onClick={onBack}>Back to your groups</button>
       </div>
+    </div>
+  );
+}
+
+function formatMoment(value: string | null): string {
+  if (!value) return "";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime())
+    ? ""
+    : date.toLocaleString("en-PH", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Manila" });
+}
+
+function participationChip(entry: MemberEvaluationHistoryEntry): { label: string; className: string } {
+  if (entry.participation === "submitted") return { label: "Answered", className: "chip chip--ok" };
+  if (entry.participation === "in-progress") return { label: "In progress", className: "chip chip--warn" };
+  if (entry.status === "open") return { label: "Waiting for you", className: "chip chip--accent" };
+  return { label: "Not answered", className: "chip" };
+}
+
+function participationNote(entry: MemberEvaluationHistoryEntry): string {
+  if (entry.participation === "submitted") {
+    const when = formatMoment(entry.submittedAt);
+    return when ? `You submitted on ${when}.` : "You submitted this one.";
+  }
+  if (entry.participation === "in-progress") return "Your scores are saved but not sent.";
+  if (entry.status === "open") return "Open now. Your scores haven't been sent.";
+  if (entry.status === "draft" || entry.status === "scheduled") return "Hasn't opened yet.";
+  const opened = formatMoment(entry.openedAt);
+  return opened ? `Opened ${opened} and closed without your scores.` : "Closed without your scores.";
+}
+
+/**
+ * Every event this group has run and what this member did about each one. A
+ * group is reused across events, so without this list a member's own past
+ * disappears the moment the leader selects the next event.
+ */
+export function EvaluationHistoryPanel({
+  entries,
+  loading,
+  error,
+}: {
+  entries: readonly MemberEvaluationHistoryEntry[];
+  loading: boolean;
+  error: string;
+}) {
+  const answered = entries.filter((entry) => entry.participation === "submitted").length;
+  return (
+    <div className="panel">
+      <div className="panel-head">
+        <div>
+          <h2>Your evaluations</h2>
+          <p>Events this group has run, and what you sent for each.</p>
+        </div>
+        <span className="chip">{answered} answered</span>
+      </div>
+      {error ? (
+        <div className="panel-body">
+          <p className="notice notice--error" role="alert">{error}</p>
+        </div>
+      ) : loading && entries.length === 0 ? (
+        <p className="table-note" role="status">Loading your evaluations…</p>
+      ) : entries.length === 0 ? (
+        <div className="empty">
+          <h2>Nothing to show yet</h2>
+          <p>Events appear here once your leader picks one for this group.</p>
+        </div>
+      ) : (
+        <ul className="history">
+          {entries.map((entry) => {
+            const chip = participationChip(entry);
+            return (
+              <li className="history-row" key={entry.campaignId}>
+                <span
+                  className={entry.participation === "submitted" ? "history-mark history-mark--done" : "history-mark"}
+                  aria-hidden="true"
+                >
+                  <Icon name={entry.participation === "submitted" ? "check" : "score"} size={15} />
+                </span>
+                <span className="history-body">
+                  <strong>{entry.title}</strong>
+                  <span>{participationNote(entry)}</span>
+                </span>
+                {entry.current ? <span className="chip chip--accent">Current event</span> : null}
+                <span className={chip.className}>{chip.label}</span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
     </div>
   );
 }

@@ -5,6 +5,7 @@ import { AccessView, JoinGroupDialog, NameYourselfView, RestoringView, ShareInvi
 import { AdminConsole, type AdminResults } from "./components/admin";
 import {
   DonePanel,
+  EvaluationHistoryPanel,
   GroupsDashboard,
   LeaderPanel,
   ReviewPanel,
@@ -36,6 +37,7 @@ import {
   listGlobalTargets,
   listGroupMembers,
   listJoinCodes,
+  listMyGroupEvaluations,
   listMyGroups,
   listUsers,
   linkGlobalTarget,
@@ -72,6 +74,7 @@ import type {
   GlobalTargetWithId,
   GroupMembershipWithId,
   JoinCodeRecord,
+  MemberEvaluationHistoryEntry,
   RubricCriterion,
 } from "../lib/types";
 
@@ -166,6 +169,9 @@ export default function Home() {
   const [acknowledged, setAcknowledged] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
+  const [history, setHistory] = useState<MemberEvaluationHistoryEntry[]>([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyError, setHistoryError] = useState("");
   const [leaderProgress, setLeaderProgress] = useState<{ eligible: number; started: number; submitted: number } | null>(null);
   const [leaderInvite, setLeaderInvite] = useState<GroupInvite | null>(null);
   const [groupOwnerUid, setGroupOwnerUid] = useState<string | null>(null);
@@ -357,6 +363,31 @@ export default function Home() {
 
   /* ---------- groups ---------- */
 
+  /**
+   * A member's own record of the events this group has run. It loads beside
+   * the workspace rather than after it: a campaign that fails to load — an
+   * archived one, say — is exactly when somebody most wants to see that their
+   * earlier evaluations are still there.
+   */
+  const loadHistory = useCallback(async (
+    groupId: string,
+    isCurrent: () => boolean = () => true,
+  ) => {
+    setHistoryLoading(true);
+    setHistoryError("");
+    try {
+      const result = await listMyGroupEvaluations(groupId);
+      if (isCurrent()) setHistory(result.entries);
+    } catch (error) {
+      if (isCurrent()) {
+        setHistory([]);
+        setHistoryError(friendlyError(error, "Your evaluations didn't load."));
+      }
+    } finally {
+      if (isCurrent()) setHistoryLoading(false);
+    }
+  }, []);
+
   const openGroup = useCallback(async (
     groupId: string,
     // Callers that just changed the membership list pass the fresh copy, since
@@ -381,6 +412,8 @@ export default function Home() {
     setLeaderInvite(null);
     setCodeCopied(false);
     setInviteCopied(false);
+    setHistory([]);
+    void loadHistory(groupId, current);
     try {
       const [workspace, nextEvents] = await Promise.all([
         loadCampaignWorkspace(membership.campaignId),
@@ -456,7 +489,7 @@ export default function Home() {
     } catch (error) {
       if (current()) setGroupError(friendlyError(error, "We couldn't load this group."));
     }
-  }, [memberships, uid]);
+  }, [loadHistory, memberships, uid]);
 
   const handleLeaderState = async (
     next: "open" | "paused" | "closed",
@@ -717,6 +750,9 @@ export default function Home() {
       setAnswers(complete);
       captureAnalytics("ballot_submitted");
       setGroupView("done");
+      // The event this member just answered belongs in their history straight
+      // away, not after they leave the group and come back.
+      void loadHistory(activeGroupId);
     } catch (error) {
       setSubmitError(friendlyError(error, "Your evaluation didn't send. Try again."));
     } finally {
@@ -917,11 +953,6 @@ export default function Home() {
                 captureAnalytics(targetId ? "officer_linked" : "officer_unlinked");
               })}
             />
-          ) : groupView === "done" ? (
-            <DonePanel
-              groupName={activeMembership?.groupName ?? "your group"}
-              onBack={() => setView("dashboard")}
-            />
           ) : groupView === "review" && activeTarget ? (
             <ReviewPanel
               targets={targets}
@@ -996,7 +1027,23 @@ export default function Home() {
                 />
               ) : null}
 
-              {groupView === "score" && activeTarget ? (
+              {/* Submitting ends the scoring, not the membership. The
+                  confirmation is a panel here rather than a page of its own,
+                  so the roster and the event history stay reachable. */}
+              {groupView === "done" ? (
+                <>
+                  <DonePanel groupName={activeMembership?.groupName ?? "your group"} />
+                  <RosterPanel
+                    members={members}
+                    frozen={Boolean(campaign?.rosterFrozenAt)}
+                    ownerUid={groupOwnerUid}
+                    manageable={leadsActiveGroup}
+                    busy={leaderBusy}
+                    onRemove={(uid, name) => void handleRemoveMember(uid, name)}
+                    onTransfer={(uid, name) => void handleTransferLeadership(uid, name)}
+                  />
+                </>
+              ) : groupView === "score" && activeTarget ? (
                 <ScoreSheet
                   targets={targets}
                   target={activeTarget}
@@ -1033,6 +1080,12 @@ export default function Home() {
                   />
                 </>
               )}
+
+              <EvaluationHistoryPanel
+                entries={history}
+                loading={historyLoading}
+                error={historyError}
+              />
             </>
           )}
         </main>

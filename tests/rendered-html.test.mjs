@@ -64,7 +64,11 @@ test("groups, scoring, and admin controls exist in the client surface", async ()
   // "Ballot" means electing someone; this is peer assessment against a rubric.
   // The internal collection keeps its name, so only visible copy is asserted.
   assert.match(source, /Submit evaluation/i);
-  assert.match(source, /<h1>Evaluation submitted<\/h1>/i);
+  // The confirmation is a panel on the group page, not a page of its own, so
+  // the roster and the member's own event history survive submitting.
+  assert.match(source, /<h2>Evaluation submitted<\/h2>/i);
+  assert.match(source, /<h2>Your evaluations<\/h2>/i);
+  assert.match(source, /You submitted on/i);
   assert.match(source, /All \$\{DEFAULT_SCORE\}s|changed from \{DEFAULT_SCORE\}/);
 
   // A group leader runs their own group without an administrator. Creating a

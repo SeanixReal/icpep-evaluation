@@ -1,0 +1,98 @@
+import { NextResponse } from "next/server";
+import type { MemberEvaluationHistoryEntry } from "../../../../../lib/types";
+import { getAdminDb } from "../../../../../lib/server/admin";
+import { effectiveCampaignStatus, safeId, timestampMillis } from "../../../../../lib/server/domain";
+import {
+  ApiError,
+  badRequest,
+  isAdmin,
+  notFound,
+  sendError,
+  verifyBearerToken,
+} from "../../../../../lib/server/http";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+type RouteContext = { params: Promise<{ groupId: string }> | { groupId: string } };
+
+function isoOrNull(value: unknown): string | null {
+  const millis = timestampMillis(value);
+  return millis == null ? null : new Date(millis).toISOString();
+}
+
+/**
+ * The caller's own evaluation history for one reusable group: every event this
+ * group has run, and whether this person answered it.
+ *
+ * A group is reused across events, so the campaign a member submitted last
+ * month is not the one the group points at today. Rules deny a member's client
+ * a scan of `campaigns`, and archived campaigns are hidden from them entirely,
+ * so this trusted route is what lets somebody see their own past.
+ *
+ * Only `drafts/{caller}` is ever read. Nothing here can report whether anybody
+ * else took part, which is the same boundary the results route keeps.
+ */
+export async function GET(request: Request, context: RouteContext): Promise<NextResponse> {
+  try {
+    const token = await verifyBearerToken(request);
+    const { groupId } = await context.params;
+    if (!safeId(groupId) || !safeId(token.uid)) badRequest();
+
+    const db = getAdminDb();
+    const [groupSnapshot, rosterSnapshot] = await Promise.all([
+      db.doc(`committees/${groupId}`).get(),
+      db.doc(`committees/${groupId}/members/${token.uid}`).get(),
+    ]);
+    if (!groupSnapshot.exists) notFound();
+    const group = groupSnapshot.data() ?? {};
+    const enrolled = rosterSnapshot.exists && rosterSnapshot.data()?.active === true;
+    if (!enrolled && !isAdmin(token) && group.ownerUid !== token.uid) {
+      throw new ApiError(403, "Only this group's members can see their evaluation history.");
+    }
+
+    const campaignSnapshot = await db.collection("campaigns")
+      .where("eligibleCommitteeIds", "array-contains", groupId)
+      .get();
+    const draftSnapshots = campaignSnapshot.empty ? [] : await db.getAll(
+      ...campaignSnapshot.docs.map((snapshot) => db.doc(`campaigns/${snapshot.id}/drafts/${token.uid}`)),
+    );
+
+    const now = new Date();
+    const rows = campaignSnapshot.docs.map((snapshot, index) => {
+      const campaign = snapshot.data() ?? {};
+      const draftSnapshot = draftSnapshots[index];
+      const draft = draftSnapshot?.exists ? draftSnapshot.data() ?? {} : null;
+      const submitted = draft?.state === "submitted";
+      const entry: MemberEvaluationHistoryEntry = {
+        campaignId: snapshot.id,
+        eventId: safeId(campaign.eventId) ? campaign.eventId : null,
+        title: typeof campaign.title === "string" && campaign.title.length > 0 ? campaign.title : "Evaluation",
+        status: effectiveCampaignStatus(campaign as never, now),
+        participation: submitted ? "submitted" : draft ? "in-progress" : "not-started",
+        submittedAt: submitted ? isoOrNull(draft?.submittedAt) : null,
+        openedAt: isoOrNull(campaign.rosterFrozenAt),
+        current: safeId(group.campaignId) && group.campaignId === snapshot.id,
+      };
+      return {
+        entry,
+        // Newest activity first: an event is anchored by when it opened, and a
+        // submission is later than that by definition.
+        order: Math.max(
+          timestampMillis(draft?.submittedAt) ?? 0,
+          timestampMillis(campaign.rosterFrozenAt) ?? 0,
+          timestampMillis(campaign.createdAt) ?? 0,
+        ),
+      };
+    });
+
+    rows.sort((left, right) => {
+      if (left.entry.current !== right.entry.current) return left.entry.current ? -1 : 1;
+      return right.order - left.order || left.entry.title.localeCompare(right.entry.title);
+    });
+
+    return NextResponse.json({ groupId, entries: rows.map((row) => row.entry) });
+  } catch (error) {
+    return sendError(error, "group history route");
+  }
+}

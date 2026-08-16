@@ -439,3 +439,27 @@ test("the app does not promise anonymity it cannot keep", async () => {
   assert.match(evaluate, /combined into averages, never shown one by one/);
   assert.match(admin, /never individual responses/);
 });
+
+test("submitting keeps a member inside their group, with their own event history", async () => {
+  const page = await source("app/page.tsx");
+  const evaluate = await source("app/components/evaluate.tsx");
+  const route = await source("app/api/groups/[groupId]/history/route.ts");
+  const client = await source("lib/firebase.ts");
+
+  // The done state is a panel inside the group page. It used to replace the
+  // whole page, so a member who submitted lost the roster, the event, and any
+  // way back into the group they belong to.
+  assert.match(page, /groupView === "done" \? \(\s*<>\s*<DonePanel/);
+  assert.match(evaluate, /export function DonePanel\(\{ groupName \}/);
+  assert.match(page, /<EvaluationHistoryPanel/);
+  assert.match(page, /void loadHistory\(groupId, current\)/);
+
+  // A reusable group points at one campaign at a time, so the member's own
+  // past has to be read across every campaign the group has run.
+  assert.match(route, /where\("eligibleCommitteeIds", "array-contains", groupId\)/);
+  assert.match(route, /drafts\/\$\{token\.uid\}/);
+  // Participation stays self-only: no other member's draft is ever read here.
+  assert.doesNotMatch(route, /collection\(`campaigns\/\$\{[^}]+\}\/drafts`\)/);
+  assert.match(route, /Only this group's members can see their evaluation history/);
+  assert.match(client, /\/history`/);
+});
