@@ -356,6 +356,7 @@ export function AdminConsole({
   const [confirmingRoster, setConfirmingRoster] = useState(false);
   const [linkingUser, setLinkingUser] = useState<AdminUserRecord | null>(null);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
+  const [cohortPage, setCohortPage] = useState(0);
 
   const selectedGroup = groups.find((group) => group.id === selectedGroupId) ?? null;
   const selectedEvent = selectedGroup
@@ -382,6 +383,23 @@ export function AdminConsole({
    * One suppressed criterion suppresses the person: a partial average is a
    * different number wearing the same label.
    */
+  /**
+   * The event's people split into the cohorts they were scored by: the
+   * club-wide officers every group rated, then one page per group. Insertion
+   * order is preserved, so officers stay first and groups stay alphabetical.
+   */
+  const cohorts = (() => {
+    const showing = eventResults && eventResults.eventId === resultsEvent ? eventResults.everyone : [];
+    const byCohort = new Map<string, typeof showing>();
+    for (const person of showing) {
+      const name = person.groupName ?? "Club-wide officers";
+      byCohort.set(name, [...(byCohort.get(name) ?? []), person]);
+    }
+    return [...byCohort.entries()].map(([name, people]) => ({ name, people }));
+  })();
+  // A shorter event, or a different one, must not leave the pager past its end.
+  const page = Math.min(cohortPage, Math.max(0, cohorts.length - 1));
+
   const overallByTarget = targets.flatMap((target) => {
     const rows = results?.aggregates.filter((row) => row.targetId === target.id) ?? [];
     if (rows.length === 0) return [];
@@ -582,7 +600,7 @@ export function AdminConsole({
             </label>
             <button className="btn" type="submit">View results</button>
           </form>
-          {eventResults ? (
+          {eventResults && eventResults.eventId === resultsEvent ? (
             <div className="event-results">
               <p className="table-note">
                 <strong>{eventResults.eventTitle}</strong> · {eventResults.uniqueRespondentCount ?? "Hidden"} unique respondents · one response per Google account
@@ -655,9 +673,42 @@ export function AdminConsole({
               {/* The officers above are the club-wide people every group
                   scores. This is the whole event: those officers plus each
                   group's own members, one number each. */}
-              {eventResults.everyone.length ? (
+              {cohorts.length ? (
                 <>
-                  <p className="table-note"><strong>Everyone scored in this event</strong></p>
+                  {/* A chapter-wide event is every group's roster in one list,
+                      which is hundreds of rows. It reads a cohort at a time --
+                      the club-wide officers, then each group -- because that
+                      is the unit somebody actually compares within. The export
+                      still carries all of them. */}
+                  <div className="page-actions" style={{ padding: "12px 0 4px" }}>
+                    <strong style={{ fontSize: "0.875rem" }}>{cohorts[page]?.name}</strong>
+                    <span className="chip">{cohorts[page]?.people.length} {cohorts[page]?.people.length === 1 ? "person" : "people"}</span>
+                    {cohorts.length > 1 ? (
+                      <span className="user-actions">
+                        <button
+                          className="btn btn--sm"
+                          type="button"
+                          disabled={page === 0}
+                          onClick={() => setCohortPage(page - 1)}
+                        >
+                          <Icon name="arrow-left" size={14} />
+                          <span className="sr-only">Previous group</span>
+                        </button>
+                        <span style={{ color: "var(--muted)", fontSize: "0.8125rem" }}>
+                          {page + 1} of {cohorts.length}
+                        </span>
+                        <button
+                          className="btn btn--sm"
+                          type="button"
+                          disabled={page >= cohorts.length - 1}
+                          onClick={() => setCohortPage(page + 1)}
+                        >
+                          <span className="sr-only">Next group</span>
+                          <Icon name="arrow-right" size={14} />
+                        </button>
+                      </span>
+                    ) : null}
+                  </div>
                   <table className="table">
                     <thead>
                       <tr>
@@ -665,7 +716,7 @@ export function AdminConsole({
                         <th scope="col">Responses</th><th scope="col">Overall average</th>
                       </tr>
                     </thead>
-                    <tbody>{eventResults.everyone.map((person) => (
+                    <tbody>{(cohorts[page]?.people ?? []).map((person) => (
                       <tr key={`${person.kind}-${person.id}`}>
                         <th scope="row">
                           <span className="user-cell">

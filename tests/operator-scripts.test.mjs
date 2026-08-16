@@ -701,5 +701,22 @@ test("an event reports one overall score for everyone it scored", async () => {
   assert.match(route, /groupNames\.set\(group\.id, name\)/);
   // Suppression is per person, on the same threshold as everything else.
   assert.match(route, /const suppressed = voters\.size < minimumRespondents/);
-  assert.match(admin, /Everyone scored in this event/);
+  assert.match(admin, /Club-wide officers/);
+});
+
+test("event results belong to the selected event, and read a cohort at a time", async () => {
+  const admin = await source("app/components/admin.tsx");
+
+  // Loading one event's results and then changing the dropdown used to leave
+  // the old numbers on screen under the new name.
+  assert.match(admin, /eventResults && eventResults\.eventId === resultsEvent \? \(/);
+
+  // A chapter-wide event is every group's roster at once, which is hundreds
+  // of rows. The club-wide officers are one page, then each group is its own.
+  assert.match(admin, /const name = person\.groupName \?\? "Club-wide officers";/);
+  assert.match(admin, /const page = Math\.min\(cohortPage, Math\.max\(0, cohorts\.length - 1\)\)/);
+  assert.match(admin, /disabled=\{page === 0\}/);
+  assert.match(admin, /disabled=\{page >= cohorts\.length - 1\}/);
+  // Paging is a reading aid, so the export still carries every cohort.
+  assert.match(admin, /for \(const person of eventResults\.everyone\)/);
 });
