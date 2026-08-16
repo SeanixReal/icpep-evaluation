@@ -130,6 +130,14 @@ function PeopleDirectory({
 }) {
   const [search, setSearch] = useState("");
   const needle = search.trim().toLowerCase();
+
+  /** Why this account's access cannot be changed, or null when it can. */
+  const adminToggleBlocked = (user: AdminUserRecord): string | null => {
+    if (user.uid === currentUid) return "You cannot change your own access.";
+    if (degraded) return "Sign-in details are unavailable.";
+    if (!user.signedInEver) return "They have not signed in yet.";
+    return null;
+  };
   const shown = needle
     ? users.filter((user) => user.displayName.toLowerCase().includes(needle) ||
         user.email.toLowerCase().includes(needle) ||
@@ -220,15 +228,22 @@ function PeopleDirectory({
                       <Icon name="link" size={14} />
                       {user.globalTargetId ? "Change link" : "Link"}
                     </button>
+                    {/* A disabled control that does not say why is a dead end.
+                        Each reason is a different thing to do about it: wait,
+                        ask somebody else, get them to sign in, or fix the
+                        service account. */}
                     <button
                       className="btn btn--sm"
                       type="button"
-                      disabled={busy || user.uid === currentUid || !user.signedInEver || degraded}
-                      title={user.uid === currentUid ? "You cannot change your own access." : undefined}
+                      disabled={busy || Boolean(adminToggleBlocked(user))}
+                      title={adminToggleBlocked(user) ?? undefined}
                       onClick={() => onSetAdmin(user.uid, !user.admin)}
                     >
                       {user.admin ? "Revoke admin" : "Make admin"}
                     </button>
+                    {adminToggleBlocked(user) ? (
+                      <span className="user-cell"><span>{adminToggleBlocked(user)}</span></span>
+                    ) : null}
                     {user.groups.filter((group) => group.active && group.role !== "leader").map((group) => (
                       <button
                         className="btn btn--danger btn--sm"

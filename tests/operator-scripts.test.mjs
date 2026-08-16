@@ -830,7 +830,8 @@ test("a roster can hold people who have not signed in, without giving anyone a s
   assert.match(page, /setLikelyPlaceholderId\(exact\.length === 1 \? exact\[0\]\.uid : null\)/);
   assert.match(page, /displayName: displayNameRef\.current/);
   // And it takes no for an answer.
-  assert.match(evaluate, /I&apos;m not on this list/);
+  assert.match(evaluate, /None of these are me/);
+  assert.match(evaluate, /You have already joined as yourself/);
   assert.match(evaluate, /Looks like you/);
 });
 
