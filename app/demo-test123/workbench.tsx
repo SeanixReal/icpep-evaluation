@@ -106,6 +106,8 @@ export function DemoWorkbench() {
         onAdmin={() => { setView("admin"); setMenuOpen(false); }}
         onJoin={() => setMenuOpen(false)}
         onSignOut={() => setMenuOpen(false)}
+        onRenameProfile={() => undefined}
+        profileBusy={false}
       />
 
       <div className="main">
@@ -119,12 +121,9 @@ export function DemoWorkbench() {
           {view === "dashboard" ? (
             <GroupsDashboard
               groups={sampleMemberships}
-              displayName="Alex Rivera"
-              busy={false}
               error=""
               onOpen={() => setView("group")}
               onJoin={() => undefined}
-              onRenameProfile={() => undefined}
             />
           ) : view === "admin" ? (
             <AdminConsole

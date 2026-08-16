@@ -36,20 +36,14 @@ export function statusChip(status: CampaignStatus): { label: string; className: 
 
 export function GroupsDashboard({
   groups,
-  displayName,
-  busy,
   error,
   onOpen,
   onJoin,
-  onRenameProfile,
 }: {
   groups: readonly GroupMembershipWithId[];
-  displayName: string;
-  busy: boolean;
   error: string;
   onOpen: (groupId: string) => void;
   onJoin: () => void;
-  onRenameProfile: (name: string) => void;
 }) {
   return (
     <>
@@ -58,7 +52,6 @@ export function GroupsDashboard({
           <h1>Your groups</h1>
         </div>
         <div className="page-actions">
-          <InlineRename label="Full name" value={displayName} busy={busy} onRename={onRenameProfile} />
           <button className="btn" type="button" onClick={onJoin}>
             <Icon name="plus" size={16} />
             Join a group

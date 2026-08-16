@@ -434,26 +434,38 @@ export function AdminConsole({
    * groups that scored the same officer, so the columns are the union of the
    * labels actually reported rather than one group's rubric.
    */
+  /**
+   * Everyone the event scored, in one file: the officers pooled across every
+   * group, then each group's own people. Criterion columns come from the
+   * officers, whose rubric is the one shared across groups; a member's
+   * breakdown belongs to their group's own export, where the criteria are
+   * that group's.
+   */
   const exportEventResults = () => {
     if (!eventResults) return;
     const labels = [...new Set(eventResults.people.flatMap((person) =>
       person.criteria.map((criterion) => criterion.label)))];
-    const rows: CsvValue[][] = [["Officer", "Title", "Responses", "Overall average", ...labels]];
-    for (const person of eventResults.people) {
-      const byLabel = new Map(person.criteria.map((criterion) => [criterion.label, criterion]));
+    const criteriaByPerson = new Map(eventResults.people.map((person) =>
+      [person.globalTargetId, new Map(person.criteria.map((criterion) => [criterion.label, criterion]))]));
+    const rows: CsvValue[][] = [["Person", "Title", "Group", "Responses", "Overall average", ...labels]];
+    for (const person of eventResults.everyone) {
+      const byLabel = criteriaByPerson.get(person.id);
       rows.push([
         person.displayName,
         person.title,
+        // "Club-wide" already says an officer was scored by every group,
+        // so a separate column repeating the group name earned nothing.
+        person.groupName ?? "Club-wide",
         person.respondentCount ?? "Hidden",
         person.overallMean == null ? "Hidden" : Number(person.overallMean.toFixed(2)),
         ...labels.map((label) => {
-          const cell = byLabel.get(label);
+          const cell = byLabel?.get(label);
           if (!cell) return "";
           return cell.mean == null ? "Hidden" : Number(cell.mean.toFixed(2));
         }),
       ]);
     }
-    downloadCsv(csvFilename(eventResults.eventTitle, "club-wide results"), toCsv(rows));
+    downloadCsv(csvFilename(eventResults.eventTitle, "results"), toCsv(rows));
   };
 
   const submitGroup = (event: FormEvent<HTMLFormElement>) => {
@@ -640,6 +652,39 @@ export function AdminConsole({
                   </table>
                 </>
               ) : <p className="table-note">No officer ratings have been submitted for this event.</p>}
+              {/* The officers above are the club-wide people every group
+                  scores. This is the whole event: those officers plus each
+                  group's own members, one number each. */}
+              {eventResults.everyone.length ? (
+                <>
+                  <p className="table-note"><strong>Everyone scored in this event</strong></p>
+                  <table className="table">
+                    <thead>
+                      <tr>
+                        <th scope="col">Person</th><th scope="col">Group</th>
+                        <th scope="col">Responses</th><th scope="col">Overall average</th>
+                      </tr>
+                    </thead>
+                    <tbody>{eventResults.everyone.map((person) => (
+                      <tr key={`${person.kind}-${person.id}`}>
+                        <th scope="row">
+                          <span className="user-cell">
+                            <strong>{person.displayName}</strong>
+                            <span>{person.title}</span>
+                          </span>
+                        </th>
+                        <td>
+                          {person.groupName
+                            ? person.groupName
+                            : <span className="chip chip--accent">Club-wide</span>}
+                        </td>
+                        <td>{person.respondentCount ?? "Hidden"}</td>
+                        <td className="num">{person.overallMean == null ? "—" : person.overallMean.toFixed(2)}</td>
+                      </tr>
+                    ))}</tbody>
+                  </table>
+                </>
+              ) : null}
               {eventResults.suppressed ? <p className="notice notice--info">Averages remain hidden until at least {eventResults.minimumRespondents} unique respondents submit.</p> : null}
             </div>
           ) : null}

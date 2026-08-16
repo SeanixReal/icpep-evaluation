@@ -179,6 +179,7 @@ p { margin: 0; }
    and at one class plus one element it outranked `.avatar`, forcing it to
    display:block — which silently disabled its centring. */
 .rail-user div span { display: block; color: var(--muted); font-size: 0.75rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rail-user-actions { padding: 0 6px 6px; }
 
 .topbar { display: none; }
 

@@ -565,7 +565,9 @@ test("both results surfaces export to a spreadsheet without a new dependency", a
   // asked for. Each carries the criterion columns the expanded rows show.
   assert.match(admin, /const exportGroupResults = \(\) =>/);
   assert.match(admin, /const exportEventResults = \(\) =>/);
-  assert.match(admin, /downloadCsv\(csvFilename\(eventResults\.eventTitle, "club-wide results"\), toCsv\(rows\)\)/);
+  assert.match(admin, /downloadCsv\(csvFilename\(eventResults\.eventTitle, "results"\), toCsv\(rows\)\)/);
+  // The event export is everyone it scored, not only the officers.
+  assert.match(admin, /for \(const person of eventResults\.everyone\)/);
   // Suppressed cells say so. A blank reads as "nobody scored this", which is
   // a different fact from "this is withheld".
   assert.match(admin, /\? "Hidden" : Number\(/);
@@ -666,4 +668,38 @@ test("an event can be renamed, archived, and closed everywhere", async () => {
   // Closing every group at once cannot be undone, so it asks first.
   assert.match(admin, /Close .*for every group\? Nobody can submit afterwards/);
   assert.match(admin, /\{event\.active \? "Archive" : "Restore"\}/);
+});
+
+test("an invite link finishes the join without asking for the code again", async () => {
+  const page = await source("app/page.tsx");
+
+  // The code is in the URL and the name and Google account are collected on
+  // the way in, so the last step used to be a dialog asking for something
+  // already known.
+  assert.match(page, /if \(!hasProfile \|\| !inviteCode \|\| joinBusy\) return;/);
+  assert.match(page, /joinedInvite\.current = inviteCode;/);
+  assert.match(page, /void handleJoin\(\{ fullName: profileName, joinCode: inviteCode \}\);/);
+  // A member arriving by link is not asked for a code they already followed.
+  assert.match(page, /if \(!admin && !inviteCodeRef\.current && myGroups\.length === 0\)/);
+  // The dialog is kept for the failure, where there is something to correct.
+  assert.match(page, /That code didn&apos;t work|That code didn.t work/);
+  assert.match(page, /wondering what the link did[\s\S]{0,120}setJoinOpen\(true\)/);
+});
+
+test("an event reports one overall score for everyone it scored", async () => {
+  const route = await source("app/api/events/[eventId]/results/route.ts");
+  const admin = await source("app/components/admin.tsx");
+  const types = await source("lib/types.ts");
+
+  // Officers are pooled across every group that scored them; a member is a
+  // target in one campaign only, so their average needs no deduplication and
+  // carries the group name that produced it.
+  assert.match(types, /everyone: EventPersonResult\[\]/);
+  assert.match(route, /if \(metadata\.source === "global"\) return \[\];/);
+  assert.match(route, /kind: "member" as const/);
+  assert.match(route, /kind: "officer" as const/);
+  assert.match(route, /groupNames\.set\(group\.id, name\)/);
+  // Suppression is per person, on the same threshold as everything else.
+  assert.match(route, /const suppressed = voters\.size < minimumRespondents/);
+  assert.match(admin, /Everyone scored in this event/);
 });

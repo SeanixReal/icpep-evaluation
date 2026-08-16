@@ -3,6 +3,7 @@
 import Image from "next/image";
 import { useCallback, useSyncExternalStore } from "react";
 import { Icon } from "./icons";
+import { InlineRename } from "./evaluate";
 import type { GroupMembershipWithId } from "../../lib/types";
 
 const THEME_KEY = "icpep-theme";
@@ -104,6 +105,8 @@ export function Sidebar({
   onAdmin,
   onJoin,
   onSignOut,
+  onRenameProfile,
+  profileBusy,
 }: {
   open: boolean;
   onClose: () => void;
@@ -118,6 +121,8 @@ export function Sidebar({
   onAdmin: () => void;
   onJoin: () => void;
   onSignOut: () => void;
+  onRenameProfile: (name: string) => void;
+  profileBusy: boolean;
 }) {
   const [theme, toggleTheme] = useTheme();
   return (
@@ -181,12 +186,18 @@ export function Sidebar({
             <Icon name={theme === "dark" ? "sun" : "moon"} size={16} />
             <span className="rail-item-label">{theme === "dark" ? "Light mode" : "Dark mode"}</span>
           </button>
+          {/* Renaming yourself belongs beside your name, not on the groups
+              page next to "Join a group": one is who you are, the other is
+              what you are looking at. */}
           <div className="rail-user">
             <Avatar name={displayName || email} />
             <div>
               <strong>{displayName || "Member"}</strong>
               <span>{email}</span>
             </div>
+          </div>
+          <div className="rail-user-actions">
+            <InlineRename label="Full name" value={displayName} busy={profileBusy} onRename={onRenameProfile} />
           </div>
           <button className="rail-item" type="button" onClick={onSignOut}>
             <Icon name="arrow-right" size={16} />
