@@ -488,10 +488,17 @@ p { margin: 0; }
   .rail[data-open="true"] { transform: none; }
   .rail-scrim { position: fixed; inset: 0; z-index: 35; background: rgba(9, 12, 18, 0.5); }
   /* The floating bar overlaps the page, so the last panel needs room to clear
-     it — including the home indicator on phones that report a safe area. */
-  .page { padding: 20px 16px calc(104px + env(safe-area-inset-bottom)); }
+     it — including the home indicator on phones that report a safe area.
+     viewport-fit=cover extends the page under the notch as well, so the side
+     padding takes whichever is larger: the design's 16px, or the cutout. */
+  .page {
+    padding-block: 20px calc(104px + env(safe-area-inset-bottom));
+    padding-inline: max(16px, env(safe-area-inset-left)) max(16px, env(safe-area-inset-right));
+  }
   .bottom-nav {
-    position: fixed; z-index: 30; inset-inline: 12px;
+    position: fixed; z-index: 30;
+    left: max(12px, env(safe-area-inset-left));
+    right: max(12px, env(safe-area-inset-right));
     bottom: calc(10px + env(safe-area-inset-bottom));
     display: flex; gap: 4px; padding: 7px 6px;
     border: 1px solid var(--line); border-radius: 18px;

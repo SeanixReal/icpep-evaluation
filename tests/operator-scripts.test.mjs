@@ -251,7 +251,7 @@ test("phone navigation reaches every section without the drawer", async () => {
   assert.match(shell, /active: view === "dashboard" \|\| view === "group"/);
   assert.match(shell, /aria-current=\{tab\.active \? "page" : undefined\}/);
   // The bar floats over the page, so the last panel needs room to clear it.
-  assert.match(css, /\.page \{ padding: 20px 16px calc\(104px \+ env\(safe-area-inset-bottom\)\)/);
+  assert.match(css, /padding-block: 20px calc\(104px \+ env\(safe-area-inset-bottom\)\)/);
   assert.match(css, /\.bottom-nav \{ display: none; \}/);
 });
 
@@ -487,4 +487,20 @@ test("an administrator who is also a member cannot answer an evaluation twice", 
   assert.match(route, /if \(ballotSnapshot\.exists\) return \{ alreadySubmitted: true as const \}/);
   assert.match(client, /alreadySubmitted: result\?\.alreadySubmitted === true/);
   assert.match(page, /these scores were not recorded/);
+});
+
+test("the phone bar is anchored to a real safe area, not one the page never asked for", async () => {
+  const layout = await source("app/layout.tsx");
+  const css = await source("app/globals.css");
+
+  // env(safe-area-inset-*) resolves to zero unless the viewport opts in, so
+  // the bar sat under the home indicator on the phones that have one.
+  assert.match(css, /env\(safe-area-inset-bottom\)/);
+  assert.match(layout, /viewportFit: "cover"/);
+  // The default resizes only the visual viewport, which leaves a fixed bar
+  // pinned to a bottom the person can no longer see once the keyboard opens.
+  assert.match(layout, /interactiveWidget: "resizes-content"/);
+  // Covering the notch means the sides need the larger of design and cutout.
+  assert.match(css, /max\(16px, env\(safe-area-inset-left\)\)/);
+  assert.match(css, /max\(12px, env\(safe-area-inset-left\)\)/);
 });
