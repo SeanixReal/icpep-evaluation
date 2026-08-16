@@ -116,6 +116,15 @@ export function rememberSessionHint(present: boolean): void {
   } catch {
     // Blocked storage only costs the nicer waiting screen.
   }
+  // The attribute is what the stylesheet reads before the first paint. Clear
+  // it the moment Firebase answers "signed out", or a stale hint would leave
+  // somebody watching "signing you back in" over a door they need.
+  try {
+    if (present) document.documentElement.dataset.session = "restoring";
+    else delete document.documentElement.dataset.session;
+  } catch {
+    // No document during server rendering; the hint alone is enough there.
+  }
 }
 
 export function hadSessionHint(): boolean {

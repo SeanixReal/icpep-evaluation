@@ -42,18 +42,26 @@ export function AccessView({
             <span>Member evaluation</span>
           </span>
         </div>
-        <h1>Sign in to score your group.</h1>
-        {inApp ? (
-          <p className="notice notice--warn" role="status" style={{ marginTop: 18 }}>
-            This is an in-app browser, which blocks Google sign-in. Tap the ⋯ menu and choose
-            &ldquo;Open in browser&rdquo;, then sign in there.
-          </p>
-        ) : null}
-        {error ? <p className="notice notice--error" role="alert" style={{ marginTop: 18 }}>{error}</p> : null}
-        <button className="google-btn" type="button" onClick={onGoogle} disabled={busy}>
-          <Image src="/brand/google-g-logo.png" alt="" width={18} height={18} />
-          {busy ? "Opening Google…" : "Continue with Google"}
-        </button>
+        {/* Both states ship in the markup, and the pre-paint script in the
+            layout decides which one is visible before anything is drawn.
+            React cannot make that call in time: hydration renders with the
+            server snapshot, so a browser holding a session still painted the
+            door once before the client snapshot swapped it. */}
+        <div className="access-door">
+          <h1>Sign in to score your group.</h1>
+          {inApp ? (
+            <p className="notice notice--warn" role="status" style={{ marginTop: 18 }}>
+              This is an in-app browser, which blocks Google sign-in. Tap the ⋯ menu and choose
+              &ldquo;Open in browser&rdquo;, then sign in there.
+            </p>
+          ) : null}
+          {error ? <p className="notice notice--error" role="alert" style={{ marginTop: 18 }}>{error}</p> : null}
+          <button className="google-btn" type="button" onClick={onGoogle} disabled={busy}>
+            <Image src="/brand/google-g-logo.png" alt="" width={18} height={18} />
+            {busy ? "Opening Google…" : "Continue with Google"}
+          </button>
+        </div>
+        <p className="access-restoring notice notice--info" role="status">Signing you back in…</p>
       </div>
     </main>
   );

@@ -607,3 +607,29 @@ test("the score sheet names the default it actually starts from", async () => {
   assert.doesNotMatch(page, /\?\? 10;/);
   assert.match(page, /answers\[target\.id\]\?\.\[criterion\.id\] \?\? DEFAULT_SCORE/);
 });
+
+test("a browser holding a session never paints the sign-in door", async () => {
+  const layout = await source("app/layout.tsx");
+  const access = await source("app/components/access.tsx");
+  const css = await source("app/globals.css");
+  const client = await source("lib/firebase.ts");
+
+  // The React hint fixed the reload but not the cold load: hydration renders
+  // with the server snapshot, which cannot read localStorage, so the door was
+  // painted once before the client snapshot swapped it. Only a pre-paint
+  // script is early enough, and the stylesheet is what acts on it.
+  assert.match(layout, /localStorage\.getItem\("icpep-session"\)==="1"/);
+  assert.match(layout, /dataset\.session="restoring"/);
+  assert.match(css, /:root\[data-session="restoring"\] \.access-door \{ display: none; \}/);
+  assert.match(css, /:root\[data-session="restoring"\] \.access-restoring \{ display: block; \}/);
+
+  // Both states ship in the markup so the switch costs no render, and the
+  // door is the default: a first-time visitor and the prerendered HTML both
+  // show sign-in.
+  assert.match(access, /className="access-door"/);
+  assert.match(access, /className="access-restoring notice notice--info"/);
+  assert.match(css, /\.access-restoring \{ display: none;/);
+
+  // A stale hint must not strand somebody on "signing you back in".
+  assert.match(client, /delete document\.documentElement\.dataset\.session/);
+});
