@@ -350,13 +350,32 @@ p { margin: 0; }
 
 /* ---------- score sheet ---------- */
 
-.people { display: flex; gap: 8px; padding: 12px 16px; overflow-x: auto; scroll-snap-type: x mandatory; }
+/* The person being scored sits in the middle, with the one before and the one
+   after either side of them, the way the score scale reads. Left-aligned, the
+   current person could be the box clipped by the right edge -- the strip said
+   "there are more people" but not "you are here".
+
+   Centring needs the padding: without half a viewport of it at each end, the
+   first and last person can never reach the middle. Fixed-width boxes keep
+   that arithmetic exact and the row even. */
+.people {
+  display: flex; gap: 8px; padding: 12px 0; overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  /* Half the strip at each end, so the first and last person can sit in the
+     middle like everyone else. A percentage here resolves against the
+     containing block rather than the strip, which is why this is not
+     "50% minus half a box": snap alignment does the final centring. */
+  padding-inline: 50%;
+  mask-image: linear-gradient(90deg, transparent, #000 44px, #000 calc(100% - 44px), transparent);
+}
 .people::-webkit-scrollbar { height: 0; }
 .person {
-  flex: 0 0 auto; min-width: 132px; padding: 9px 12px; scroll-snap-align: start;
+  flex: 0 0 168px; padding: 9px 12px; scroll-snap-align: center;
   border: 1px solid var(--line); border-radius: 9px; background: var(--surface);
-  color: inherit; text-align: left;
+  color: inherit; text-align: left; transition: opacity 140ms ease, border-color 140ms ease;
+  opacity: 0.55;
 }
+.person[aria-current="true"] { opacity: 1; }
 .person:hover { border-color: var(--line-strong); }
 .person[aria-current="true"] { border-color: var(--accent); background: var(--accent-soft); }
 .person strong { display: block; font-size: 0.875rem; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -426,7 +445,6 @@ p { margin: 0; }
   font-size: 1rem; font-weight: 700; font-variant-numeric: tabular-nums;
 }
 .score-scroller--changed .score-scroller-value { border-color: var(--accent); color: var(--accent); }
-.changed-note { display: block; margin-top: 2px; color: var(--accent); font-size: 0.6875rem; font-weight: 650; }
 .sheet-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px; border-top: 1px solid var(--line); }
 .save-state { color: var(--muted); font-size: 0.8125rem; font-weight: 600; }
 
@@ -547,16 +565,38 @@ p { margin: 0; }
      keeps the document itself from scrolling sideways, which otherwise slides
      the whole page under a bottom bar that is fixed to the viewport. */
   .table:not(.score-table) { display: block; overflow-x: auto; }
-  .score-table, .score-table tbody, .score-table tr, .score-table th, .score-table td { display: block; width: 100%; }
+  /* Every criterion on one phone screen. Stacking the label above a
+     full-width track cost about 110px a row, so scoring one person was
+     several screens of scrolling for what is one decision repeated. The
+     label and its scale share a line instead, and the scale keeps its
+     swipe. */
+  .score-table, .score-table tbody { display: block; width: 100%; }
   .score-table thead { display: none; }
-  .score-table tr { padding: 12px; border-bottom: 1px solid var(--line); }
+  .score-table tr {
+    display: flex; align-items: center; gap: 10px;
+    padding: 5px 12px; border-bottom: 1px solid var(--line);
+  }
   .score-table td, .score-table th { padding: 0; border: 0; text-align: left; }
   .score-table td:first-child { display: none; }
-  .score-table th[scope="row"] { margin-bottom: 8px; }
-  .score-table td:last-child { width: 100%; text-align: left; }
-  /* Phones get the whole row: the swipe is the primary way to score here, so
-     the track takes every pixel the readout does not need. */
-  .score-scroller { grid-template-columns: minmax(0, 1fr) 44px; }
+  .score-table th[scope="row"] {
+    flex: 1; min-width: 0; margin: 0;
+    font-size: 0.8125rem; font-weight: 600; line-height: 1.25;
+  }
+  .score-table td:last-child { flex: 0 0 auto; width: auto; }
+  .score-scroller { grid-template-columns: 146px 34px; gap: 6px; min-height: 42px; }
+  .score-scroller-track { padding: 3px; }
+  .score-scroller-track::before { width: 34px; height: 34px; }
+  .score-scroller-window { gap: 4px; padding-inline: calc(50% - 17px); }
+  .score-scroller-number {
+    flex: 0 0 34px; width: 34px; height: 34px; border-radius: 11px; font-size: 0.875rem;
+  }
+  .score-scroller-number[data-selected="true"] { font-size: 1rem; }
+  .score-scroller-value { min-height: 32px; font-size: 0.9375rem; border-radius: 9px; }
+  /* The strip and the two ends of the sheet give back what the rows need. */
+  .people { padding-block: 8px; }
+  .person { flex: 0 0 150px; padding: 7px 10px; }
+  .sheet-head { padding: 10px 12px; }
+  .sheet-foot { padding: 10px 12px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

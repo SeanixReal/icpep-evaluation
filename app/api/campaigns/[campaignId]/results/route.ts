@@ -53,7 +53,7 @@ export async function GET(_request: Request, context: RouteContext): Promise<Nex
 
     const targetIds = Array.isArray(campaign.targetIds) ? campaign.targetIds : [];
     const criterionIds = Array.isArray(campaign.criterionIds) ? campaign.criterionIds : [];
-    if (targetIds.length === 0 || criterionIds.length !== 10 ||
+    if (targetIds.length === 0 || criterionIds.length === 0 ||
         targetIds.some((id: unknown) => !safeId(id)) || criterionIds.some((id: unknown) => !safeId(id))) {
       conflict();
     }

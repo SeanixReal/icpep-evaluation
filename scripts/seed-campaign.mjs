@@ -72,7 +72,7 @@ const createdBy = process.env.FIREBASE_ADMIN_UID || "seed-script";
 const targets = parseJsonEnv("SEED_TARGETS_JSON", DEFAULT_TARGETS);
 const criteria = parseJsonEnv("SEED_CRITERIA_JSON", DEFAULT_CRITERIA);
 
-if (!campaignId || !committeeId || !joinCode || criteria.length !== 10) {
+if (!campaignId || !committeeId || !joinCode || criteria.length === 0) {
   console.error("campaign, committee, join code, and exactly 10 criteria are required.");
   process.exit(2);
 }
@@ -134,7 +134,7 @@ if (targetRecords.some((target) =>
   process.exit(2);
 }
 if (new Set(targetRecords.map((target) => target.id)).size !== targetRecords.length ||
-    criterionRecords.length !== 10 ||
+    criterionRecords.length !== criteria.length ||
     criterionRecords.some((criterion) => !/^[A-Za-z0-9_-]{1,128}$/.test(String(criterion.id)) || !criterion.label || !criterion.prompt) ||
     new Set(criterionRecords.map((criterion) => criterion.id)).size !== criterionRecords.length) {
   console.error("Targets/criteria require unique safe IDs and the rubric requires exactly ten labelled prompts.");

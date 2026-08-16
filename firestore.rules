@@ -138,7 +138,7 @@ service cloud.firestore {
         data.eligibleCommitteeIds is list && data.eligibleCommitteeIds.size() > 0 &&
         data.targetIds is list && data.targetIds.size() <= 1000 &&
         (data.status == 'draft' || data.targetIds.size() > 0) &&
-        data.criterionIds is list && data.criterionIds.size() == 10 &&
+        data.criterionIds is list && data.criterionIds.size() >= 1 && data.criterionIds.size() <= 20 &&
         data.expectedScoreKeys is list &&
         data.expectedScoreKeys.size() == data.targetIds.size() * data.criterionIds.size() &&
         data.rubricVersion is int && data.rubricVersion > 0 &&

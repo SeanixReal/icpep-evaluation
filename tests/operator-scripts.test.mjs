@@ -75,7 +75,7 @@ test("events isolate reusable group campaigns and deduplicate officer ballots by
   const results = await source("app/api/events/[eventId]/results/route.ts");
   const state = await source("app/api/campaigns/[campaignId]/state/route.ts");
   assert.match(selection, /eventCampaignId\(eventId, groupId\)/);
-  assert.match(selection, /criterionIds\.length !== 10/);
+  assert.match(selection, /criterionIds\.length === 0/);
   assert.match(results, /if \(!unique\.has\(candidate\.uid\)\) unique\.set\(candidate\.uid, candidate\)/);
   assert.match(results, /overallMean/);
   assert.match(results, /minimumRespondents/);
@@ -255,13 +255,13 @@ test("phone navigation reaches every section without the drawer", async () => {
   assert.match(css, /\.bottom-nav \{ display: none; \}/);
 });
 
-test("the mid-scale default keeps older drafts submittable", async () => {
+test("moving the default score never invalidates a draft already in flight", async () => {
   const evaluation = await source("lib/evaluation.ts");
   const client = await source("lib/firebase.ts");
   const submit = await source("app/api/ballots/submit/route.ts");
   const rules = await source("firestore.rules");
 
-  assert.match(evaluation, /export const DEFAULT_SCORE = 8/);
+  assert.match(evaluation, /export const DEFAULT_SCORE = 10/);
   // The policy string is derived, so the stored baseline can never disagree
   // with the value the client actually writes into a new draft.
   assert.match(evaluation, /export const DEFAULT_SCORE_POLICY = `explicit-score-\$\{DEFAULT_SCORE\}`/);
@@ -269,7 +269,7 @@ test("the mid-scale default keeps older drafts submittable", async () => {
 
   // A draft started on the old top-of-scale default must still submit, in the
   // route and in Rules alike, or in-flight work is silently destroyed.
-  assert.match(evaluation, /LEGACY_DEFAULT_SCORE_POLICIES = \["explicit-score-7", "explicit-score-10"\]/);
+  assert.match(evaluation, /LEGACY_DEFAULT_SCORE_POLICIES = \["explicit-score-7", "explicit-score-8"\]/);
   assert.match(submit, /ACCEPTED_DEFAULT_SCORE_POLICIES\.includes\(draft\.defaultInitializationPolicy\)/);
   assert.match(rules, /defaultInitializationPolicy in \['explicit-score-8', 'explicit-score-7', 'explicit-score-10'\]/);
 });
@@ -602,7 +602,7 @@ test("the score sheet names the default it actually starts from", async () => {
   // The default moved to 8, but three places still said 10: the sheet's
   // accessible caption, the review summary, and -- the one that mattered --
   // the fallback that fills a cell missing from local state on submit.
-  assert.match(evaluation, /export const DEFAULT_SCORE = 8/);
+  assert.match(evaluation, /export const DEFAULT_SCORE = 10/);
   assert.doesNotMatch(evaluate, /starts at 10|rest are 10/);
   assert.doesNotMatch(page, /\?\? 10;/);
   assert.match(page, /answers\[target\.id\]\?\.\[criterion\.id\] \?\? DEFAULT_SCORE/);

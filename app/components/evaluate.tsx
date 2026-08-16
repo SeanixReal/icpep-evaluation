@@ -530,12 +530,26 @@ export function ScoreSheet({
   onReview: () => void;
 }) {
   const touchStart = useRef<number | null>(null);
-  const changedHere = criteria.filter((criterion) => changed.has(scoreKey(target.id, criterion.id))).length;
+  const peopleRef = useRef<HTMLDivElement>(null);
   const last = targetIndex === targets.length - 1;
+
+  // Keep whoever is being scored in the middle of the strip. Snap alignment
+  // handles a swipe; this handles arriving by Next, Back, or a tap on a
+  // neighbour, where nothing scrolls on its own.
+  useEffect(() => {
+    const strip = peopleRef.current;
+    const current = strip?.children[targetIndex] as HTMLElement | undefined;
+    if (!strip || !current) return;
+    strip.scrollTo({
+      left: current.offsetLeft - (strip.clientWidth - current.offsetWidth) / 2,
+      behavior: "smooth",
+    });
+  }, [targetIndex]);
 
   return (
     <div className="panel">
       <div
+        ref={peopleRef}
         className="people"
         role="tablist"
         aria-label="People to score"
@@ -545,23 +559,20 @@ export function ScoreSheet({
           event.currentTarget.scrollLeft += delta;
         }}
       >
-        {targets.map((person, index) => {
-          const count = criteria.filter((criterion) => changed.has(scoreKey(person.id, criterion.id))).length;
-          return (
-            <button
-              key={person.id}
-              className="person"
-              type="button"
-              role="tab"
-              aria-selected={index === targetIndex}
-              aria-current={index === targetIndex ? "true" : undefined}
-              onClick={() => onSelectTarget(index)}
-            >
-              <strong>{person.displayName}</strong>
-              <span>{count ? `${count} changed` : targetTitle(person)}</span>
-            </button>
-          );
-        })}
+        {targets.map((person, index) => (
+          <button
+            key={person.id}
+            className="person"
+            type="button"
+            role="tab"
+            aria-selected={index === targetIndex}
+            aria-current={index === targetIndex ? "true" : undefined}
+            onClick={() => onSelectTarget(index)}
+          >
+            <strong>{person.displayName}</strong>
+            <span>{targetTitle(person)}</span>
+          </button>
+        ))}
       </div>
 
       <div
@@ -582,9 +593,6 @@ export function ScoreSheet({
             <h2 tabIndex={-1}>{target.displayName}</h2>
             <p>{targetTitle(target)} · person {targetIndex + 1} of {targets.length}</p>
           </div>
-          <span className={changedHere ? "chip chip--accent" : "chip"}>
-            {changedHere ? `${changedHere} changed` : `All ${DEFAULT_SCORE}s`}
-          </span>
         </div>
 
         <table className="table score-table">
@@ -603,10 +611,7 @@ export function ScoreSheet({
               return (
                 <tr key={criterion.id}>
                   <td>{index + 1}</td>
-                  <th scope="row">
-                    {criterion.label}
-                    {isChanged ? <small className="changed-note">changed from {DEFAULT_SCORE}</small> : null}
-                  </th>
+                  <th scope="row">{criterion.label}</th>
                   <td>
                     <ScoreScroller
                       key={`${target.id}-${criterion.id}`}
@@ -643,6 +648,17 @@ export function ScoreSheet({
   );
 }
 
+/** The scale is 1-10 and it wraps, so it never runs out in either direction. */
+const SCALE_LENGTH = 10;
+
+function wrapScore(score: number): number {
+  return ((Math.round(score) - 1) % SCALE_LENGTH + SCALE_LENGTH) % SCALE_LENGTH + 1;
+}
+
+function scoreIndex(score: number): number {
+  return wrapScore(score) - 1;
+}
+
 function ScoreScroller({
   label,
   value,
@@ -662,29 +678,29 @@ function ScoreScroller({
   const settleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const drag = useRef<{ pointerId: number; startX: number; startLeft: number; moved: boolean } | null>(null);
 
-  useEffect(() => {
+  /** Centre the item at `index` within the rendered cycles. */
+  const scrollToIndex = (index: number, smooth: boolean) => {
     const scroller = scrollerRef.current;
-    const item = scroller?.querySelector<HTMLButtonElement>(`[data-score="${value}"]`);
-    if (scroller && item) {
-      scroller.scrollLeft = item.offsetLeft - (scroller.clientWidth - item.offsetWidth) / 2;
-    }
+    const item = scroller?.querySelector<HTMLButtonElement>(`[data-index="${index}"]`);
+    if (!scroller || !item) return;
+    const left = item.offsetLeft - (scroller.clientWidth - item.offsetWidth) / 2;
+    if (smooth) scroller.scrollTo({ left, behavior: "smooth" });
+    else scroller.scrollLeft = left;
+  };
+
+  useEffect(() => {
+    scrollToIndex(SCALE_LENGTH + scoreIndex(value), false);
     return () => {
       if (settleTimer.current) clearTimeout(settleTimer.current);
     };
   }, [value]);
 
   const select = (score: number, smooth = true) => {
-    const safe = Math.max(1, Math.min(10, score));
+    // Wrapping, not clamping: one past ten is one, one before one is ten.
+    const safe = wrapScore(score);
     setDraft(safe);
     setEntry(String(safe));
-    const scroller = scrollerRef.current;
-    const item = scroller?.querySelector<HTMLButtonElement>(`[data-score="${safe}"]`);
-    if (scroller && item) {
-      scroller.scrollTo({
-        left: item.offsetLeft - (scroller.clientWidth - item.offsetWidth) / 2,
-        behavior: smooth ? "smooth" : "auto",
-      });
-    }
+    scrollToIndex(SCALE_LENGTH + scoreIndex(safe), smooth);
     if (safe !== value) onCommit(safe);
   };
 
@@ -712,7 +728,10 @@ function ScoreScroller({
         closestDistance = distance;
       }
     }
-    select(closestScore);
+    // select() re-centres on the middle cycle, which is also what silently
+    // returns a swipe that ran into an outer copy back to the middle, so
+    // there is always a full turn of the scale left in either direction.
+    select(closestScore, false);
   };
 
   return (
@@ -792,24 +811,33 @@ function ScoreScroller({
         }}
         onPointerCancel={() => { drag.current = null; }}
       >
-        {Array.from({ length: 10 }, (_, index) => index + 1).map((score) => (
-          <button
-            key={score}
-            className="score-scroller-number"
-            type="button"
-            tabIndex={-1}
-            aria-hidden="true"
-            disabled={disabled}
-            data-score={score}
-            data-selected={score === draft ? "true" : "false"}
-            onClick={() => {
-              if (drag.current?.moved) return;
-              select(score);
-            }}
-          >
-            {score}
-          </button>
-        ))}
+        {/* Three turns of the scale. The middle one is the real one; the
+            copies either side are what the eye and the thumb run into at the
+            ends, and settling snaps back to the middle so they never run
+            out. */}
+        {Array.from({ length: SCALE_LENGTH * 3 }, (_, index) => {
+          const score = wrapScore((index % SCALE_LENGTH) + 1);
+          const selected = index === SCALE_LENGTH + scoreIndex(draft);
+          return (
+            <button
+              key={index}
+              className="score-scroller-number"
+              type="button"
+              tabIndex={-1}
+              aria-hidden="true"
+              disabled={disabled}
+              data-score={score}
+              data-index={index}
+              data-selected={selected ? "true" : "false"}
+              onClick={() => {
+                if (drag.current?.moved) return;
+                select(score);
+              }}
+            >
+              {score}
+            </button>
+          );
+        })}
       </div>
       </div>
       {/* The readout is also an entry point: somebody who knows the score

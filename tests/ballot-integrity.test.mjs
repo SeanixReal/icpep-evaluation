@@ -74,7 +74,7 @@ test("a clean ballot normalises to exactly the pinned cells", () => {
   assert.equal(result.ok, true);
   assert.deepEqual(Object.keys(result.normalizedAnswers).sort(), ["target-a", "target-b"]);
   for (const targetId of ["target-a", "target-b"]) {
-    assert.equal(Object.keys(result.normalizedAnswers[targetId]).length, 10);
+    assert.equal(Object.keys(result.normalizedAnswers[targetId]).length, DEFAULT_RUBRIC_CRITERIA.length);
     for (const score of Object.values(result.normalizedAnswers[targetId])) {
       assert.ok(Number.isInteger(score) && score >= 1 && score <= 10);
     }

@@ -21,33 +21,32 @@ const targets = [
   { id: "execom-1", displayName: "ExeCom Member", role: "execom", order: 1, active: true },
 ];
 
-test("the pinned rubric has exactly the ten spreadsheet criteria", () => {
-  assert.equal(DEFAULT_RUBRIC_CRITERIA.length, 10);
+test("the pinned rubric is the five criteria a group is actually scored on", () => {
+  assert.equal(DEFAULT_RUBRIC_CRITERIA.length, 5);
+  // The IDs are the ones the ten-criterion rubric used, so an evaluation
+  // already running keeps the scores it has collected against them.
   assert.deepEqual(
     DEFAULT_RUBRIC_CRITERIA.map((criterion) => criterion.id),
-    [
-      "attendance",
-      "presentation",
-      "participation",
-      "respect",
-      "deadlines",
-      "project-execution",
-      "report-writing",
-      "leadership-initiative",
-      "creative-approach",
-      "project-knowledge",
-    ],
+    ["attendance", "participation", "respect", "deadlines", "leadership-initiative"],
   );
   assert.deepEqual(validateRubricCriteria(DEFAULT_RUBRIC_CRITERIA), { ok: true, errors: [] });
 });
 
-test("workspace rubric validation pins ten active 1–10 criteria and exact score keys", () => {
+test("a rubric is validated against its own length, not a fixed count", () => {
   assert.equal(validateCampaignRubric(targets, DEFAULT_RUBRIC_CRITERIA).ok, true);
-  assert.equal(expectedScoreKeysForRubric(targets, DEFAULT_RUBRIC_CRITERIA).length, 20);
+  assert.equal(expectedScoreKeysForRubric(targets, DEFAULT_RUBRIC_CRITERIA).length, 10);
+  // A campaign opened under the ten-criterion rubric still validates, which
+  // is what lets the old and the new run side by side.
+  const ten = [...DEFAULT_RUBRIC_CRITERIA, ...DEFAULT_RUBRIC_CRITERIA.map((criterion, index) => ({
+    ...criterion, id: `${criterion.id}-legacy`, order: DEFAULT_RUBRIC_CRITERIA.length + index,
+  }))];
+  assert.equal(validateCampaignRubric(targets, ten).ok, true);
+  assert.equal(expectedScoreKeysForRubric(targets, ten).length, 20);
+  // The 1-10 scale is still pinned, and an empty rubric is still refused.
   const invalid = structuredClone(DEFAULT_RUBRIC_CRITERIA);
   invalid[0].max = 9;
   assert.equal(validateCampaignRubric(targets, invalid).ok, false);
-  assert.equal(validateCampaignRubric(targets, DEFAULT_RUBRIC_CRITERIA.slice(0, 9)).ok, false);
+  assert.equal(validateCampaignRubric(targets, []).ok, false);
 });
 
 test("group roster positions may target ordinary members and draft campaigns may await a frozen roster", () => {
@@ -60,11 +59,13 @@ test("group roster positions may target ordinary members and draft campaigns may
 test("new drafts explicitly persist the default score for every active target/criterion", () => {
   const answers = createDefaultBallotAnswers(targets, DEFAULT_RUBRIC_CRITERIA);
   assert.equal(Object.keys(answers).length, 2);
-  assert.equal(Object.keys(answers["president-1"]).length, 10);
+  assert.equal(Object.keys(answers["president-1"]).length, 5);
   // Mid-scale, so the picker has numbers on both sides of the starting value.
-  assert.equal(DEFAULT_SCORE, 8);
+  // Ten again: the scale wraps now, so the top of it has numbers on both
+  // sides like every other value.
+  assert.equal(DEFAULT_SCORE, 10);
   assert.equal(answers["president-1"].attendance, DEFAULT_SCORE);
-  assert.equal(answers["execom-1"]["project-knowledge"], DEFAULT_SCORE);
+  assert.equal(answers["execom-1"]["leadership-initiative"], DEFAULT_SCORE);
   assert.throws(() => createDefaultBallotAnswers(targets, DEFAULT_RUBRIC_CRITERIA, 0), RangeError);
   assert.throws(() => createDefaultBallotAnswers(targets, DEFAULT_RUBRIC_CRITERIA, 11), RangeError);
 });

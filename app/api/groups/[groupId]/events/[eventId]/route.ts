@@ -90,7 +90,7 @@ export async function POST(request: Request, context: RouteContext): Promise<Nex
       const criterionIds = Array.isArray(rubricSource.criterionIds)
         ? rubricSource.criterionIds.filter((id: unknown): id is string => safeId(id))
         : [];
-      if (criterionIds.length !== 10) conflict();
+      if (criterionIds.length === 0) conflict();
       const criterionSnapshots = selectedCampaignSnapshot.exists ? [] : await transaction.getAll(
         ...criterionIds.map((id) => db.doc(`campaigns/${rubricSourceId}/criteria/${id}`)),
       );
@@ -98,7 +98,7 @@ export async function POST(request: Request, context: RouteContext): Promise<Nex
         criterionSnapshots.map((snapshot) => ({ id: snapshot.id, ...snapshot.data() }) as RubricCriterion),
       );
       if (!selectedCampaignSnapshot.exists &&
-          (criteria.length !== 10 || !criterionIds.every((id, index) => criteria[index]?.id === id))) conflict();
+          (criteria.length !== criterionIds.length || !criterionIds.every((id, index) => criteria[index]?.id === id))) conflict();
       const sourceEndsAt = timestampMillis(rubricSource.endsAt);
 
       if (!selectedCampaignSnapshot.exists) {

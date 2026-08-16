@@ -125,7 +125,7 @@ export async function POST(request: Request): Promise<NextResponse> {
 
       const targetIds = Array.isArray(campaign.targetIds) ? campaign.targetIds : [];
       const criterionIds = Array.isArray(campaign.criterionIds) ? campaign.criterionIds : [];
-      if (targetIds.length === 0 || criterionIds.length !== 10 ||
+      if (targetIds.length === 0 || criterionIds.length === 0 ||
           targetIds.some((id: unknown) => !safeId(id)) || criterionIds.some((id: unknown) => !safeId(id))) {
         conflict();
       }
@@ -141,7 +141,7 @@ export async function POST(request: Request): Promise<NextResponse> {
       const criteria = criterionSnapshots.map((snapshot) => ({ id: snapshot.id, ...snapshot.data() }) as RubricCriterion);
       const activeTargets = activeCampaignTargets(targets);
       const activeCriteria = activeRubricCriteria(criteria);
-      if (activeTargets.length === 0 || activeCriteria.length !== 10 ||
+      if (activeTargets.length === 0 || activeCriteria.length !== criterionIds.length ||
           activeTargets.some((target) => !validPosition(target.role)) ||
           activeCriteria.some((criterion) => criterion.min !== 1 || criterion.max !== 10)) {
         conflict();
