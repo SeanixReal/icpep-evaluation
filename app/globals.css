@@ -27,6 +27,16 @@
      mobile rail are the same gesture — the page stepping back — and they were
      drifting apart at 0.55 and 0.5 for no reason anyone could reconstruct. */
   --scrim: rgba(9, 12, 18, 0.55);
+  /* Glass. Four tokens because the effect is four things, not one: the body
+     tint, the rim, the light caught along the top edge, and the bloom under
+     the current item. A single translucent background is a blurred rectangle;
+     it is the lit rim and the darker underside that make it read as a lens
+     with a thickness, sitting above the page rather than punched into it. */
+  --glass-fill: rgba(255, 255, 255, 0.62);
+  --glass-edge: rgba(255, 255, 255, 0.7);
+  --glass-sheen: rgba(255, 255, 255, 0.9);
+  --glass-underside: rgba(16, 24, 40, 0.06);
+  --glass-glow: rgba(31, 95, 216, 0.28);
   --font-ui: var(--font-archivo), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
 }
 
@@ -51,6 +61,13 @@
     --stop: #f0808d;
     --stop-soft: #351a20;
     --shadow-lift: 0 16px 40px rgba(0, 0, 0, 0.55);
+    /* Dark glass is tinted dark, not white-at-low-alpha: the labels on it are
+       light, and a white wash over a dark page lifts the backdrop toward them. */
+    --glass-fill: rgba(23, 26, 33, 0.62);
+    --glass-edge: rgba(255, 255, 255, 0.12);
+    --glass-sheen: rgba(255, 255, 255, 0.16);
+    --glass-underside: rgba(0, 0, 0, 0.3);
+    --glass-glow: rgba(111, 155, 245, 0.45);
   }
 }
 
@@ -74,11 +91,25 @@
   --stop: #f0808d;
   --stop-soft: #351a20;
   --shadow-lift: 0 16px 40px rgba(0, 0, 0, 0.55);
+  /* Dark glass is tinted dark, not white-at-low-alpha: the labels on it are
+     light, and a white wash over a dark page lifts the backdrop toward them. */
+  --glass-fill: rgba(23, 26, 33, 0.62);
+  --glass-edge: rgba(255, 255, 255, 0.12);
+  --glass-sheen: rgba(255, 255, 255, 0.16);
+  --glass-underside: rgba(0, 0, 0, 0.3);
+  --glass-glow: rgba(111, 155, 245, 0.45);
 }
 
 * { box-sizing: border-box; }
 
-html { min-width: 320px; }
+/* `clip` here as well as on body, because body was only half the fix. An
+   element wider than the screen still stretched the <html> box -- 506px inside
+   a 375px phone -- and the fixed bottom bar sizes itself against that, so the
+   bar rendered 482px wide and ran off the side of the screen. Clipping both
+   boxes is what actually pins the layout viewport to the screen. `clip` rather
+   than `hidden` so neither becomes a scroll container, which would break the
+   sticky rail and topbar. */
+html { min-width: 320px; overflow-x: clip; }
 
 body {
   margin: 0;
@@ -545,10 +576,20 @@ p { margin: 0; }
 
 @media (max-width: 900px) {
   .app { grid-template-columns: minmax(0, 1fr); }
+  /* The page scrolls under this too, so it is the same material as the bar.
+     The lit edge goes on the underside here, because that is the edge you can
+     actually see -- the top one sits behind the status bar. */
   .topbar {
     display: flex; align-items: center; justify-content: space-between; gap: 12px;
     position: sticky; top: 0; z-index: 30; padding: 10px 14px;
-    border-bottom: 1px solid var(--line); background: var(--surface);
+    border-bottom: 1px solid var(--glass-edge);
+    background: var(--glass-fill);
+    -webkit-backdrop-filter: blur(20px) saturate(180%);
+    backdrop-filter: blur(20px) saturate(180%);
+    box-shadow: inset 0 -1px 0 var(--glass-underside);
+  }
+  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .topbar { background: var(--surface); border-bottom-color: var(--line); }
   }
   .topbar-brand { display: flex; align-items: center; gap: 9px; font-weight: 700; font-size: 0.9375rem; }
   .topbar-brand img { width: 28px; height: 28px; border-radius: 6px; object-fit: contain; background: #fff; }
@@ -571,27 +612,56 @@ p { margin: 0; }
      viewport-fit=cover extends the page under the notch as well, so the side
      padding takes whichever is larger: the design's 16px, or the cutout. */
   .page {
-    padding-block: 20px calc(104px + env(safe-area-inset-bottom));
+    padding-block: 20px calc(92px + env(safe-area-inset-bottom));
     padding-inline: max(16px, env(safe-area-inset-left)) max(16px, env(safe-area-inset-right));
   }
+  /* The bar is the one piece of chrome the page runs underneath, so it is the
+     one place glass has anything to be glass about. `saturate` is doing as
+     much work as `blur`: colour behind a real lens blooms rather than washing
+     out, and blur alone gives you frosted plastic. The two inset lines are the
+     rest of it -- light caught along the top edge, shadow along the underside
+     -- which is what gives the bar a thickness instead of making it look like
+     a hole cut in the page. */
   .bottom-nav {
     position: fixed; z-index: 30;
     left: max(12px, env(safe-area-inset-left));
     right: max(12px, env(safe-area-inset-right));
     bottom: calc(10px + env(safe-area-inset-bottom));
-    display: flex; gap: 4px; padding: 7px 6px;
-    border: 1px solid var(--line); border-radius: 18px;
-    background: var(--surface); box-shadow: var(--shadow-lift);
+    /* A capsule, the way the iPhone's floating bar is shaped -- and the extra
+       side padding is the reason it works: at a full pill the ends curve away,
+       so items squared up against them would sit outside the glass. */
+    display: flex; gap: 4px; padding: 5px 8px;
+    border: 1px solid var(--glass-edge); border-radius: 999px;
+    background: var(--glass-fill);
+    -webkit-backdrop-filter: blur(20px) saturate(180%);
+    backdrop-filter: blur(20px) saturate(180%);
+    box-shadow:
+      var(--shadow-lift),
+      inset 0 1px 0 var(--glass-sheen),
+      inset 0 -1px 0 var(--glass-underside);
+  }
+  /* Older Safari and every browser without backdrop-filter get the opaque bar
+     they had before, rather than a transparent one with unreadable labels. */
+  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .bottom-nav { background: var(--surface); border-color: var(--line); }
   }
   .bottom-nav-item {
-    flex: 1 1 0; display: grid; justify-items: center; align-content: center; gap: 3px;
-    min-height: 50px; padding: 5px 4px; border-radius: 13px; color: var(--muted);
+    flex: 1 1 0; display: grid; justify-items: center; align-content: center; gap: 2px;
+    min-height: 44px; padding: 4px; border-radius: 999px; color: var(--text);
     font-size: 0.625rem; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase;
   }
   .bottom-nav-item:hover:not(:disabled) { background: var(--raised); }
-  .bottom-nav-item[aria-current="page"] { background: var(--accent-soft); color: var(--accent); }
-  .bottom-nav-dot { width: 4px; height: 4px; border-radius: 50%; background: currentColor; opacity: 0; }
-  .bottom-nav-item[aria-current="page"] .bottom-nav-dot { opacity: 1; }
+  /* The capsule is opaque, and measurement is why. Translucent, the current
+     label read at 2.3:1 against a blue score button scrolling underneath and
+     3.7:1 against nothing at all -- it failed everywhere. Opaque, it holds
+     4.97:1 whatever passes behind, because the backdrop can no longer reach
+     it. The glass reads across the rest of the bar; the one lozenge you have
+     to be able to read does not gamble on what is behind it. The glow token
+     survives as the bloom around it rather than the fill inside it. */
+  .bottom-nav-item[aria-current="page"] {
+    background: var(--accent-soft); color: var(--accent);
+    box-shadow: 0 0 10px -2px var(--glass-glow);
+  }
   /* On a phone the group header was 167px of standing context above the
      first score: a 1.5rem name and a meta row wrapping to three lines. It
      keeps everything it said, at the size a header deserves when the work is
@@ -698,6 +768,21 @@ p { margin: 0; }
      19.5px, so padding on its own lands at 43.5 and any type change moves it. */
   .page-back { min-height: 44px; padding-block: 12px; margin-top: -12px; margin-bottom: -2px; }
   .check-inline { padding-block: 12px; margin-block: -12px; }
+}
+
+/* Glass is a preference, not a requirement. Somebody who has asked their
+   system for less transparency gets the opaque chrome instead -- the same
+   surface the no-backdrop-filter fallback uses, so there is one answer to
+   "what does this look like without glass" rather than two. */
+@media (prefers-reduced-transparency: reduce) {
+  .bottom-nav, .topbar {
+    background: var(--surface);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  .bottom-nav { border-color: var(--line); }
+  .topbar { border-bottom-color: var(--line); }
+  .bottom-nav-item[aria-current="page"] { background: var(--accent-soft); }
 }
 
 /* Reduced motion asks for less travel, not less feedback.

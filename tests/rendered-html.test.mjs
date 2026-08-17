@@ -165,6 +165,31 @@ test("a score cannot exceed the ceiling its own criterion set", async () => {
   assert.doesNotMatch(setScore, /Math\.min\(10,/, "a hard-coded ceiling ignores the campaign's own rubric");
 });
 
+test("glass is chrome only, and nothing unreadable sits on it", async () => {
+  const css = (await readFile(new URL("app/globals.css", templateRoot), "utf8"))
+    .replace(/\/\*[\s\S]*?\*\//g, "");
+
+  // Only the two surfaces the page scrolls underneath.
+  const blurred = [...css.matchAll(/([^{}]+)\{[^}]*backdrop-filter:\s*blur/g)].map(m => m[1].trim());
+  for (const selector of blurred) {
+    assert.match(selector, /\.bottom-nav|\.topbar/, `glass on an unexpected surface: ${selector}`);
+  }
+  assert.match(css, /-webkit-backdrop-filter: blur\(20px\) saturate\(180%\)/, "Safari needs the prefix");
+
+  // Measured: the current tab read 2.34:1 over a blue score button when its
+  // capsule was translucent. It has to keep its own opaque background.
+  const current = css.match(/\.bottom-nav-item\[aria-current="page"\] \{[^}]*\}/)?.[0] ?? "";
+  assert.match(current, /background: var\(--accent-soft\)/);
+  assert.doesNotMatch(current, /background: var\(--glass-fill\)|background: var\(--glass-glow\)/);
+
+  // Glass is a preference and a capability, so it needs both escapes.
+  assert.match(css, /@supports not \(\(backdrop-filter: blur\(1px\)\) or \(-webkit-backdrop-filter: blur\(1px\)\)\)/);
+  assert.match(css, /@media \(prefers-reduced-transparency: reduce\)/);
+
+  // The bar cannot be widened by content overflowing the page.
+  assert.match(css, /html \{ min-width: 320px; overflow-x: clip; \}/);
+});
+
 test("spacing and separation come from the system, not from call sites", async () => {
   const css = (await readFile(new URL("app/globals.css", templateRoot), "utf8"))
     .replace(/\/\*[\s\S]*?\*\//g, "");

@@ -19,6 +19,10 @@ colors:
   warn-soft: "#fdf1dc"
   stop: "#b3303f"
   stop-soft: "#fdeaec"
+  glass-fill: "rgba(255, 255, 255, 0.62)"
+  glass-edge: "rgba(255, 255, 255, 0.7)"
+  glass-sheen: "rgba(255, 255, 255, 0.9)"
+  glass-glow: "rgba(31, 95, 216, 0.28)"
 typography:
   display:
     fontFamily: "Archivo, ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif"
@@ -145,8 +149,11 @@ refuses the marketing shell the old build wore — navy hero, glass panels, thre
 top-level tabs — because none of it helped anyone score a roster faster.
 
 Neutral greys carry the whole surface, one blue accent does the work of action
-and current-state, and nothing else is coloured except status. Surfaces are flat,
-separated by hairlines and spacing rather than shadows and blur. Tables are the
+and current-state, and nothing else is coloured except status. Content surfaces
+are flat, separated by hairlines and spacing rather than shadows and blur. The
+phone chrome is the exception and the only one: the bar the page scrolls under
+is glass, because it is the single place in the product where something is
+actually behind something else. Tables are the
 primary content. Light and dark are equals, both authored from the same token
 names, with a control in the sidebar and the system preference as the default.
 
@@ -288,11 +295,18 @@ the single lift shadow.
 **The Three Floaters Rule.** If a surface is not the mobile rail, the bottom bar,
 or a dialog, it does not have a shadow. It has a border.
 
+**The One Lens Rule.** Glass is for chrome the page runs underneath, which is
+the phone bar and the top bar and nothing else. A panel with the page beside it
+rather than behind it has nothing to refract, so blurring it buys a cost and no
+effect. And anything that must stay readable over unknown content -- the current
+tab -- sits on an opaque fill inside the glass, not on the glass itself.
+
 ## Shapes
 
 Rectangular and calm. Corners are rounded just enough to read as controls rather
 than as cards: 8px on buttons and inputs, 12px on panels and dialogs, 18px on the
-floating bottom bar, and a full pill only on status chips. Nothing rounder.
+floating bottom bar. Full pills are for things that read as one object you act
+on: a status chip, and the phone bar with its tabs. Nothing rounder.
 
 Separation is a 1px hairline, never a thick coloured edge. Panels clip their
 contents so a table can run flush to the panel wall without a second border.
@@ -378,6 +392,9 @@ current one.
 ### Don't:
 - **Don't** use the accent for anything that is not action, current, or chosen.
 - **Don't** add a shadow to anything that is not the rail, the bottom bar, or a dialog.
+- **Don't** put glass anywhere the page does not scroll underneath, and don't put
+  text that has to be read on translucency — measured over a blue score button,
+  the tab labels fell to 2.3:1.
 - **Don't** flatten transitions globally under `prefers-reduced-motion`. Remove
   travel — the sheet slide, the rail slide, the strip glide — and keep the 120ms
   colour feedback that tells someone their tap registered.
