@@ -1189,7 +1189,7 @@ export default function Home() {
       />
 
       <div className="main">
-        <TopBar />
+        <TopBar displayName={profileName || authUser?.displayName || ""} email={authUser?.email || ""} />
         <main className="page" id="main-content">
           {view === "dashboard" ? (
             <GroupsDashboard

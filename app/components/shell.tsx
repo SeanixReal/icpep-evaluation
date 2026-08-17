@@ -279,16 +279,40 @@ export function BottomNav({
 }
 
 /**
- * Brand only. The drawer is reached from the Menu tab in the bottom bar, so a
- * second control for it at the far top corner was the same door twice — and
- * the harder one to reach on a phone.
+ * Brand, the theme control, and who you are signed in as.
+ *
+ * Still no second entrance to the drawer up here: that is one thumb-reach away
+ * in the bottom bar, and a control at the far top corner would be the same
+ * door twice and the harder one to reach. What is here is the pair that was
+ * not reachable any other way -- the theme was two taps deep behind the menu,
+ * and on a phone nothing said which account you were signed in as without
+ * opening that menu to find out.
+ *
+ * The avatar is deliberately not a button, for the same reason the menu
+ * control is not up here.
  */
-export function TopBar() {
+export function TopBar({ displayName, email }: { displayName: string; email: string }) {
+  const [theme, toggleTheme] = useTheme();
+  const who = displayName || email;
   return (
     <div className="topbar">
       <span className="topbar-brand">
         <Image src="/brand/icpeplogo.jpg" alt="" width={28} height={28} />
         ICpEP
+      </span>
+      <span className="topbar-actions">
+        <button
+          className="topbar-btn"
+          type="button"
+          onClick={toggleTheme}
+          aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+        >
+          <Icon name={theme === "dark" ? "sun" : "moon"} size={18} />
+        </button>
+        <span className="topbar-user">
+          <span className="sr-only">Signed in as {who}</span>
+          <Avatar name={who} />
+        </span>
       </span>
     </div>
   );

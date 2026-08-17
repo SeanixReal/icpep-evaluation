@@ -592,6 +592,16 @@ p { margin: 0; }
     .topbar { background: var(--surface); border-bottom-color: var(--line); }
   }
   .topbar-brand { display: flex; align-items: center; gap: 9px; font-weight: 700; font-size: 0.9375rem; }
+  /* This bar only exists on a phone, so its controls are always touch targets
+     and take the 44px floor without waiting to be asked. */
+  .topbar-actions { display: flex; align-items: center; gap: 4px; }
+  .topbar-btn {
+    display: grid; place-items: center; width: 44px; height: 44px;
+    border-radius: 999px; color: var(--muted);
+    transition: background 120ms ease, color 120ms ease;
+  }
+  .topbar-btn:hover { background: var(--raised); color: var(--text); }
+  .topbar-user { display: grid; place-items: center; width: 44px; height: 44px; }
   .topbar-brand img { width: 28px; height: 28px; border-radius: 6px; object-fit: contain; background: #fff; }
   .rail {
     position: fixed; z-index: 40; top: 0; bottom: 0; left: 0; width: min(280px, 84vw);
