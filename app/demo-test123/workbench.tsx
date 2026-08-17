@@ -2,10 +2,12 @@
 
 import { useState } from "react";
 import {
+  ClaimNameDialog,
   DonePanel,
   EvaluationHistoryPanel,
   GroupsDashboard,
   LeaderPanel,
+  RosterConfirmationDialog,
   RosterPanel,
   ScoreSheet,
   scoreKey,
@@ -30,6 +32,7 @@ import {
   sampleJoinCodes,
   sampleMembers,
   sampleMemberships,
+  samplePlaceholders,
   sampleResults,
   sampleTargets,
   sampleUsers,
@@ -62,6 +65,7 @@ export function DemoWorkbench() {
   const [inviteCopied, setInviteCopied] = useState(false);
   const [codeCopied, setCodeCopied] = useState(false);
   const [isPublic, setIsPublic] = useState(false);
+  const [dialog, setDialog] = useState<"" | "claim" | "roster">("");
 
   const campaign = { ...sampleCampaign, status, manualOverride: status === "open" ? null : status };
   const campaignState = effectiveCampaignStatus(campaign);
@@ -158,6 +162,7 @@ export function DemoWorkbench() {
               onReorderGlobalTargets={() => undefined}
               onCreateEvent={() => undefined}
               onRenameEvent={() => undefined}
+              onSetEventDeadline={() => undefined}
               onArchiveEvent={() => undefined}
               onCloseEvent={() => undefined}
               onAddPlaceholder={() => undefined}
@@ -293,6 +298,8 @@ export function DemoWorkbench() {
                   <button className="btn btn--sm" type="button" onClick={() => { setGroupView("score"); setStatus("open"); }}>Scoring</button>
                   <button className="btn btn--sm" type="button" onClick={() => setGroupView("done")}>Submitted</button>
                   <button className="btn btn--sm" type="button" onClick={() => { setGroupView("roster"); setStatus("closed"); }}>Closed</button>
+                  <button className="btn btn--sm" type="button" onClick={() => setDialog("claim")}>Claim dialog</button>
+                  <button className="btn btn--sm" type="button" onClick={() => setDialog("roster")}>Confirm dialog</button>
                 </div>
               </div>
             </>
@@ -306,6 +313,24 @@ export function DemoWorkbench() {
           onAdmin={() => setView("admin")}
           onMore={() => setMenuOpen(true)}
         />
+
+        {dialog === "claim" ? (
+          <ClaimNameDialog
+            groupName="Research and Development Committee"
+            placeholders={samplePlaceholders}
+            likelyId={samplePlaceholders[3].uid}
+            busy={false}
+            onClaim={() => setDialog("")}
+            onDecline={() => setDialog("")}
+          />
+        ) : dialog === "roster" ? (
+          <RosterConfirmationDialog
+            memberIds={sampleMembers.map((member) => member.uid)}
+            busy={false}
+            onCancel={() => setDialog("")}
+            onConfirm={() => setDialog("")}
+          />
+        ) : null}
       </div>
     </div>
   );

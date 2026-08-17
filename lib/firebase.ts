@@ -435,9 +435,28 @@ export async function loadCampaignWorkspace(campaignId: string): Promise<Campaig
   if (!campaignSnapshot.exists()) throw new Error("Campaign not found.");
 
   const campaign = { id: campaignSnapshot.id, ...campaignSnapshot.data() } as CampaignRecord;
-  const [targetSnapshot, criterionSnapshot] = await Promise.all([
+  // The draft is addressed by campaign and caller alone, so it does not need
+  // the rubric that used to be fetched ahead of it. Reading it in the same
+  // round-trip takes a whole one off opening a group.
+  const [targetSnapshot, criterionSnapshot, draftSnapshot] = await Promise.all([
     getDocs(query(collection(db, firebasePaths.campaigns, campaignId, firebasePaths.targets), orderBy("order", "asc"))),
     getDocs(query(collection(db, firebasePaths.campaigns, campaignId, firebasePaths.criteria), orderBy("order", "asc"))),
+    // Draft documents are private to their owner, and this only ever reads the
+    // caller's own: `drafts/{their uid}`, which is not somebody else's draft.
+    //
+    // Skipping this read for anyone holding the admin claim was how a leader
+    // who is also an administrator got a second run at an evaluation they had
+    // already submitted. Their own draft came back null, so the app read them
+    // as not yet started and put them back on the score sheet; the ballot
+    // route then discarded the resubmission as a duplicate without saying so.
+    //
+    // An administrator who is not a member of this campaign is still refused
+    // by Rules. That read failing is expected and means only that there is no
+    // draft of theirs to find, so it degrades to null instead of failing the
+    // workspace.
+    getDoc(
+      doc(db, firebasePaths.campaigns, campaignId, firebasePaths.drafts, deterministicBallotId(user.uid)),
+    ).catch(() => null),
   ]);
   const targets = targetSnapshot.docs
     .map((snapshot) => ({ id: snapshot.id, ...snapshot.data() }) as CampaignTarget)
@@ -464,21 +483,6 @@ export async function loadCampaignWorkspace(campaignId: string): Promise<Campaig
     throw new Error("Campaign expectedScoreKeys do not match its active target and criterion rubric.");
   }
 
-  // Draft documents are private to their owner, and this only ever reads the
-  // caller's own: `drafts/{their uid}`, which is not somebody else's draft.
-  //
-  // Skipping this read for anyone holding the admin claim was how a leader who
-  // is also an administrator got a second run at an evaluation they had already
-  // submitted. Their own draft came back null, so the app read them as not yet
-  // started and put them back on the score sheet; the ballot route then
-  // discarded the resubmission as a duplicate without saying so.
-  //
-  // An administrator who is not a member of this campaign is still refused by
-  // Rules. That read failing is expected and means only that there is no draft
-  // of theirs to find, so it degrades to null instead of failing the workspace.
-  const draftSnapshot = await getDoc(
-    doc(db, firebasePaths.campaigns, campaignId, firebasePaths.drafts, deterministicBallotId(user.uid)),
-  ).catch(() => null);
   return {
     campaign,
     targets: activeCampaignTargets(targets),
@@ -907,6 +911,29 @@ export async function renameEvent(eventId: string, title: string): Promise<{ ren
   return authenticatedJsonRequest<{ renamedCampaigns: number }>(
     `/api/events/${encodeURIComponent(eventId)}`,
     { title: normalized },
+    { method: "PATCH" },
+  );
+}
+
+/**
+ * Set the deadline every group running this event shares, or take it off by
+ * passing null. Campaigns copied it when each group selected the event, so the
+ * route carries the new one to them and reports how many it reached.
+ *
+ * A leader closing their own group early still ends it early. This is the
+ * outer bound none of them can run past.
+ */
+export async function setEventDeadline(
+  eventId: string,
+  endsAt: Date | null,
+): Promise<{ renamedCampaigns: number }> {
+  requireCurrentUser();
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(eventId)) throw new Error("A valid event ID is required.");
+  if (endsAt && !Number.isFinite(endsAt.getTime())) throw new Error("Enter a valid closing date.");
+  if (endsAt && endsAt.getTime() <= Date.now()) throw new Error("Pick a closing date in the future.");
+  return authenticatedJsonRequest<{ renamedCampaigns: number }>(
+    `/api/events/${encodeURIComponent(eventId)}`,
+    { endsAt: endsAt ? endsAt.toISOString() : null },
     { method: "PATCH" },
   );
 }

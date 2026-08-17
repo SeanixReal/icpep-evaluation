@@ -1,6 +1,31 @@
 "use client";
 
-import posthog from "posthog-js";
+type PostHog = typeof import("posthog-js").default;
+
+/**
+ * The library is fetched after first paint, so anything captured before it
+ * lands waits here and goes out in order once it does.
+ *
+ * posthog-js was 77KB gzipped of the 407KB this app asked for before anyone
+ * had signed in, on a page whose only job is a Google button. It is now
+ * fetched once the browser has nothing better to do (see
+ * instrumentation-client.ts, which owns the configuration and hands the
+ * initialised client here).
+ */
+const pending: Array<(posthog: PostHog) => void> = [];
+let client: PostHog | null = null;
+
+/** Called by instrumentation-client.ts once init() has run. */
+export function adoptAnalyticsClient(posthog: PostHog): void {
+  client = posthog;
+  for (const queued of pending.splice(0)) queued(posthog);
+}
+
+function withClient(run: (posthog: PostHog) => void): void {
+  if (!enabled()) return;
+  if (client) run(client);
+  else pending.push(run);
+}
 
 export type AnalyticsEvent =
   | "signed_in"
@@ -18,6 +43,8 @@ export type AnalyticsEvent =
   | "placeholder_claimed"
   | "event_created"
   | "event_renamed"
+  | "event_deadline_set"
+  | "event_deadline_cleared"
   | "event_archived"
   | "event_selected"
   | "evaluation_opened"
@@ -39,14 +66,14 @@ function enabled(): boolean {
 
 /** Capture only a fixed event name—never answers, identity text, codes, or IDs. */
 export function captureAnalytics(event: AnalyticsEvent): void {
-  if (enabled()) posthog.capture(event);
+  withClient((posthog) => posthog.capture(event));
 }
 
 /** Firebase UID is stable and opaque; names and emails deliberately stay out. */
 export function identifyAnalytics(uid: string): void {
-  if (enabled() && uid) posthog.identify(uid);
+  if (uid) withClient((posthog) => posthog.identify(uid));
 }
 
 export function resetAnalytics(): void {
-  if (enabled()) posthog.reset();
+  withClient((posthog) => posthog.reset());
 }

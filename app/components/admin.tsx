@@ -5,6 +5,7 @@ import { Icon } from "./icons";
 import { AddPlaceholderForm, InlineRename, positionLabel, RosterConfirmationDialog, statusChip, targetTitle } from "./evaluate";
 import { csvFilename, downloadCsv, toCsv, type CsvValue } from "../../lib/csv";
 import { isJoinCodeUsable } from "../../lib/evaluation";
+import { useModalDialog } from "./use-modal-dialog";
 import { buildGroupInviteUrl } from "../../lib/invites";
 import type {
   AdminUserRecord,
@@ -52,6 +53,7 @@ function LinkOfficerDialog({
   onLink: (targetId: string | null) => void;
 }) {
   const [choice, setChoice] = useState(user.globalTargetId ?? "");
+  const dialogRef = useModalDialog<HTMLDivElement>({ onClose: onCancel, busy });
   const taken = new Set(globalTargets
     .filter((person) => person.linkedUid && person.linkedUid !== user.uid)
     .map((person) => person.id));
@@ -60,7 +62,7 @@ function LinkOfficerDialog({
     <div className="dialog-backdrop" role="presentation" onMouseDown={(event) => {
       if (event.target === event.currentTarget && !busy) onCancel();
     }}>
-      <div className="dialog" role="dialog" aria-modal="true" aria-labelledby="link-officer-title">
+      <div ref={dialogRef} tabIndex={-1} className="dialog" role="dialog" aria-modal="true" aria-labelledby="link-officer-title">
         <div className="dialog-head">
           <div>
             <h2 id="link-officer-title">Link a club-wide person</h2>
@@ -160,7 +162,7 @@ function PeopleDirectory({
           Firebase Authentication Admin role.{errorCode ? ` (${errorCode})` : ""}
         </p>
       ) : null}
-      <div className="panel-body" style={{ borderBottom: "1px solid var(--line)" }}>
+      <div className="panel-body panel-body--rule-below">
         <label className="field">
           <span className="sr-only">Search people</span>
           <input
@@ -296,6 +298,146 @@ function lifecycleControl(state: CampaignStatus) {
   return { next: "open" as const, label: "Open evaluation", note: "Locks the roster and lets people score and submit." };
 }
 
+function deadlineMillis(value: unknown): number | null {
+  if (value == null) return null;
+  if (typeof value === "number") return Number.isFinite(value) ? value : null;
+  if (value instanceof Date) return Number.isFinite(value.getTime()) ? value.getTime() : null;
+  if (typeof value === "object" && "toMillis" in value && typeof value.toMillis === "function") {
+    return (value as { toMillis: () => number }).toMillis();
+  }
+  if (typeof value === "object" && "seconds" in value) {
+    return Number((value as { seconds: number }).seconds) * 1000;
+  }
+  const parsed = Date.parse(String(value));
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+/**
+ * The `YYYY-MM-DDTHH:mm` a datetime-local input expects.
+ *
+ * That input reads and writes the browser's own zone, so the value is built
+ * from local parts rather than the Manila string used for display. Building it
+ * from the display string would move the deadline by the offset between the
+ * two whenever an admin was not in Manila.
+ */
+function toDeadlineInput(millis: number | null): string {
+  if (millis == null) return "";
+  const date = new Date(millis);
+  if (Number.isNaN(date.getTime())) return "";
+  const pad = (part: number) => String(part).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
+    + `T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+function formatDeadline(millis: number | null): string {
+  if (millis == null) return "";
+  const date = new Date(millis);
+  return Number.isNaN(date.getTime())
+    ? ""
+    : date.toLocaleString("en-PH", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Manila" });
+}
+
+/**
+ * What the roster row says about an event's deadline.
+ *
+ * Worded without tense on purpose. Saying "closed" rather than "closes" would
+ * mean reading the clock while rendering, which the server and the browser
+ * answer differently; the date itself already tells a reader whether it has
+ * passed.
+ */
+function deadlineNote(event: EventRecord): string {
+  const millis = deadlineMillis(event.endsAt);
+  if (millis == null) return "No closing date. Each leader closes their own group.";
+  return `Closing date: ${formatDeadline(millis)}, for every group.`;
+}
+
+/**
+ * The closing time every group running this event shares.
+ *
+ * It sits with the event, not with a group, because that is what makes it one
+ * event: a chapter cannot compare groups that were given different amounts of
+ * time. A leader can still close their own group early; none can run past
+ * this. An event with no deadline set runs until each leader closes it.
+ */
+function EventDeadline({
+  event,
+  busy,
+  onSetDeadline,
+}: {
+  event: EventRecord;
+  busy: boolean;
+  onSetDeadline: (endsAt: Date | null) => void;
+}) {
+  const current = deadlineMillis(event.endsAt);
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState("");
+  const [problem, setProblem] = useState("");
+  const inputId = `event-deadline-${event.id}`;
+
+  const open = () => {
+    setDraft(toDeadlineInput(current));
+    setProblem("");
+    setEditing(true);
+  };
+
+  const submit = (submitEvent: FormEvent<HTMLFormElement>) => {
+    submitEvent.preventDefault();
+    if (!draft) {
+      setProblem("Pick a date and time, or use Remove to take the deadline off.");
+      return;
+    }
+    const picked = new Date(draft);
+    if (Number.isNaN(picked.getTime())) {
+      setProblem("That date could not be read.");
+      return;
+    }
+    // Caught here as well as on the server so the admin is told which field is
+    // wrong instead of being handed a generic rejected request.
+    if (picked.getTime() <= Date.now()) {
+      setProblem("Pick a time in the future.");
+      return;
+    }
+    onSetDeadline(picked);
+    setEditing(false);
+  };
+
+  if (!editing) {
+    return (
+      <button className="btn btn--ghost btn--sm" type="button" onClick={open} disabled={busy}>
+        <Icon name="edit" size={14} />
+        {current == null ? "Set closing date" : "Change closing date"}
+      </button>
+    );
+  }
+
+  return (
+    <form className="rename-form" onSubmit={submit}>
+      <label className="sr-only" htmlFor={inputId}>Closing date for {event.title}</label>
+      <input
+        id={inputId}
+        className="input input--compact"
+        type="datetime-local"
+        value={draft}
+        onChange={(changed) => { setDraft(changed.target.value); setProblem(""); }}
+        onKeyDown={(pressed) => { if (pressed.key === "Escape") setEditing(false); }}
+      />
+      <button className="btn btn--sm btn--primary" type="submit" disabled={busy}>Save</button>
+      {current == null ? null : (
+        <button
+          className="btn btn--sm"
+          type="button"
+          disabled={busy}
+          onClick={() => { onSetDeadline(null); setEditing(false); }}
+        >
+          Remove
+        </button>
+      )}
+      <button className="btn btn--sm btn--ghost" type="button" onClick={() => setEditing(false)}>Cancel</button>
+      {problem ? <span className="notice notice--error" role="alert">{problem}</span> : null}
+    </form>
+  );
+}
+
 export function AdminConsole({
   groups,
   joinCodes,
@@ -325,6 +467,7 @@ export function AdminConsole({
   onReorderGlobalTargets,
   onCreateEvent,
   onRenameEvent,
+  onSetEventDeadline,
   onArchiveEvent,
   onCloseEvent,
   onAddPlaceholder,
@@ -366,6 +509,7 @@ export function AdminConsole({
   onReorderGlobalTargets: (ids: readonly string[]) => void;
   onCreateEvent: (title: string) => void;
   onRenameEvent: (eventId: string, title: string) => void;
+  onSetEventDeadline: (eventId: string, endsAt: Date | null) => void;
   onArchiveEvent: (eventId: string, archived: boolean) => void;
   onCloseEvent: (eventId: string) => void;
   onAddPlaceholder: (displayName: string) => void;
@@ -599,14 +743,23 @@ export function AdminConsole({
           <div className="roster">
             {events.map((event) => (
               <div className="roster-row" key={event.id}>
-                <strong>{event.title}</strong>
+                <span className="user-cell">
+                  <strong>{event.title}</strong>
+                  <span>{deadlineNote(event)}</span>
+                </span>
                 {event.active ? null : <span className="chip">Archived</span>}
                 <span className="user-actions">
                   <InlineRename
                     label="Event name"
+                    noun="event"
                     value={event.title}
                     busy={busy}
                     onRename={(title) => onRenameEvent(event.id, title)}
+                  />
+                  <EventDeadline
+                    event={event}
+                    busy={busy}
+                    onSetDeadline={(endsAt) => onSetEventDeadline(event.id, endsAt)}
                   />
                   {/* Closing every group's evaluation at once cannot be taken
                       back, so it asks. Archiving can, so it does not. */}
@@ -634,7 +787,7 @@ export function AdminConsole({
             ))}
           </div>
         ) : null}
-        <div className="panel-body" style={{ borderTop: "1px solid var(--line)" }}>
+        <div className="panel-body panel-body--rule-above">
           <form className="inline-form" onSubmit={(event) => { event.preventDefault(); if (resultsEvent) onLoadEventResults(resultsEvent); }}>
             <label className="field">
               <span>Global officer results</span>
@@ -739,7 +892,7 @@ export function AdminConsole({
                           <Icon name="arrow-left" size={14} />
                           <span className="sr-only">Previous group</span>
                         </button>
-                        <span style={{ color: "var(--muted)", fontSize: "0.8125rem" }}>
+                        <span className="caption">
                           {page + 1} of {cohorts.length}
                         </span>
                         <button
@@ -862,7 +1015,7 @@ export function AdminConsole({
             </tbody>
           </table>
         )}
-        <div className="panel-body" style={{ borderTop: "1px solid var(--line)" }}>
+        <div className="panel-body panel-body--rule-above">
           <form className="inline-form" onSubmit={submitGroup}>
             <label className="field">
               <span>New group</span>
@@ -904,9 +1057,9 @@ export function AdminConsole({
               <span className={status.className}><span className="dot" />{status.label}</span>
             </div>
             <div className="panel-body panel-body--compact">
-              <InlineRename label="Group name" value={selectedGroup.name} busy={false} onRename={onRenameGroup} />
+              <InlineRename label="Group name" noun="group" value={selectedGroup.name} busy={false} onRename={onRenameGroup} />
             </div>
-            <div className="panel-body" style={{ borderBottom: "1px solid var(--line)" }}>
+            <div className="panel-body panel-body--rule-below">
               <form className="inline-form" onSubmit={(event) => { event.preventDefault(); if (selectedEvent) onSelectEvent(selectedEvent); }}>
                 <label className="field">
                   <span>Evaluation event</span>
@@ -982,7 +1135,7 @@ export function AdminConsole({
               <span className="chip">{targets.length || members.length}</span>
             </div>
             {!targets.length && selectedGroupId ? (
-              <div className="panel-body" style={{ borderBottom: "1px solid var(--line)" }}>
+              <div className="panel-body panel-body--rule-below">
                 {/* A group can be built before anybody signs in: the names go
                     in here, and each person claims their own when they do. */}
                 <AddPlaceholderForm busy={busy} onAdd={onAddPlaceholder} />
@@ -1253,7 +1406,7 @@ export function AdminConsole({
             <p>Add officers with any title, such as President, Ex-President, or VP for Research.</p>
           </div>
         )}
-        <div className="panel-body" style={{ borderTop: "1px solid var(--line)" }}>
+        <div className="panel-body panel-body--rule-above">
           <form className="inline-form" onSubmit={submitPerson}>
             <label className="field">
               <span>Full name</span>

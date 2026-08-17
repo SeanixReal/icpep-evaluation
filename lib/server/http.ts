@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import type { DecodedIdToken } from "firebase-admin/auth";
+import { Timestamp } from "firebase-admin/firestore";
 import { getAdminAuth } from "./admin";
+import { timestampMillis } from "./domain";
 
 export class ApiError extends Error {
   readonly status: number;
@@ -22,6 +24,21 @@ export function notFound(): never {
 
 export function conflict(): never {
   throw new ApiError(409, "Request cannot be completed.");
+}
+
+/**
+ * A moment the caller may or may not have sent.
+ *
+ * Absent, null, and empty all read as "no time given" and return null, which is
+ * what lets one field both set a deadline and take it off again. Anything else
+ * has to parse: a deadline the server silently dropped would leave an
+ * evaluation open that its admin believes is scheduled to close.
+ */
+export function optionalTimestamp(value: unknown): Timestamp | null {
+  if (value === undefined || value === null || value === "") return null;
+  const millis = timestampMillis(value);
+  if (millis == null) badRequest();
+  return Timestamp.fromMillis(millis);
 }
 
 export function requireBearerToken(request: Request): string {

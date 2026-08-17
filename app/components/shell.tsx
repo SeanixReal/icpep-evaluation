@@ -87,6 +87,25 @@ export function useFinePointer(): boolean {
   );
 }
 
+const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
+
+/**
+ * True when this device has been asked for less motion.
+ *
+ * A plain function rather than a hook, because the only thing that consults it
+ * is an imperative scroll: reading the query at the moment of the scroll is
+ * always current and costs nothing, where subscribing would re-render a sheet
+ * to change nothing it renders.
+ *
+ * It exists at all because the stylesheet cannot reach this. `scrollBy` takes
+ * its behaviour as a JavaScript option, so no amount of `!important` in a
+ * prefers-reduced-motion block will stop the strip gliding — which made the
+ * largest movement on the screen the one thing that ignored the preference.
+ */
+export function prefersReducedMotion(): boolean {
+  return typeof window !== "undefined" && window.matchMedia(REDUCED_MOTION_QUERY).matches;
+}
+
 export function Avatar({ name }: { name: string }) {
   return <span className="avatar" aria-hidden="true">{initials(name)}</span>;
 }
@@ -197,7 +216,7 @@ export function Sidebar({
             </div>
           </div>
           <div className="rail-user-actions">
-            <InlineRename label="Full name" value={displayName} busy={profileBusy} onRename={onRenameProfile} />
+            <InlineRename label="Full name" noun="your name" value={displayName} busy={profileBusy} onRename={onRenameProfile} />
           </div>
           <button className="rail-item" type="button" onClick={onSignOut}>
             <Icon name="arrow-right" size={16} />

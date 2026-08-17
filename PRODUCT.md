@@ -83,30 +83,38 @@ network.
   The browser and Firestore Rules both stop scoring at that deadline.
 - Every open eligible member evaluates every frozen target. The horizontal
   member rail is an enhancement; explicit navigation remains available.
-- The default rubric has ten supplied criteria, each an integer 1–10 score:
-  attendance; meeting presentation quality; discussion participation; respect
-  for opinions; deadlines; project execution/achievement; report writing;
-  leadership/initiative; creative approach; project knowledge/understanding.
-- A member sheet has criteria as rows and a fixed score column. Every cell is
-  explicitly initialized to 10. A wheel or accessible native select/stepper
-  accepts only 1–10. Touched provenance distinguishes an untouched default from
-  a value changed back to 10.
-- Drafts save target by target while open. Final review shows every frozen
-  target/criterion value, says all values began at 10, and requires an explicit
-  acknowledgement.
+- The default rubric has five supplied criteria, each an integer 1–5 score:
+  attendance at meetings; participation in discussions; respect for others'
+  opinions; meeting deadlines; leadership and initiative.
+- The scale is per criterion, not global. A campaign freezes its rubric when it
+  opens and keeps it, so an older campaign may still be running ten criteria at
+  1–10 while new ones use five at 1–5. Read `criterion.max`; never assume a
+  ceiling.
+- A member sheet has criteria as rows and a five-option radiogroup as the score
+  column, sized so all five criteria for a person fit one phone screen. Nothing
+  is pre-filled: a cell has no value until someone chooses one, and Next stays
+  disabled until every criterion for the current person is scored. Touched
+  provenance is still recorded per cell.
+- Drafts save while open, coalescing taps inside a short window into one write
+  and flushing on person change, submit, and page hide. There is no review
+  screen: submission is a single checkbox beside the button.
 - `POST /api/ballots/submit` verifies Firebase Auth, group/campaign eligibility,
   rubric version, complete score map, open state, and
   `reviewAcknowledged: true`; `campaignId + uid` is the immutable idempotency
   key.
 - `GET /api/campaigns/[campaignId]/results` returns aggregate target/criterion
-  metrics only. Suppress population and committee/group slices below `k=5`.
-  This means five distinct members must submit ballots; it does not mean five
-  people must appear in the roster being evaluated. Groups with fewer than five
-  eligible respondents can run and submit, but their score aggregates remain
-  hidden under the current privacy policy. A
-  separate `progress` block returns eligible/started/submitted counts
+  metrics only. Scores are visible to administrators alone: a leader receives
+  the same shape with the numbers nulled, so nothing downstream has to guess
+  whether a null means "suppressed" or "not for you".
+- Each campaign carries its own `minRespondents` threshold and one is the floor.
+  It was previously clamped up to five, which kept results hidden however many
+  people had answered; a chapter group is often smaller than five, so the
+  suppression floor now defaults to 1 and a campaign that wants a higher bar
+  sets it explicitly.
+- A separate `progress` block returns eligible/started/submitted counts
   unsuppressed, because a leader must know whether the group has finished
-  before closing; it carries no score and never names a respondent.
+  before closing; it carries no score and never names a respondent. An
+  evaluation closes itself once everyone eligible has submitted.
 
 ## Security and privacy boundaries
 

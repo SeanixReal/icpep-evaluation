@@ -3,6 +3,7 @@
 import Image from "next/image";
 import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import { Icon } from "./icons";
+import { useModalDialog } from "./use-modal-dialog";
 
 /**
  * Messenger, Instagram and similar in-app browsers can partition the storage
@@ -80,7 +81,7 @@ export function AccessView({
         <div className="access-door">
           <h1>Sign in to score your group.</h1>
           {error ? (
-            <p className="notice notice--error" role="alert" style={{ marginTop: 18 }}>
+            <p className="notice notice--error" role="alert">
               {error}
               {inApp ? (
                 <> Tap the ⋯ menu and choose &ldquo;Open in browser&rdquo;, then sign in there.</>
@@ -137,7 +138,7 @@ export function RestoringView() {
             <span>Member evaluation</span>
           </span>
         </div>
-        <p className="notice notice--info" role="status" style={{ marginTop: 22 }}>Signing you back in…</p>
+        <p className="notice notice--info" role="status">Signing you back in…</p>
       </div>
     </main>
   );
@@ -185,7 +186,7 @@ export function NameYourselfView({
         </div>
         <h1>What&apos;s your name?</h1>
         <p>This is how you appear on your group&apos;s roster and score sheets.</p>
-        {error ? <p className="notice notice--error" role="alert" style={{ marginTop: 18 }}>{error}</p> : null}
+        {error ? <p className="notice notice--error" role="alert">{error}</p> : null}
         <form
           style={{ display: "grid", gap: 14, marginTop: 22 }}
           onSubmit={(event) => {
@@ -253,19 +254,22 @@ export function JoinGroupDialog({
   const primaryActionRef = useRef<HTMLButtonElement>(null);
   const creating = mode === "create";
   const inviteReady = !creating && usingInvite;
+  const dialogRef = useModalDialog<HTMLDivElement>({
+    onClose,
+    initialFocus: inviteReady && !needsName ? primaryActionRef : firstFieldRef,
+  });
 
+  // The hook places focus once, on open. Switching between joining and creating
+  // swaps which fields are on screen, so focus follows the form that replaced it.
+  const opened = useRef(false);
   useEffect(() => {
+    if (!opened.current) {
+      opened.current = true;
+      return;
+    }
     if (inviteReady && !needsName) primaryActionRef.current?.focus();
     else firstFieldRef.current?.focus();
   }, [inviteReady, mode, needsName]);
-
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -277,7 +281,7 @@ export function JoinGroupDialog({
     <div className="dialog-backdrop" role="presentation" onMouseDown={(event) => {
       if (event.target === event.currentTarget) onClose();
     }}>
-      <div className="dialog" role="dialog" aria-modal="true" aria-labelledby="join-title">
+      <div ref={dialogRef} tabIndex={-1} className="dialog" role="dialog" aria-modal="true" aria-labelledby="join-title">
         <div className="dialog-head">
           <div>
             <h2 id="join-title">{creating ? "Create a group" : "Join a group"}</h2>
@@ -405,15 +409,7 @@ export function ShareInviteDialog({
 }) {
   const [copied, setCopied] = useState<"link" | "code" | "">("");
   const closeRef = useRef<HTMLButtonElement>(null);
-
-  useEffect(() => {
-    closeRef.current?.focus();
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  const dialogRef = useModalDialog<HTMLDivElement>({ onClose, initialFocus: closeRef });
 
   const copy = async (value: string, kind: "link" | "code") => {
     try {
@@ -428,7 +424,7 @@ export function ShareInviteDialog({
     <div className="dialog-backdrop" role="presentation" onMouseDown={(event) => {
       if (event.target === event.currentTarget) onClose();
     }}>
-      <div className="dialog" role="dialog" aria-modal="true" aria-labelledby="share-invite-title">
+      <div ref={dialogRef} tabIndex={-1} className="dialog" role="dialog" aria-modal="true" aria-labelledby="share-invite-title">
         <div className="dialog-head">
           <div>
             <h2 id="share-invite-title">{groupName} is ready</h2>
