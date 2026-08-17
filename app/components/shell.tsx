@@ -271,7 +271,6 @@ export function BottomNav({
         >
           <Icon name={tab.icon} size={20} />
           <span>{tab.label}</span>
-          <span className="bottom-nav-dot" aria-hidden="true" />
         </button>
       ))}
     </nav>

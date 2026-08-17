@@ -279,7 +279,16 @@ test("phone navigation reaches every section without the drawer", async () => {
   assert.match(shell, /active: view === "dashboard" \|\| view === "group"/);
   assert.match(shell, /aria-current=\{tab\.active \? "page" : undefined\}/);
   // The bar floats over the page, so the last panel needs room to clear it.
-  assert.match(css, /padding-block: 20px calc\(104px \+ env\(safe-area-inset-bottom\)\)/);
+  // Asserted as a relationship rather than a number: the reservation has to
+  // stay ahead of the bar's own height plus the gap it sits in, so slimming
+  // the bar is free but shrinking the reservation past it is not.
+  const reserved = Number(css.match(/padding-block: 20px calc\((\d+)px \+ env\(safe-area-inset-bottom\)\)/)?.[1]);
+  const barItem = Number(css.match(/\.bottom-nav-item \{[^}]*min-height: (\d+)px/s)?.[1]);
+  const barPad = Number(css.match(/\.bottom-nav \{[^}]*padding: (\d+)px/s)?.[1]);
+  const barBottom = Number(css.match(/bottom: calc\((\d+)px \+ env\(safe-area-inset-bottom\)\)/)?.[1]);
+  assert.ok(reserved && barItem && barPad && barBottom, "bar geometry should be readable from the stylesheet");
+  assert.ok(reserved >= barItem + barPad * 2 + barBottom,
+    `the page reserves ${reserved}px but the bar needs ${barItem + barPad * 2 + barBottom}px to clear`);
   assert.match(css, /\.bottom-nav \{ display: none; \}/);
 });
 
