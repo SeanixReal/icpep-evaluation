@@ -117,6 +117,153 @@ test("no fixture, environment, or developer-note copy ships", async () => {
   assert.doesNotMatch(source, /demo data|fixture|localhost|Live Firebase/i);
 });
 
+test("every dialog traps the keyboard it opens", async () => {
+  const source = await appSource();
+  const dialogs = source.match(/^.*role="dialog".*$/gm) ?? [];
+  assert.ok(dialogs.length >= 5, "expected the app's modal dialogs to be found");
+
+  // A dialog claiming aria-modal owes the keyboard the same contract: focus
+  // moves in, cycles inside, and returns. One shared hook, wired to every one
+  // of them, so no dialog can ship with a hand-rolled subset again.
+  for (const dialog of dialogs) {
+    assert.match(dialog, /ref=\{dialogRef\}/, `dialog is not wired to the focus trap: ${dialog.trim()}`);
+    assert.match(dialog, /tabIndex=\{-1\}/, `dialog cannot hold focus itself: ${dialog.trim()}`);
+    assert.match(dialog, /aria-labelledby=/, `dialog has no accessible name: ${dialog.trim()}`);
+  }
+
+  const hook = await readFile(new URL("app/components/use-modal-dialog.ts", templateRoot), "utf8");
+  assert.match(hook, /previouslyFocused\?\.isConnected/, "focus has to go back where it came from");
+  assert.match(hook, /event\.key === "Escape"/);
+  assert.match(hook, /event\.key !== "Tab"/);
+  assert.match(hook, /busyRef\.current/, "a dialog mid-write must not close under Escape");
+});
+
+test("a dialog taller than the phone keeps its buttons reachable", async () => {
+  // Comments explain these rules at length; assert on the declarations only.
+  const css = (await readFile(new URL("app/globals.css", templateRoot), "utf8"))
+    .replace(/\/\*[\s\S]*?\*\//g, "");
+  const backdrop = css.match(/\.dialog-backdrop \{[^}]*\}/)?.[0] ?? "";
+  const dialog = css.match(/\.dialog \{[^}]*\}/)?.[0] ?? "";
+  const body = css.match(/\.dialog-body \{[^}]*\}/)?.[0] ?? "";
+
+  // A centred grid child that outgrows the viewport overflows past the top
+  // edge unreachably. Auto margins in a scrollable flex parent do not.
+  assert.doesNotMatch(backdrop, /place-items: center/);
+  assert.match(backdrop, /overflow-y: auto/);
+  assert.match(dialog, /margin: auto/);
+  assert.match(dialog, /max-height: calc\(100dvh/);
+  assert.match(body, /overflow-y: auto/);
+  assert.match(body, /min-height: 0/, "a flex child needs this before it will scroll");
+});
+
+test("a score cannot exceed the ceiling its own criterion set", async () => {
+  const page = await readFile(new URL("app/page.tsx", templateRoot), "utf8");
+  const setScore = page.match(/const setScore = [^;]*;[\s\S]{0,300}?const safe = [^;]*;/)?.[0] ?? "";
+  assert.ok(setScore, "setScore should still clamp what it writes");
+  // Open campaigns keep the scale they froze, so the ceiling is per criterion.
+  assert.match(setScore, /criterion\.id === criterionId\)\?\.max/);
+  assert.doesNotMatch(setScore, /Math\.min\(10,/, "a hard-coded ceiling ignores the campaign's own rubric");
+});
+
+test("spacing and separation come from the system, not from call sites", async () => {
+  const css = (await readFile(new URL("app/globals.css", templateRoot), "utf8"))
+    .replace(/\/\*[\s\S]*?\*\//g, "");
+  const source = await appSource();
+
+  // One scrim behind everything that floats. The dialog and the mobile rail
+  // had drifted to 0.55 and 0.5 for no reason anyone could reconstruct.
+  assert.match(css, /--scrim:/);
+  assert.doesNotMatch(css, /background: rgba\(9, 12, 18/, "scrims should reference the token");
+
+  // Eleven call sites were writing a hairline inline. It is a named role now.
+  assert.match(css, /\.panel-body--rule-above \{ border-top: 1px solid var\(--line\); \}/);
+  assert.match(css, /\.panel-body--rule-below \{ border-bottom: 1px solid var\(--line\); \}/);
+  assert.doesNotMatch(source, /style=\{\{ border(Top|Bottom): "1px solid var\(--line\)" \}\}/);
+
+  // A notice needs air on both sides; only the lower half existed.
+  assert.match(css, /\.notice \+ \* \{ margin-top: 12px; \}/);
+  assert.match(css, /\.access-card > \* \+ \.notice \{ margin-top: 16px; \}/);
+});
+
+test("draft writes coalesce, and every exit flushes them", async () => {
+  const page = await readFile(new URL("app/page.tsx", templateRoot), "utf8");
+
+  // A tap schedules; it no longer writes on its own.
+  assert.match(page, /scheduleDraft\(nextAnswers, nextChanged\)/);
+  assert.doesNotMatch(page, /void persistDraft\(nextAnswers, nextChanged\)/);
+  assert.match(page, /DRAFT_COALESCE_MS = \d+/);
+
+  // Coalescing is only safe because nothing can strand a score on the timer:
+  // backgrounding, closing, moving to the next person, and submitting all
+  // settle what is pending first.
+  assert.match(page, /visibilitychange/);
+  assert.match(page, /pagehide/);
+  const goToTarget = page.match(/const goToTarget = [\s\S]*?\n  \};/)?.[0] ?? "";
+  assert.match(goToTarget, /flushDraft\(\)/, "changing person must settle the last score");
+  const submit = page.match(/const handleSubmit = [\s\S]*?setSubmitting\(true\)/)?.[0] ?? "";
+  assert.match(submit, /flushDraft\(\)/, "a failed submit must still leave the scores saved");
+});
+
+test("analytics loads after the page, never as part of it", async () => {
+  const instrumentation = await readFile(new URL("instrumentation-client.ts", templateRoot), "utf8");
+  const analytics = await readFile(new URL("lib/analytics.ts", templateRoot), "utf8");
+
+  // A static import puts the whole library in the first payload, on a screen
+  // whose only job is a Google button.
+  assert.doesNotMatch(instrumentation, /^import posthog from "posthog-js"/m);
+  assert.doesNotMatch(analytics, /^import posthog from "posthog-js"/m);
+  assert.match(instrumentation, /import\("posthog-js"\)/);
+  assert.match(instrumentation, /requestIdleCallback|setTimeout/);
+  // Events raised before the library lands are queued, not dropped.
+  assert.match(analytics, /pending\.splice\(0\)/);
+  assert.match(instrumentation, /adoptAnalyticsClient\(posthog\)/);
+});
+
+test("a thumb gets 44px; a cursor keeps its density", async () => {
+  const css = (await readFile(new URL("app/globals.css", templateRoot), "utf8"))
+    .replace(/\/\*[\s\S]*?\*\//g, "");
+  const coarse = css.match(/@media \(pointer: coarse\) \{[\s\S]*?\n\}/)?.[0] ?? "";
+  assert.ok(coarse, "touch sizing should key off the pointer, not a breakpoint");
+
+  // Keyed to the input device on purpose: a touchscreen laptop needs a
+  // thumb-sized target at full width, and a mouse stays precise on a phone.
+  for (const selector of [".btn--sm", ".segmented button", ".page-back", ".check-inline"]) {
+    const rule = coarse.match(new RegExp(`${selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*\\{[^}]*\\}`))?.[0] ?? "";
+    assert.ok(/min-height: 44px|padding-block: 12px/.test(rule), `${selector} needs a 44px touch target`);
+  }
+  // The dense sizing has to survive for pointer users, so the base rule stands.
+  assert.match(css, /\.btn--sm \{ min-height: 36px/);
+
+  // Five options share a row with their criterion; widening them wraps the
+  // label or pushes the fifth criterion off screen. The height is the axis a
+  // thumb misses on, and ::after carries it without moving the layout.
+  assert.doesNotMatch(coarse, /\.score-choice-option/);
+  assert.match(css, /\.score-choice-option::after \{ content: ""; position: absolute; inset: -2px -1px; \}/);
+});
+
+test("reduced motion removes travel, not feedback", async () => {
+  const css = (await readFile(new URL("app/globals.css", templateRoot), "utf8"))
+    .replace(/\/\*[\s\S]*?\*\//g, "");
+  const reduced = css.match(/@media \(prefers-reduced-motion: reduce\) \{[\s\S]*?\n\}/)?.[0] ?? "";
+  assert.ok(reduced, "the stylesheet should still answer a reduced-motion preference");
+
+  // A blanket kill takes the 120-140ms colour transitions with it, which is
+  // how a control acknowledges a tap. Those are not what anyone means by less
+  // motion, so nothing here may reach for every element at once.
+  assert.doesNotMatch(reduced, /\*\s*,|\*\s*\{/, "no wildcard selector");
+  assert.doesNotMatch(reduced, /transition-duration:\s*0?\.01ms/);
+  assert.match(reduced, /\.sheet\s*\{[^}]*animation:/, "the sheet should arrive without travelling");
+  assert.match(reduced, /\.rail\s*\{[^}]*transition: none/);
+
+  // scrollBy takes its behaviour as a JS option, so CSS cannot reach the one
+  // movement that crosses the whole screen.
+  const evaluate = await readFile(new URL("app/components/evaluate.tsx", templateRoot), "utf8");
+  assert.match(evaluate, /prefersReducedMotion\(\)/);
+  assert.match(evaluate, /behavior: glide \? "smooth" : "auto"/);
+  const shell = await readFile(new URL("app/components/shell.tsx", templateRoot), "utf8");
+  assert.match(shell, /prefers-reduced-motion: reduce/);
+});
+
 test("both themes are authored from the same token names", async () => {
   const css = await readFile(new URL("app/globals.css", templateRoot), "utf8");
   assert.match(css, /prefers-color-scheme: dark/);

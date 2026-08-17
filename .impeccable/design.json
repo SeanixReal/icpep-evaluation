@@ -1,0 +1,231 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-08-16T00:00:00.000Z",
+  "title": "Design System: ICpEP Member Evaluation",
+  "extensions": {
+    "colorMeta": {
+      "bg": {
+        "role": "neutral",
+        "displayName": "Page Grey",
+        "canonical": "#f7f8fa",
+        "dark": "#0f1115",
+        "tonalRamp": ["#0f1115", "#171a21", "#1e222b", "#2a2f3a", "#5c6675", "#99a2b2", "#e2e6ec", "#f7f8fa"]
+      },
+      "surface": {
+        "role": "neutral",
+        "displayName": "Card White",
+        "canonical": "#ffffff",
+        "dark": "#171a21",
+        "tonalRamp": ["#12151c", "#171a21", "#1e222b", "#2a2f3a", "#cdd4de", "#e2e6ec", "#f2f4f7", "#ffffff"]
+      },
+      "raised": {
+        "role": "neutral",
+        "displayName": "Sunk Grey",
+        "canonical": "#f2f4f7",
+        "dark": "#1e222b"
+      },
+      "line": {
+        "role": "neutral",
+        "displayName": "Hairline",
+        "canonical": "#e2e6ec",
+        "dark": "#2a2f3a"
+      },
+      "line-strong": {
+        "role": "neutral",
+        "displayName": "Hairline Strong",
+        "canonical": "#cdd4de",
+        "dark": "#3a414f"
+      },
+      "text": {
+        "role": "neutral",
+        "displayName": "Ink",
+        "canonical": "#12151c",
+        "dark": "#e9ecf2"
+      },
+      "muted": {
+        "role": "neutral",
+        "displayName": "Half Ink",
+        "canonical": "#5c6675",
+        "dark": "#99a2b2"
+      },
+      "accent": {
+        "role": "primary",
+        "displayName": "Signal Blue",
+        "canonical": "#1f5fd8",
+        "dark": "#6f9bf5",
+        "tonalRamp": ["#0b1f47", "#123073", "#18449f", "#1f5fd8", "#4d81e4", "#6f9bf5", "#b9cdfa", "#e8f0fe"]
+      },
+      "accent-hover": {
+        "role": "primary",
+        "displayName": "Signal Blue Pressed",
+        "canonical": "#1a4fb5",
+        "dark": "#8bafff"
+      },
+      "accent-soft": {
+        "role": "primary",
+        "displayName": "Signal Blue Wash",
+        "canonical": "#e8f0fe",
+        "dark": "#1b2740"
+      },
+      "ok": {
+        "role": "tertiary",
+        "displayName": "Running Green",
+        "canonical": "#14795a",
+        "dark": "#45c39a"
+      },
+      "warn": {
+        "role": "tertiary",
+        "displayName": "Waiting Amber",
+        "canonical": "#9a5b06",
+        "dark": "#e0a24a"
+      },
+      "stop": {
+        "role": "tertiary",
+        "displayName": "Stopped Red",
+        "canonical": "#b3303f",
+        "dark": "#f0808d"
+      }
+    },
+    "typographyMeta": {
+      "display": { "displayName": "Display", "purpose": "The group name at the head of a page. One per page." },
+      "headline": { "displayName": "Headline", "purpose": "Panel and dialog titles." },
+      "title": { "displayName": "Title", "purpose": "Row headings and criterion labels." },
+      "body": { "displayName": "Body", "purpose": "Prose and table cells, measure capped at 62ch." },
+      "label": { "displayName": "Label", "purpose": "Meta rows, captions, helper text." }
+    },
+    "shadows": [
+      {
+        "name": "lift",
+        "value": "0 16px 40px rgba(16, 24, 40, 0.16)",
+        "dark": "0 16px 40px rgba(0, 0, 0, 0.55)",
+        "purpose": "The only shadow in the product. Used by exactly three things: the mobile rail, the floating bottom bar, and a dialog."
+      }
+    ],
+    "motion": [
+      {
+        "name": "feedback",
+        "value": "120ms ease",
+        "purpose": "Background, border and colour change on any control that took a tap. Survives prefers-reduced-motion, because removing it makes the interface feel broken rather than calm."
+      },
+      {
+        "name": "arrival",
+        "value": "180ms cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "The score sheet sliding in from the direction travelled, and the mobile rail. This is the travel that prefers-reduced-motion removes."
+      },
+      {
+        "name": "reduced-motion",
+        "value": "opacity-only, 120ms ease",
+        "purpose": "Under prefers-reduced-motion the sheet arrives without travelling, the rail does not slide, and the person strip's scroll is set to behavior: auto in JavaScript, which no stylesheet can reach."
+      }
+    ],
+    "breakpoints": [
+      { "name": "mobile", "value": "900px", "purpose": "Rail goes off-canvas, bottom bar appears, tables become flex rows." },
+      { "name": "coarse-pointer", "value": "(pointer: coarse)", "purpose": "Touch sizing. Keyed off the input device, never off width." }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one action that advances the task. One per view.",
+      "html": "<button class=\"ds-btn-primary\">Submit evaluation</button>",
+      "css": ".ds-btn-primary { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 44px; padding: 0 14px; border: 1px solid var(--accent, #1f5fd8); border-radius: 8px; background: var(--accent, #1f5fd8); color: var(--accent-text, #fff); font-size: 0.875rem; font-weight: 600; cursor: pointer; transition: background 120ms ease, border-color 120ms ease, color 120ms ease; } .ds-btn-primary:hover { background: var(--accent-hover, #1a4fb5); border-color: var(--accent-hover, #1a4fb5); } .ds-btn-primary:focus-visible { outline: 2px solid var(--accent, #1f5fd8); outline-offset: 2px; } .ds-btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "The default button. Everything that is not the one advancing action.",
+      "html": "<button class=\"ds-btn\">Group controls</button>",
+      "css": ".ds-btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 44px; padding: 0 14px; border: 1px solid var(--line-strong, #cdd4de); border-radius: 8px; background: var(--surface, #fff); color: var(--text, #12151c); font-size: 0.875rem; font-weight: 600; cursor: pointer; transition: background 120ms ease, border-color 120ms ease, color 120ms ease; } .ds-btn:hover { background: var(--raised, #f2f4f7); } .ds-btn:focus-visible { outline: 2px solid var(--accent, #1f5fd8); outline-offset: 2px; }"
+    },
+    {
+      "name": "Score Picker",
+      "kind": "custom",
+      "refersTo": "score-option",
+      "description": "The signature control. Five adjacent options, 1 to 5, sized so a criterion label and its whole scale share one row on a phone.",
+      "html": "<div class=\"ds-score\" role=\"radiogroup\" aria-label=\"Attendance at meetings\"><button class=\"ds-score-option\" role=\"radio\" aria-checked=\"false\">1</button><button class=\"ds-score-option\" role=\"radio\" aria-checked=\"false\">2</button><button class=\"ds-score-option\" role=\"radio\" aria-checked=\"true\">3</button><button class=\"ds-score-option\" role=\"radio\" aria-checked=\"false\">4</button><button class=\"ds-score-option\" role=\"radio\" aria-checked=\"false\">5</button></div>",
+      "css": ".ds-score { display: flex; justify-content: flex-end; gap: 6px; } .ds-score-option { position: relative; flex: 0 0 auto; min-width: 44px; min-height: 44px; padding: 0 10px; border: 1px solid var(--line, #e2e6ec); border-radius: 10px; background: var(--surface, #fff); color: var(--muted, #5c6675); font-size: 0.9375rem; font-weight: 650; font-variant-numeric: tabular-nums; cursor: pointer; transition: background 120ms ease, border-color 120ms ease, color 120ms ease; } .ds-score-option::after { content: \"\"; position: absolute; inset: -2px -1px; } .ds-score-option:hover { border-color: var(--line-strong, #cdd4de); color: var(--text, #12151c); } .ds-score-option[aria-checked=\"true\"] { border-color: var(--accent, #1f5fd8); background: var(--accent, #1f5fd8); color: var(--accent-text, #fff); } .ds-score-option:focus-visible { outline: 2px solid var(--accent, #1f5fd8); outline-offset: 2px; }"
+    },
+    {
+      "name": "Person Strip Item",
+      "kind": "custom",
+      "refersTo": "person",
+      "description": "One person in the horizontal scroll-snapped track of people being scored. The current one is centred.",
+      "html": "<div class=\"ds-people\"><button class=\"ds-person\"><strong>Noel Bautista</strong><span>Vice President</span></button><button class=\"ds-person\" aria-current=\"true\"><strong>Maya Santos</strong><span>Chapter President</span></button><button class=\"ds-person\"><strong>Bea Ocampo</strong><span>Member</span></button></div>",
+      "css": ".ds-people { display: flex; gap: 8px; padding: 8px; overflow-x: auto; scroll-snap-type: x mandatory; } .ds-person { flex: 0 0 150px; padding: 7px 10px; border: 1px solid var(--line, #e2e6ec); border-radius: 8px; background: var(--surface, #fff); text-align: left; scroll-snap-align: center; opacity: 0.55; cursor: pointer; transition: opacity 140ms ease, border-color 140ms ease; } .ds-person strong { display: block; font-size: 0.875rem; font-weight: 650; color: var(--text, #12151c); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .ds-person span { display: block; font-size: 0.6875rem; color: var(--muted, #5c6675); } .ds-person[aria-current=\"true\"] { opacity: 1; border-color: var(--accent, #1f5fd8); } .ds-person:hover { opacity: 1; }"
+    },
+    {
+      "name": "Panel",
+      "kind": "card",
+      "refersTo": "panel",
+      "description": "The container for everything. Clips its contents so a table can run flush to the wall without a second border.",
+      "html": "<div class=\"ds-panel\"><div class=\"ds-panel-head\"><div><h2>Who is in this group</h2><p>Four people, frozen when the evaluation opened.</p></div></div><div class=\"ds-panel-body\">Content sits here.</div></div>",
+      "css": ".ds-panel { border: 1px solid var(--line, #e2e6ec); border-radius: 12px; background: var(--surface, #fff); overflow: hidden; } .ds-panel-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 14px 16px; border-bottom: 1px solid var(--line, #e2e6ec); } .ds-panel-head h2 { margin: 0; font-size: 1.0625rem; font-weight: 600; color: var(--text, #12151c); } .ds-panel-head p { margin: 3px 0 0; font-size: 0.8125rem; color: var(--muted, #5c6675); } .ds-panel-body { padding: 16px; font-size: 0.875rem; color: var(--text, #12151c); }"
+    },
+    {
+      "name": "Status Chip",
+      "kind": "chip",
+      "refersTo": "chip-open",
+      "description": "Evaluation state. Always carries the word as well as the colour.",
+      "html": "<span class=\"ds-chip ds-chip-ok\"><span class=\"ds-chip-dot\"></span>Open</span>",
+      "css": ".ds-chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 999px; font-size: 0.75rem; font-weight: 650; white-space: nowrap; } .ds-chip-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; } .ds-chip-ok { background: var(--ok-soft, #e3f5ed); color: var(--ok, #14795a); }"
+    },
+    {
+      "name": "Dialog",
+      "kind": "custom",
+      "refersTo": "dialog",
+      "description": "Fixed head, scrolling body, actions pinned above a hairline. Traps focus, closes on Escape unless a write is in flight, and returns focus to its trigger.",
+      "html": "<div class=\"ds-dialog\" role=\"dialog\" aria-modal=\"true\"><div class=\"ds-dialog-head\"><div><h2>Confirm the roster</h2><p>Opening freezes the current list.</p></div></div><div class=\"ds-dialog-body\">Four group members will be included.</div><div class=\"ds-dialog-foot\"><button class=\"ds-btn\">Go back</button><button class=\"ds-btn-primary\">Confirm and open</button></div></div>",
+      "css": ".ds-dialog { display: flex; flex-direction: column; width: min(440px, 100%); max-height: calc(100dvh - 40px); margin: auto; border: 1px solid var(--line, #e2e6ec); border-radius: 12px; background: var(--surface, #fff); box-shadow: 0 16px 40px rgba(16, 24, 40, 0.16); } .ds-dialog-head { flex: 0 0 auto; padding: 16px 16px 0; } .ds-dialog-head h2 { margin: 0; font-size: 1.0625rem; font-weight: 600; color: var(--text, #12151c); } .ds-dialog-head p { margin: 4px 0 0; font-size: 0.8125rem; color: var(--muted, #5c6675); } .ds-dialog-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 16px; font-size: 0.875rem; color: var(--text, #12151c); } .ds-dialog-foot { flex: 0 0 auto; display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 14px 16px 16px; border-top: 1px solid var(--line, #e2e6ec); }"
+    },
+    {
+      "name": "Bottom Navigation",
+      "kind": "nav",
+      "refersTo": "bottom-nav-item",
+      "description": "Mobile primary navigation. Floats inside the safe area; a dot marks the current view.",
+      "html": "<nav class=\"ds-bottom-nav\"><button class=\"ds-bottom-nav-item\" aria-current=\"page\">Groups<span class=\"ds-bottom-nav-dot\"></span></button><button class=\"ds-bottom-nav-item\">Admin<span class=\"ds-bottom-nav-dot\"></span></button><button class=\"ds-bottom-nav-item\">Menu<span class=\"ds-bottom-nav-dot\"></span></button></nav>",
+      "css": ".ds-bottom-nav { display: flex; gap: 4px; padding: 7px 6px; border: 1px solid var(--line, #e2e6ec); border-radius: 18px; background: var(--surface, #fff); box-shadow: 0 16px 40px rgba(16, 24, 40, 0.16); } .ds-bottom-nav-item { flex: 1 1 0; display: grid; justify-items: center; align-content: center; gap: 3px; min-height: 50px; padding: 5px 4px; border: 0; border-radius: 13px; background: none; color: var(--muted, #5c6675); font-size: 0.625rem; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; cursor: pointer; } .ds-bottom-nav-item:hover { background: var(--raised, #f2f4f7); } .ds-bottom-nav-item[aria-current=\"page\"] { background: var(--accent-soft, #e8f0fe); color: var(--accent, #1f5fd8); } .ds-bottom-nav-dot { width: 4px; height: 4px; border-radius: 50%; background: currentColor; opacity: 0; } .ds-bottom-nav-item[aria-current=\"page\"] .ds-bottom-nav-dot { opacity: 1; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Quiet Workspace",
+    "overview": "A tool for a job people do once a semester and want to finish: join a group, score the people in it, submit. The interface is a tool, not a presentation. It refuses the marketing shell the old build wore — navy hero, glass panels, three top-level tabs — because none of it helped anyone score a roster faster.\n\nNeutral greys carry the whole surface, one blue accent does the work of action and current-state, and nothing else is coloured except status. Surfaces are flat, separated by hairlines and spacing rather than shadows and blur. Tables are the primary content. Light and dark are equals, both authored from the same token names, with a control in the sidebar and the system preference as the default.\n\nStructurally: a persistent left rail lists the groups the member belongs to; the main column is one group at a time, or the dashboard when none is chosen. Admin is not a peer of the member's work — it is a link, shown only to accounts holding the claim.",
+    "keyCharacteristics": [
+      "One typeface, one accent, hairline separation, no decorative depth",
+      "Tables and dense rows over cards",
+      "Both themes authored, neither an afterthought",
+      "Scores are read as numbers, so numerals are tabular everywhere",
+      "Nothing identifying in a URL, a log, or a results view"
+    ],
+    "rules": [
+      { "name": "The One Blue Rule", "body": "The accent means action, current, or chosen. If a thing is none of those, it is grey. A screen with blue in four places has three too many.", "section": "colors" },
+      { "name": "The Word Beside It Rule", "body": "Status colour never travels alone. Every chip, badge, and state carries the word as well as the hue, because the person reading it may not see the hue.", "section": "colors" },
+      { "name": "The Tabular Numeral Rule", "body": "Every score, count, code, and date sets font-variant-numeric: tabular-nums. Numbers in this product are compared down a column, and proportional digits make that column lie.", "section": "typography" },
+      { "name": "The Sentence Case Rule", "body": "Labels are sentence case. Uppercase is reserved for table headers, the status chip, and the mobile nav — three places, all of them structural.", "section": "typography" },
+      { "name": "The Pointer, Not The Breakpoint Rule", "body": "Touch sizing keys off @media (pointer: coarse), never off width. A touchscreen laptop needs a thumb-sized target at 1400px and a mouse stays precise at 360px. Under a coarse pointer every control clears 44px; under a fine pointer the denser 36px sizing stands.", "section": "layout" },
+      { "name": "The One Screen Rule", "body": "All five criteria for a person fit a phone screen without scrolling. Anything that would push the fifth criterion below the fold — a taller row, a wider option, a second line of label — is wrong by definition.", "section": "layout" },
+      { "name": "The Three Floaters Rule", "body": "If a surface is not the mobile rail, the bottom bar, or a dialog, it does not have a shadow. It has a border.", "section": "elevation" }
+    ],
+    "dos": [
+      "Do author every colour in both themes from the same token name.",
+      "Do set tabular numerals on anything compared down a column.",
+      "Do key touch sizing off pointer: coarse, not off viewport width.",
+      "Do give a dialog a focus trap, an Escape, and a scrolling body with pinned actions.",
+      "Do keep the five criteria on one phone screen.",
+      "Do name the action on the button: Join group, Submit evaluation, Open evaluation.",
+      "Do write errors that name the problem and the recovery."
+    ],
+    "donts": [
+      "Don't use the accent for anything that is not action, current, or chosen.",
+      "Don't add a shadow to anything that is not the rail, the bottom bar, or a dialog.",
+      "Don't flatten transitions globally under prefers-reduced-motion. Remove travel — the sheet slide, the rail slide, the strip glide — and keep the 120ms colour feedback that tells someone their tap registered.",
+      "Don't use Inter, Arial Narrow, Roboto Condensed, or a serif as the UI voice.",
+      "Don't recolour, crop, or replace the supplied logo, and don't render the supplied campaign header image.",
+      "Don't show a score to anyone but an administrator.",
+      "Don't put identifying data in a URL, a log, or a results view.",
+      "Don't surface deployment, environment, fixture, or database labels."
+    ]
+  }
+}

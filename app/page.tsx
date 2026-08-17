@@ -16,7 +16,7 @@ import {
 } from "./components/evaluate";
 import { Icon } from "./components/icons";
 import { BottomNav, Sidebar, TopBar } from "./components/shell";
-import { effectiveCampaignStatus, toMillis } from "../lib/evaluation";
+import { DEFAULT_SCALE_TOP, effectiveCampaignStatus, toMillis } from "../lib/evaluation";
 import { captureAnalytics, identifyAnalytics, resetAnalytics } from "../lib/analytics";
 import { buildGroupInviteUrl, inviteCodeFromHash, locationWithoutInvite } from "../lib/invites";
 import {
@@ -61,6 +61,7 @@ import {
   saveCampaignDraft,
   selectGroupEvent,
   setEventActive,
+  setEventDeadline,
   setGlobalTargetActive,
   setGroupArchived,
   setGroupInviteActive,
@@ -225,6 +226,8 @@ export default function Home() {
   const [adminError, setAdminError] = useState("");
 
   const draftQueue = useRef<Promise<void>>(Promise.resolve());
+  const draftTimer = useRef<number | null>(null);
+  const draftPending = useRef<{ answers: BallotAnswers; touched: Set<string> } | null>(null);
   const openGroupToken = useRef(0);
   const inviteCodeRef = useRef(inviteCode);
   /** The invite code already followed, so it is never joined twice. */
@@ -342,8 +345,16 @@ export default function Home() {
         identifyAnalytics(user.uid);
         captureAnalytics("signed_in");
         try {
-          const admin = await isAdminClaim(user, true);
-          const [profile, myGroups, nextEvents] = await Promise.all([getCurrentMemberProfile(), listMyGroups(), listEvents()]);
+          // The claim refresh is a round-trip to Google's token service and
+          // none of these reads depend on its answer: Rules judge the token
+          // the SDK already holds, and nothing here is admin-only. Awaiting it
+          // first made every sign-in wait out a request it never needed.
+          const [admin, profile, myGroups, nextEvents] = await Promise.all([
+            isAdminClaim(user, true),
+            getCurrentMemberProfile(),
+            listMyGroups(),
+            listEvents(),
+          ]);
           // Best-effort: a dashboard is still a dashboard without the list of
           // groups somebody could join.
           void listPublicGroups().then(setPublicGroups).catch(() => setPublicGroups([]));
@@ -478,15 +489,26 @@ export default function Home() {
       // member sitting on this page while their leader moved to the next
       // event holds a membership pointing at the old campaign, and would
       // otherwise be told the evaluation is closed -- the previous one is.
-      const group = await getGroup(groupId);
+      //
+      // That authority used to be waited for before anything else could
+      // start. The cached membership almost always names the same campaign,
+      // so it is loaded in the same round-trip and kept if the group agrees.
+      // Only a group that has genuinely moved on pays for a second read.
+      const guessId = membership.campaignId;
+      const [group, nextEvents, guessed] = await Promise.all([
+        getGroup(groupId),
+        listEvents(),
+        guessId ? loadCampaignWorkspace(guessId).catch(() => null) : Promise.resolve(null),
+      ]);
       if (!current()) return;
       const campaignId = typeof group?.campaignId === "string" && group.campaignId
         ? group.campaignId
         : membership.campaignId;
-      const [workspace, nextEvents] = await Promise.all([
-        loadCampaignWorkspace(campaignId),
-        listEvents(),
-      ]);
+      // A failed guess falls through to a real load, so its error surfaces
+      // here rather than being swallowed by the speculative read above.
+      const workspace = guessed && campaignId === guessId
+        ? guessed
+        : await loadCampaignWorkspace(campaignId);
       if (!current()) return;
       if (campaignId !== membership.campaignId) {
         // Bring the cached list back in line, so the dashboard and the
@@ -940,25 +962,82 @@ export default function Home() {
     }
   }, [activeGroupId, activeMembership, campaign, criteria, targets]);
 
+  /**
+   * Filling one person's five criteria used to send five writes, each carrying
+   * the whole answers map, and a five-person group meant twenty-five round
+   * trips on campus data. The queue above kept them in order but nothing
+   * merged them, so all but the last of a quick run were already stale on
+   * arrival. Taps inside this window collapse into one write.
+   *
+   * Short enough that a deliberate tapper still saves on every choice, and
+   * every exit flushes, so no score waits on the timer to be kept.
+   */
+  const DRAFT_COALESCE_MS = 600;
+
+  const flushDraft = useCallback(() => {
+    if (draftTimer.current !== null) {
+      window.clearTimeout(draftTimer.current);
+      draftTimer.current = null;
+    }
+    const latest = draftPending.current;
+    draftPending.current = null;
+    if (latest) void persistDraft(latest.answers, latest.touched);
+  }, [persistDraft]);
+
+  const scheduleDraft = useCallback((nextAnswers: BallotAnswers, touched: Set<string>) => {
+    draftPending.current = { answers: nextAnswers, touched };
+    // Not saved yet, and the pill should not claim otherwise.
+    setSaveState("saving");
+    if (draftTimer.current !== null) window.clearTimeout(draftTimer.current);
+    draftTimer.current = window.setTimeout(() => {
+      draftTimer.current = null;
+      const latest = draftPending.current;
+      draftPending.current = null;
+      if (latest) void persistDraft(latest.answers, latest.touched);
+    }, DRAFT_COALESCE_MS);
+  }, [persistDraft]);
+
+  // Backgrounding the tab, locking the phone, or following a link all end the
+  // page without warning. Whatever is still waiting on the timer goes now.
+  useEffect(() => {
+    const onHidden = () => { if (document.visibilityState === "hidden") flushDraft(); };
+    document.addEventListener("visibilitychange", onHidden);
+    window.addEventListener("pagehide", flushDraft);
+    return () => {
+      document.removeEventListener("visibilitychange", onHidden);
+      window.removeEventListener("pagehide", flushDraft);
+    };
+  }, [flushDraft]);
+
   const setScore = (targetId: string, criterionId: string, score: number) => {
-    const safe = Math.max(1, Math.min(10, Math.round(score)));
+    // The ceiling belongs to the criterion, not to this file. An open campaign
+    // keeps whatever scale it froze, so a hard-coded 10 here would quietly let
+    // a stale client write a score its own rubric cannot represent.
+    const top = criteria.find((criterion) => criterion.id === criterionId)?.max ?? DEFAULT_SCALE_TOP;
+    const safe = Math.max(1, Math.min(top, Math.round(score)));
     const nextAnswers = cloneAnswers(answers);
     nextAnswers[targetId] = { ...(nextAnswers[targetId] ?? {}), [criterionId]: safe };
     const nextChanged = new Set(changed);
     nextChanged.add(scoreKey(targetId, criterionId));
     setAnswers(nextAnswers);
     setChanged(nextChanged);
-    void persistDraft(nextAnswers, nextChanged);
+    scheduleDraft(nextAnswers, nextChanged);
   };
 
   const goToTarget = (index: number) => {
     const clamped = Math.max(0, Math.min(targets.length - 1, index));
+    // Leaving this person settles what was scored on them, so the save state
+    // is truthful before the next sheet slides in.
+    flushDraft();
     setSlideFrom(clamped > activeIndex ? 12 : -12);
     setActiveIndex(clamped);
   };
 
   const handleSubmit = async () => {
     if (!acknowledged || !activeMembership || !activeGroupId || !campaign) return;
+    // The ballot carries every answer itself, but a submit can fail; flushing
+    // first means the draft still holds the scores if it does.
+    flushDraft();
     setSubmitError("");
     setSubmitting(true);
     try {
@@ -1193,6 +1272,12 @@ export default function Home() {
                 // the route carries the new one to them as well.
                 await renameEvent(eventId, title);
                 captureAnalytics("event_renamed");
+              })}
+              onSetEventDeadline={(eventId, endsAt) => void adminAction(async () => {
+                // Every group running this event copied the deadline, so the
+                // route carries the new one to all of them at once.
+                await setEventDeadline(eventId, endsAt);
+                captureAnalytics(endsAt ? "event_deadline_set" : "event_deadline_cleared");
               })}
               onArchiveEvent={(eventId, archived) => void adminAction(async () => {
                 await setEventActive(eventId, !archived);

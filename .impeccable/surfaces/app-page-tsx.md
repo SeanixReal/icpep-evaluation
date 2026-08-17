@@ -12,11 +12,12 @@ related_targets: ["app/globals.css","app/components/evaluate.tsx"]
   to; group leaders run their own group's evaluation; admins cover every group
   and the club-wide roster.
 - **Primary task:** open a group, work through the roster person by person on a
-  ten-row 1–10 sheet, review, submit one confidential ballot.
-- **Content:** the ten supplied criteria; shareable client-fragment invite links
-  with manual group-code fallback; roster and frozen
-  campaign targets; club-wide officers. No fixture, environment, or developer
-  labels ship.
+  five-row 1–5 sheet that fits one phone screen, submit one confidential ballot
+  behind a single checkbox.
+- **Content:** the five supplied criteria; shareable client-fragment invite links
+  with manual group-code fallback; public groups joinable without a code; roster
+  including unclaimed placeholder names; frozen campaign targets; club-wide
+  officers. No fixture, environment, or developer labels ship.
 - **Chosen direction:** the category standard played straight, at Linear/Vercel
   craft level. Persistent sidebar of the member's groups, one group in the main
   column, admin as a claim-gated sidebar entry rather than a tab. Signed-out

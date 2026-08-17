@@ -36,6 +36,24 @@ export const sampleMembers: CommitteeMemberWithId[] = [
   { uid: "demo-4", displayName: "Divina Lim", position: "member", active: true, joinedAt: null, joinedByCodeId: "DEMO-CODE" },
 ];
 
+/**
+ * Enough waiting names to outgrow a phone, which is the point: a claim dialog
+ * this long is where a centred modal used to push its own buttons off-screen.
+ */
+export const samplePlaceholders: CommitteeMemberWithId[] = [
+  "Bea Ocampo", "Carlo Mendoza", "Divina Lim", "Elias Navarro", "Fatima Reyes",
+  "Gabriel Uy", "Hannah Villanueva", "Ignacio del Rosario", "Josefina Aquino",
+  "Kevin Tolentino", "Liza Marquez", "Manuel Fernandez",
+].map((displayName, index) => ({
+  uid: `placeholder-${index}`,
+  displayName,
+  position: "member" as const,
+  active: true,
+  joinedAt: null,
+  joinedByCodeId: "DEMO-CODE",
+  placeholder: true,
+}));
+
 export const sampleTargets: CampaignTarget[] = [
   { id: "t-pres", displayName: "Maya Santos", role: "president", order: 0, active: true, metadata: { positionTitle: "Chapter President" } },
   { id: "t-exec", displayName: "Noel Bautista", role: "execom", order: 1, active: true, metadata: { positionTitle: "Vice President" } },
@@ -90,7 +108,9 @@ export const sampleMemberships: GroupMembershipWithId[] = [
 ];
 
 export const sampleEvents: EventRecord[] = [
-  { id: "evt-ga-2026", title: "General Assembly 2026", active: true },
+  // One event carries the club-wide deadline and one does not, so the events
+  // panel shows both states it can be in.
+  { id: "evt-ga-2026", title: "General Assembly 2026", active: true, endsAt: new Date("2026-12-31T15:59:00Z") },
   { id: "evt-midyear", title: "Midyear Planning Session", active: true },
   { id: "evt-anniversary", title: "Founding Anniversary 2025", active: true },
 ];

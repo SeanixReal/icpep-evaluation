@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Icon } from "./icons";
-import { initials } from "./shell";
+import { initials, prefersReducedMotion } from "./shell";
+import { useModalDialog } from "./use-modal-dialog";
 import type {
   BallotAnswers,
   CampaignStatus,
@@ -161,7 +162,7 @@ export function RosterPanel({
         <span className="chip">{members.length} {members.length === 1 ? "person" : "people"}</span>
       </div>
       {manageable && onAddPlaceholder ? (
-        <div className="panel-body" style={{ borderBottom: "1px solid var(--line)" }}>
+        <div className="panel-body panel-body--rule-below">
           <AddPlaceholderForm busy={busy} onAdd={onAddPlaceholder} />
         </div>
       ) : null}
@@ -247,19 +248,13 @@ export function ClaimNameDialog({
   onClaim: (memberId: string) => void;
   onDecline: () => void;
 }) {
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !busy) onDecline();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [busy, onDecline]);
+  const dialogRef = useModalDialog<HTMLDivElement>({ onClose: onDecline, busy });
 
   return (
     <div className="dialog-backdrop" role="presentation" onMouseDown={(event) => {
       if (event.target === event.currentTarget && !busy) onDecline();
     }}>
-      <div className="dialog" role="dialog" aria-modal="true" aria-labelledby="claim-name-title" aria-describedby="claim-name-description">
+      <div ref={dialogRef} tabIndex={-1} className="dialog" role="dialog" aria-modal="true" aria-labelledby="claim-name-title" aria-describedby="claim-name-description">
         <div className="dialog-head">
           <div>
             <h2 id="claim-name-title">Which one are you?</h2>
@@ -290,11 +285,11 @@ export function ClaimNameDialog({
             ))}
           </div>
         </div>
-        <div className="dialog-foot" style={{ justifyContent: "space-between", alignItems: "center" }}>
+        <div className="dialog-foot dialog-foot--split">
           {/* Declining is not a dead end: they joined with the code, so they
               are already in the group under their own name. Saying so stops
               it reading as the only way in. */}
-          <span style={{ color: "var(--muted)", fontSize: "0.75rem" }}>
+          <span className="caption--sm">
             You have already joined as yourself.
           </span>
           <button className="btn" type="button" disabled={busy} onClick={onDecline}>
@@ -431,27 +426,17 @@ export function RosterConfirmationDialog({
   const confirmationRef = useRef<HTMLInputElement>(null);
   const memberCount = memberIds.length;
   const empty = memberCount === 0;
-
-  useEffect(() => {
-    confirmationRef.current?.focus();
-  }, []);
-
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !busy) {
-        event.preventDefault();
-        onCancel();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [busy, onCancel]);
+  const dialogRef = useModalDialog<HTMLDivElement>({
+    onClose: onCancel,
+    busy,
+    initialFocus: confirmationRef,
+  });
 
   return (
     <div className="dialog-backdrop" role="presentation" onMouseDown={(event) => {
       if (event.target === event.currentTarget && !busy) onCancel();
     }}>
-      <div className="dialog" role="dialog" aria-modal="true" aria-labelledby="roster-confirm-title" aria-describedby="roster-confirm-description">
+      <div ref={dialogRef} tabIndex={-1} className="dialog" role="dialog" aria-modal="true" aria-labelledby="roster-confirm-title" aria-describedby="roster-confirm-description">
         <div className="dialog-head">
           <div>
             <h2 id="roster-confirm-title">Confirm the roster</h2>
@@ -573,7 +558,7 @@ export function LeaderPanel({
         </div>
       </div>
       {joinCode ? (
-        <div className="panel-body" style={{ borderBottom: "1px solid var(--line)" }}>
+        <div className="panel-body panel-body--rule-below">
           <div className="code-row">
             <code className="code">{joinCode}</code>
             <button className="btn btn--primary" type="button" onClick={onCopyInvite} disabled={!joinCodeActive}>
@@ -612,7 +597,7 @@ export function LeaderPanel({
                 Private
               </button>
             </span>
-            <span style={{ color: "var(--muted)", fontSize: "0.8125rem" }}>
+            <span className="caption">
               {joined} {joined === 1 ? "person has" : "people have"} joined
             </span>
           </div>
@@ -623,7 +608,7 @@ export function LeaderPanel({
           ) : null}
         </div>
       ) : null}
-      <div className="panel-body" style={{ borderBottom: "1px solid var(--line)" }}>
+      <div className="panel-body panel-body--rule-below">
         <form className="inline-form" onSubmit={(event) => {
           event.preventDefault();
           const eventId = selectedEvent || currentEventId;
@@ -782,7 +767,10 @@ export function ScoreSheet({
       const box = strip.getBoundingClientRect();
       const item = current.getBoundingClientRect();
       const delta = (item.left + item.width / 2) - (box.left + box.width / 2);
-      strip.scrollBy({ left: delta, behavior: settled.current ? "smooth" : "auto" });
+      // The centring itself is not optional -- the person being scored has to
+      // be on screen -- so reduced motion takes the glide, not the result.
+      const glide = settled.current && !prefersReducedMotion();
+      strip.scrollBy({ left: delta, behavior: glide ? "smooth" : "auto" });
       settled.current = true;
     });
     return () => cancelAnimationFrame(frame);
@@ -891,13 +879,13 @@ export function ScoreSheet({
           earlier, and asked them to read it again. The tick is the pause
           before something that cannot be undone. */}
       {remainingHere > 0 ? (
-        <div className="panel-body" style={{ borderTop: "1px solid var(--line)" }}>
+        <div className="panel-body panel-body--rule-above">
           <p className="notice notice--info" role="status">
             {remainingHere} {remainingHere === 1 ? "criterion" : "criteria"} left for {target.displayName}.
           </p>
         </div>
       ) : last ? (
-        <div className="panel-body" style={{ borderTop: "1px solid var(--line)" }}>
+        <div className="panel-body panel-body--rule-above">
           {unanswered > 0 ? (
             <p className="notice notice--info" role="status" style={{ marginBottom: 10 }}>
               {unanswered} {unanswered === 1 ? "score is" : "scores are"} still empty, on other
@@ -1055,6 +1043,12 @@ function participationChip(entry: MemberEvaluationHistoryEntry): { label: string
   if (entry.participation === "submitted") return { label: "Answered", className: "chip chip--ok" };
   if (entry.participation === "in-progress") return { label: "In progress", className: "chip chip--warn" };
   if (entry.status === "open") return { label: "Waiting for you", className: "chip chip--accent" };
+  // Nobody could have answered an event that has not opened. Marking it "not
+  // answered" contradicts the row's own note and reads as a mark against
+  // somebody who has not been given anything to do yet.
+  if (entry.status === "draft" || entry.status === "scheduled") {
+    return { label: "Not open yet", className: "chip" };
+  }
   return { label: "Not answered", className: "chip" };
 }
 
@@ -1071,9 +1065,13 @@ function participationNote(entry: MemberEvaluationHistoryEntry): string {
 }
 
 /**
- * Every event this group has run and what this member did about each one. A
- * group is reused across events, so without this list a member's own past
- * disappears the moment the leader selects the next event.
+ * The events that ran while this member was in the group, and what they did
+ * about each one. A group is reused across events, so without this list a
+ * member's own past disappears the moment the leader selects the next event.
+ *
+ * The list stops where their membership starts. Rows for evaluations that
+ * closed before they joined are somebody else's record, and counting them
+ * unanswered here is an accusation the member could never have answered.
  */
 export function EvaluationHistoryPanel({
   entries,
@@ -1090,7 +1088,7 @@ export function EvaluationHistoryPanel({
       <div className="panel-head">
         <div>
           <h2>Your evaluations</h2>
-          <p>Events this group has run, and what you sent for each.</p>
+          <p>Events since you joined, and what you sent for each.</p>
         </div>
         <span className="chip">{answered} answered</span>
       </div>

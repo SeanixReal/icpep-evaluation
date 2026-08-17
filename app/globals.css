@@ -24,6 +24,10 @@
   --stop-soft: #fdeaec;
   --shadow: 0 8px 24px rgba(16, 24, 40, 0.08);
   --shadow-lift: 0 16px 40px rgba(16, 24, 40, 0.16);
+  /* What sits behind anything that floats. One value, because a dialog and the
+     mobile rail are the same gesture — the page stepping back — and they were
+     drifting apart at 0.55 and 0.5 for no reason anyone could reconstruct. */
+  --scrim: rgba(9, 12, 18, 0.55);
   /* Frosted surfaces. Kept as their own tokens because they are translucent
      over whatever sits behind them, which no solid --surface value can be. */
   --glass-fill: rgba(255, 255, 255, 0.55);
@@ -200,6 +204,18 @@ p { margin: 0; }
 }
 .panel-head p { margin-top: 3px; color: var(--muted); font-size: 0.8125rem; }
 .panel-body { padding: 16px; }
+/* A panel that stacks several sections needs a hairline between them, and
+   eleven call sites were writing `1px solid var(--line)` inline to get one.
+   Which edge carries it cannot be inferred from sibling order, because the
+   sections around it are conditionally rendered — so it is named. */
+.panel-body--rule-above { border-top: 1px solid var(--line); }
+.panel-body--rule-below { border-bottom: 1px solid var(--line); }
+
+/* The supporting register, named once. Three places were spelling out the
+   muted colour and a small size inline, which is the `label` role the type
+   scale already owns. */
+.caption { color: var(--muted); font-size: 0.8125rem; }
+.caption--sm { color: var(--muted); font-size: 0.75rem; }
 .panel-body > p { color: var(--muted); font-size: 0.875rem; }
 
 .btn {
@@ -248,6 +264,13 @@ p { margin: 0; }
 /* The unlisted walkthrough, which must never be mistaken for real results. */
 .notice--warn-demo { border-color: var(--warn); background: var(--warn-soft); color: var(--warn); margin-bottom: 16px; }
 .notice + * { margin-top: 12px; }
+/* The missing half of the pair above. A notice that follows content needs air
+   over it too, and the sign-in screens were each writing their own -- 18px and
+   22px, neither on the 4/8/12/16/24 scale. Scoped to these two block-flow
+   containers so it can never compound with the gap of a grid like
+   `.dialog-body`. */
+.access-door > * + .notice,
+.access-card > * + .notice { margin-top: 16px; }
 
 .invite-ready {
   display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px;
@@ -433,17 +456,38 @@ p { margin: 0; }
 /* ---------- dialog ---------- */
 
 .dialog-backdrop {
-  position: fixed; inset: 0; z-index: 50; display: grid; place-items: center;
-  padding: 20px; background: rgba(9, 12, 18, 0.55);
+  position: fixed; inset: 0; z-index: 50;
+  /* Flex with auto margins rather than place-items: center. A centred grid
+     child that outgrows the viewport overflows past the top edge with no way
+     to scroll back up to it; auto margins centre the same way but keep both
+     edges reachable. */
+  display: flex; justify-content: center;
+  padding: 20px; overflow-y: auto; overscroll-behavior: contain;
+  background: var(--scrim);
 }
 .dialog {
-  width: min(440px, 100%); border: 1px solid var(--line); border-radius: 12px;
+  width: min(440px, 100%); margin: auto;
+  border: 1px solid var(--line); border-radius: 12px;
   background: var(--surface); box-shadow: var(--shadow-lift);
+  /* A claim dialog listing fifteen waiting names is taller than a phone. Cap
+     it and scroll the list, so the buttons that answer it never leave. */
+  display: flex; flex-direction: column; max-height: calc(100dvh - 40px);
 }
-.dialog-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 16px 16px 0; }
+.dialog-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 16px 16px 0; flex: 0 0 auto; }
 .dialog-head p { margin-top: 4px; color: var(--muted); font-size: 0.8125rem; }
-.dialog-body { display: grid; gap: 14px; padding: 16px; }
-.dialog-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 0 16px 16px; }
+.dialog-body { display: grid; gap: 14px; padding: 16px; flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+/* The actions are pinned while the body scrolls under them, so they need an
+   edge of their own — without one the list appears to run into the buttons. */
+.dialog-foot {
+  display: flex; align-items: center; justify-content: flex-end; gap: 8px;
+  flex: 0 0 auto; padding: 14px 16px 16px; border-top: 1px solid var(--line);
+}
+/* An explanation on the left, the action it qualifies on the right. */
+.dialog-foot--split { justify-content: space-between; }
+/* Dialogs that submit wrap their body and actions in a form, which then sits
+   between the dialog and the part that is supposed to scroll. It has to carry
+   the column through, or a long form overflows the cap instead of scrolling. */
+.dialog > form { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
 
 
 .check { display: flex; gap: 10px; align-items: flex-start; padding: 13px; border: 1px solid var(--line); border-radius: 9px; background: var(--raised); }
@@ -539,7 +583,14 @@ p { margin: 0; }
     box-shadow: var(--shadow-lift);
   }
   .rail[data-open="true"] { transform: none; }
-  .rail-scrim { position: fixed; inset: 0; z-index: 35; background: rgba(9, 12, 18, 0.5); }
+  .rail-scrim { position: fixed; inset: 0; z-index: 35; background: var(--scrim); }
+  /* A sentence squeezed alongside a button wraps to two cramped lines on a
+     phone. Give the explanation its own row and keep the action on the right. */
+  .dialog-foot { flex-wrap: wrap; }
+  .dialog-foot > span { flex: 1 1 100%; }
+  /* Once the explanation owns its own row there is nothing left to space
+     apart, so the action returns to the edge every other dialog puts it on. */
+  .dialog-foot--split { justify-content: flex-end; }
   /* The floating bar overlaps the page, so the last panel needs room to clear
      it — including the home indicator on phones that report a safe area.
      viewport-fit=cover extends the page under the notch as well, so the side
@@ -652,10 +703,41 @@ p { margin: 0; }
   .sheet-foot { padding: 10px 12px; }
 }
 
+/* How big a control needs to be is a question about the hand on the device,
+   not about how wide the window is. A laptop with a touchscreen needs a
+   thumb-sized target at 1400px; a mouse stays precise at 360px. So these
+   follow the pointer rather than a breakpoint, and anyone driving this with a
+   cursor keeps the denser sizing above.
+
+   The score options are deliberately absent: five of them share a row with the
+   criterion they belong to, and widening them past 31px either wraps the label
+   to three lines or pushes the fifth criterion off the screen. They already
+   carry a 44px-tall hit area through .score-choice-option::after, which is the
+   axis a thumb actually misses on. */
+@media (pointer: coarse) {
+  .btn--sm { min-height: 44px; padding: 0 14px; }
+  .segmented button { min-height: 44px; }
+  /* Padding grows what a thumb may hit; the negative margin gives back the
+     space it took, so nothing above or below this moves. */
+  /* min-height rather than padding arithmetic alone: the line box here is
+     19.5px, so padding on its own lands at 43.5 and any type change moves it. */
+  .page-back { min-height: 44px; padding-block: 12px; margin-top: -12px; margin-bottom: -2px; }
+  .check-inline { padding-block: 12px; margin-block: -12px; }
+}
+
+/* Reduced motion asks for less travel, not less feedback.
+   This used to be a blanket `* { transition-duration: 0.01ms !important }`,
+   which flattened the 120-140ms colour and border transitions above -- the way
+   a button says it took your tap, the way a score option says it is the chosen
+   one. Removing those does not calm the interface, it makes it feel broken.
+   So only the three things that actually move across the field of view are
+   named here. The third of them, the person strip's glide, is a JavaScript
+   scroll option that no stylesheet can reach; prefersReducedMotion() in
+   shell.tsx handles that one. */
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
-    transition-duration: 0.01ms !important;
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-  }
+  /* Still announces itself as new content; no longer travels to get here. */
+  .sheet { animation: sheet-arrive 120ms ease; }
+  @keyframes sheet-arrive { from { opacity: 0.4; } to { opacity: 1; } }
+  /* The menu arrives rather than sweeping in across the whole screen. */
+  .rail { transition: none; }
 }
