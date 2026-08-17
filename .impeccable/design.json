@@ -9,14 +9,32 @@
         "displayName": "Page Grey",
         "canonical": "#f7f8fa",
         "dark": "#0f1115",
-        "tonalRamp": ["#0f1115", "#171a21", "#1e222b", "#2a2f3a", "#5c6675", "#99a2b2", "#e2e6ec", "#f7f8fa"]
+        "tonalRamp": [
+          "#0f1115",
+          "#171a21",
+          "#1e222b",
+          "#2a2f3a",
+          "#5c6675",
+          "#99a2b2",
+          "#e2e6ec",
+          "#f7f8fa"
+        ]
       },
       "surface": {
         "role": "neutral",
         "displayName": "Card White",
         "canonical": "#ffffff",
         "dark": "#171a21",
-        "tonalRamp": ["#12151c", "#171a21", "#1e222b", "#2a2f3a", "#cdd4de", "#e2e6ec", "#f2f4f7", "#ffffff"]
+        "tonalRamp": [
+          "#12151c",
+          "#171a21",
+          "#1e222b",
+          "#2a2f3a",
+          "#cdd4de",
+          "#e2e6ec",
+          "#f2f4f7",
+          "#ffffff"
+        ]
       },
       "raised": {
         "role": "neutral",
@@ -53,7 +71,16 @@
         "displayName": "Signal Blue",
         "canonical": "#1f5fd8",
         "dark": "#6f9bf5",
-        "tonalRamp": ["#0b1f47", "#123073", "#18449f", "#1f5fd8", "#4d81e4", "#6f9bf5", "#b9cdfa", "#e8f0fe"]
+        "tonalRamp": [
+          "#0b1f47",
+          "#123073",
+          "#18449f",
+          "#1f5fd8",
+          "#4d81e4",
+          "#6f9bf5",
+          "#b9cdfa",
+          "#e8f0fe"
+        ]
       },
       "accent-hover": {
         "role": "primary",
@@ -87,11 +114,42 @@
       }
     },
     "typographyMeta": {
-      "display": { "displayName": "Display", "purpose": "The group name at the head of a page. One per page." },
-      "headline": { "displayName": "Headline", "purpose": "Panel and dialog titles." },
-      "title": { "displayName": "Title", "purpose": "Row headings and criterion labels." },
-      "body": { "displayName": "Body", "purpose": "Prose and table cells, measure capped at 62ch." },
-      "label": { "displayName": "Label", "purpose": "Meta rows, captions, helper text." }
+      "display": {
+        "displayName": "Display",
+        "purpose": "The group name at the head of a page. One per page. Steps to 1.1875rem on a phone."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Panel and dialog titles."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Row headings and criterion labels."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Prose and table cells, measure capped at 62ch."
+      },
+      "secondary": {
+        "displayName": "Secondary",
+        "purpose": "Buttons, table cells, roster names."
+      },
+      "caption": {
+        "displayName": "Caption",
+        "purpose": "The workhorse: supporting text, small buttons, notices, meta rows. More of this interface is set at 13px than any other size."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Helper text under a field, chips, counts."
+      },
+      "micro": {
+        "displayName": "Micro",
+        "purpose": "Rail section headings and the subtitle in the person strip. Uppercase."
+      },
+      "nano": {
+        "displayName": "Nano",
+        "purpose": "The mobile bottom bar only. Uppercase."
+      }
     },
     "shadows": [
       {
@@ -119,8 +177,16 @@
       }
     ],
     "breakpoints": [
-      { "name": "mobile", "value": "900px", "purpose": "Rail goes off-canvas, bottom bar appears, tables become flex rows." },
-      { "name": "coarse-pointer", "value": "(pointer: coarse)", "purpose": "Touch sizing. Keyed off the input device, never off width." }
+      {
+        "name": "mobile",
+        "value": "900px",
+        "purpose": "Rail goes off-canvas, bottom bar appears, tables become flex rows."
+      },
+      {
+        "name": "coarse-pointer",
+        "value": "(pointer: coarse)",
+        "purpose": "Touch sizing. Keyed off the input device, never off width."
+      }
     ]
   },
   "components": [
@@ -200,13 +266,51 @@
       "Nothing identifying in a URL, a log, or a results view"
     ],
     "rules": [
-      { "name": "The One Blue Rule", "body": "The accent means action, current, or chosen. If a thing is none of those, it is grey. A screen with blue in four places has three too many.", "section": "colors" },
-      { "name": "The Word Beside It Rule", "body": "Status colour never travels alone. Every chip, badge, and state carries the word as well as the hue, because the person reading it may not see the hue.", "section": "colors" },
-      { "name": "The Tabular Numeral Rule", "body": "Every score, count, code, and date sets font-variant-numeric: tabular-nums. Numbers in this product are compared down a column, and proportional digits make that column lie.", "section": "typography" },
-      { "name": "The Sentence Case Rule", "body": "Labels are sentence case. Uppercase is reserved for table headers, the status chip, and the mobile nav — three places, all of them structural.", "section": "typography" },
-      { "name": "The Pointer, Not The Breakpoint Rule", "body": "Touch sizing keys off @media (pointer: coarse), never off width. A touchscreen laptop needs a thumb-sized target at 1400px and a mouse stays precise at 360px. Under a coarse pointer every control clears 44px; under a fine pointer the denser 36px sizing stands.", "section": "layout" },
-      { "name": "The One Screen Rule", "body": "All five criteria for a person fit a phone screen without scrolling. Anything that would push the fifth criterion below the fold — a taller row, a wider option, a second line of label — is wrong by definition.", "section": "layout" },
-      { "name": "The Three Floaters Rule", "body": "If a surface is not the mobile rail, the bottom bar, or a dialog, it does not have a shadow. It has a border.", "section": "elevation" }
+      {
+        "name": "The One Blue Rule",
+        "body": "The accent means action, current, or chosen. If a thing is none of those, it is grey. A screen with blue in four places has three too many.",
+        "section": "colors"
+      },
+      {
+        "name": "The Word Beside It Rule",
+        "body": "Status colour never travels alone. Every chip, badge, and state carries the word as well as the hue, because the person reading it may not see the hue.",
+        "section": "colors"
+      },
+      {
+        "name": "The Tabular Numeral Rule",
+        "body": "Every score, count, code, and date sets font-variant-numeric: tabular-nums. Numbers in this product are compared down a column, and proportional digits make that column lie.",
+        "section": "typography"
+      },
+      {
+        "name": "The Sentence Case Rule",
+        "body": "Labels are sentence case. Uppercase is reserved for table headers, the status chip, and the mobile nav — three places, all of them structural.",
+        "section": "typography"
+      },
+      {
+        "name": "The Pointer, Not The Breakpoint Rule",
+        "body": "Touch sizing keys off @media (pointer: coarse), never off width. A touchscreen laptop needs a thumb-sized target at 1400px and a mouse stays precise at 360px. Under a coarse pointer every control clears 44px; under a fine pointer the denser 36px sizing stands.",
+        "section": "layout"
+      },
+      {
+        "name": "The One Screen Rule",
+        "body": "All five criteria for a person fit a phone screen without scrolling. Anything that would push the fifth criterion below the fold — a taller row, a wider option, a second line of label — is wrong by definition.",
+        "section": "layout"
+      },
+      {
+        "name": "The Three Floaters Rule",
+        "body": "If a surface is not the mobile rail, the bottom bar, or a dialog, it does not have a shadow. It has a border.",
+        "section": "elevation"
+      },
+      {
+        "name": "The Nested Corner Rule",
+        "body": "A shape inside another shape takes a smaller radius than its container, by roughly the padding between them: 13px nav items inside the 18px bar, 9px and 10px controls inside 12px panels. Matching the container's radius makes the inner shape look loose; a square one makes it look stuck on.",
+        "section": "shapes"
+      },
+      {
+        "name": "The Shrinking Heading Rule",
+        "body": "Headings step down on a phone and nothing else does: the page title goes 1.5rem to 1.1875rem, the score sheet's heading 1.125rem to 1rem. Body, caption and label sizes hold at every width.",
+        "section": "typography"
+      }
     ],
     "dos": [
       "Do author every colour in both themes from the same token name.",

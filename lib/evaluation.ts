@@ -342,14 +342,14 @@ export const DEFAULT_RUBRIC_CRITERIA: RubricCriterion[] = [
 
 
 /**
- * The score every cell starts on before anyone touches it.
+ * The score a pre-filled cell would start on.
  *
- * Ten again. Starting at the top of the scale once made the picker read as a
- * number box, because there was nothing to the right of the starting value
- * for the swipe to move into. The scale wraps now -- past ten it comes back
- * around to one -- so the top of the range has numbers on both sides of it
- * like every other value, and the default can be what the rubric means by
- * "no complaint".
+ * Nothing is pre-filled any more: a cell has no value until someone picks one,
+ * which is why `NO_DEFAULT_SCORE_POLICY` is what new drafts record. This
+ * survives for the drafts written before that changed, whose stored policy
+ * names the value they were seeded with, and for the wrap-around swipe picker
+ * this comment used to describe -- both gone from the UI, neither gone from
+ * the data.
  */
 export const DEFAULT_SCORE = DEFAULT_SCALE_TOP;
 

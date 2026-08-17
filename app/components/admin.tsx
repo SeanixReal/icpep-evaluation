@@ -751,6 +751,7 @@ export function AdminConsole({
                 <span className="user-actions">
                   <InlineRename
                     label="Event name"
+                    noun="event"
                     value={event.title}
                     busy={busy}
                     onRename={(title) => onRenameEvent(event.id, title)}
@@ -1056,7 +1057,7 @@ export function AdminConsole({
               <span className={status.className}><span className="dot" />{status.label}</span>
             </div>
             <div className="panel-body panel-body--compact">
-              <InlineRename label="Group name" value={selectedGroup.name} busy={false} onRename={onRenameGroup} />
+              <InlineRename label="Group name" noun="group" value={selectedGroup.name} busy={false} onRename={onRenameGroup} />
             </div>
             <div className="panel-body panel-body--rule-below">
               <form className="inline-form" onSubmit={(event) => { event.preventDefault(); if (selectedEvent) onSelectEvent(selectedEvent); }}>

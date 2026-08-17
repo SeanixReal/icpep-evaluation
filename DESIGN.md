@@ -42,15 +42,42 @@ typography:
     fontSize: "15px"
     fontWeight: 400
     lineHeight: 1.5
+  secondary:
+    fontFamily: "Archivo, ui-sans-serif, system-ui, sans-serif"
+    fontSize: "0.875rem"
+    fontWeight: 500
+    lineHeight: 1.45
+  caption:
+    fontFamily: "Archivo, ui-sans-serif, system-ui, sans-serif"
+    fontSize: "0.8125rem"
+    fontWeight: 500
+    lineHeight: 1.4
   label:
     fontFamily: "Archivo, ui-sans-serif, system-ui, sans-serif"
     fontSize: "0.75rem"
     fontWeight: 600
     lineHeight: 1.4
+  micro:
+    fontFamily: "Archivo, ui-sans-serif, system-ui, sans-serif"
+    fontSize: "0.6875rem"
+    fontWeight: 700
+    lineHeight: 1.3
+    letterSpacing: "0.06em"
+  nano:
+    fontFamily: "Archivo, ui-sans-serif, system-ui, sans-serif"
+    fontSize: "0.625rem"
+    fontWeight: 700
+    lineHeight: 1.2
+    letterSpacing: "0.05em"
 rounded:
+  xs: "4px"
   sm: "8px"
+  nested: "9px"
+  option: "10px"
   md: "12px"
+  nav-item: "13px"
   lg: "18px"
+  pill: "999px"
 spacing:
   xs: "4px"
   sm: "8px"
@@ -188,7 +215,17 @@ section.
 - **Headline** (600, 1.0625rem): panel titles and dialog titles.
 - **Title** (600, 0.9375rem): row headings inside a panel, criterion labels.
 - **Body** (400, 15px, 1.5): prose and table cells; measure capped at 62ch.
-- **Label** (600, 0.75rem): meta rows, captions, and helper text under a field.
+- **Secondary** (500, 0.875rem): buttons, table cells, roster names.
+- **Caption** (500, 0.8125rem): the workhorse. Supporting text, small buttons,
+  notices, meta rows — more of this interface is set at 13px than at any other size.
+- **Label** (600, 0.75rem): helper text under a field, chips, counts.
+- **Micro** (700, 0.6875rem, 0.06em, uppercase): rail section headings, the
+  subtitle under a person's name in the strip.
+- **Nano** (700, 0.625rem, 0.05em, uppercase): the mobile bottom bar only.
+
+Eight steps is more than a type ramp usually wants, but it is what this
+interface is actually set in, and documenting five would have described a
+product that does not exist.
 
 ### Named Rules
 
@@ -199,6 +236,12 @@ column, and proportional digits make that column lie.
 **The Sentence Case Rule.** Labels are sentence case. Uppercase is reserved for
 table headers, the status chip, and the mobile nav — three places, all of them
 structural.
+
+**The Shrinking Heading Rule.** Headings step down on a phone and nothing else
+does: the page title goes 1.5rem to 1.1875rem, the score sheet's heading 1.125rem
+to 1rem. A group header was eating 167px of standing context above the first
+score. Body, caption and label sizes hold at every width — shrinking those would
+buy a few pixels and cost legibility on the screen that needs it most.
 
 ## Layout
 
@@ -253,6 +296,13 @@ floating bottom bar, and a full pill only on status chips. Nothing rounder.
 
 Separation is a 1px hairline, never a thick coloured edge. Panels clip their
 contents so a table can run flush to the panel wall without a second border.
+
+### Named Rules
+
+**The Nested Corner Rule.** A shape inside another shape takes a smaller radius
+than its container, by roughly the padding between them: 13px nav items inside
+the 18px bar, 9px and 10px controls inside 12px panels. Matching the container's
+radius makes the inner shape look loose; a square one makes it look stuck on.
 
 ## Components
 

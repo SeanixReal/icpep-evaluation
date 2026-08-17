@@ -22,18 +22,11 @@
   --warn-soft: #fdf1dc;
   --stop: #b3303f;
   --stop-soft: #fdeaec;
-  --shadow: 0 8px 24px rgba(16, 24, 40, 0.08);
   --shadow-lift: 0 16px 40px rgba(16, 24, 40, 0.16);
   /* What sits behind anything that floats. One value, because a dialog and the
      mobile rail are the same gesture — the page stepping back — and they were
      drifting apart at 0.55 and 0.5 for no reason anyone could reconstruct. */
   --scrim: rgba(9, 12, 18, 0.55);
-  /* Frosted surfaces. Kept as their own tokens because they are translucent
-     over whatever sits behind them, which no solid --surface value can be. */
-  --glass-fill: rgba(255, 255, 255, 0.55);
-  --glass-edge: rgba(255, 255, 255, 0.85);
-  --glass-sheen: rgba(255, 255, 255, 0.9);
-  --glass-glow: rgba(31, 95, 216, 0.28);
   --font-ui: var(--font-archivo), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
 }
 
@@ -57,12 +50,7 @@
     --warn-soft: #322512;
     --stop: #f0808d;
     --stop-soft: #351a20;
-    --shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
     --shadow-lift: 0 16px 40px rgba(0, 0, 0, 0.55);
-    --glass-fill: rgba(255, 255, 255, 0.05);
-    --glass-edge: rgba(255, 255, 255, 0.13);
-    --glass-sheen: rgba(255, 255, 255, 0.18);
-    --glass-glow: rgba(111, 155, 245, 0.45);
   }
 }
 
@@ -85,12 +73,7 @@
   --warn-soft: #322512;
   --stop: #f0808d;
   --stop-soft: #351a20;
-  --shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
   --shadow-lift: 0 16px 40px rgba(0, 0, 0, 0.55);
-  --glass-fill: rgba(255, 255, 255, 0.05);
-  --glass-edge: rgba(255, 255, 255, 0.13);
-  --glass-sheen: rgba(255, 255, 255, 0.18);
-  --glass-glow: rgba(111, 155, 245, 0.45);
 }
 
 * { box-sizing: border-box; }
@@ -242,7 +225,6 @@ p { margin: 0; }
 }
 .chip--ok { background: var(--ok-soft); color: var(--ok); }
 .chip--warn { background: var(--warn-soft); color: var(--warn); }
-.chip--stop { background: var(--stop-soft); color: var(--stop); }
 .chip--accent { background: var(--accent-soft); color: var(--accent); }
 .dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 
@@ -504,7 +486,6 @@ p { margin: 0; }
 
 /* ---------- admin ---------- */
 
-.admin-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px; padding: 16px; }
 /* An action and the sentence that explains it, on one line. A single control
    in the auto-fit grid either stretched the full width like a banner or sat
    in a narrow box with the panel empty beside it; neither reads as the thing
@@ -520,12 +501,6 @@ p { margin: 0; }
 .table--nested { background: var(--surface); }
 .table--nested th, .table--nested td { padding: 8px 16px; font-size: 0.8125rem; }
 .table--nested thead th { font-size: 0.6875rem; }
-.state-btn { display: grid; gap: 3px; padding: 12px 13px; border: 1px solid var(--line); border-radius: 9px; text-align: left; }
-.state-btn:hover:not(:disabled) { border-color: var(--line-strong); background: var(--raised); }
-.state-btn[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
-.state-btn strong { font-size: 0.875rem; font-weight: 650; }
-.state-btn small { color: var(--muted); font-size: 0.75rem; }
-.state-btn[aria-pressed="true"] strong { color: var(--accent); }
 .code-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 
 /* Two states, one lit. Used where a single toggle would leave somebody

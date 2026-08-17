@@ -344,11 +344,16 @@ export function AddPlaceholderForm({ busy, onAdd }: { busy: boolean; onAdd: (dis
 
 export function InlineRename({
   label,
+  noun,
   value,
   busy,
   onRename,
 }: {
+  /** The field's accessible name, as a noun phrase: "Event name". */
   label: string;
+  /** What the button says it renames: "event". Separate from the label
+   *  because reusing that made every one of these read "Rename event name". */
+  noun: string;
   value: string;
   busy: boolean;
   onRename: (value: string) => void;
@@ -377,7 +382,7 @@ export function InlineRename({
     return (
       <button className="btn btn--ghost btn--sm" type="button" onClick={() => { setDraft(value); setEditing(true); }} disabled={busy}>
         <Icon name="edit" size={14} />
-        Rename {label.toLowerCase()}
+        Rename {noun}
       </button>
     );
   }
@@ -553,7 +558,7 @@ export function LeaderPanel({
           <p>{frozen ? "The roster is locked for this event." : "Opening locks the roster as it stands."}</p>
         </div>
         <div className="page-actions">
-          <InlineRename label="Group name" value={groupName} busy={busy} onRename={onRenameGroup} />
+          <InlineRename label="Group name" noun="group" value={groupName} busy={busy} onRename={onRenameGroup} />
           <span className="chip chip--accent">Leader</span>
         </div>
       </div>

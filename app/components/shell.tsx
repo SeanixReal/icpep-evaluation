@@ -216,7 +216,7 @@ export function Sidebar({
             </div>
           </div>
           <div className="rail-user-actions">
-            <InlineRename label="Full name" value={displayName} busy={profileBusy} onRename={onRenameProfile} />
+            <InlineRename label="Full name" noun="your name" value={displayName} busy={profileBusy} onRename={onRenameProfile} />
           </div>
           <button className="rail-item" type="button" onClick={onSignOut}>
             <Icon name="arrow-right" size={16} />
