@@ -612,7 +612,7 @@ p { margin: 0; }
      viewport-fit=cover extends the page under the notch as well, so the side
      padding takes whichever is larger: the design's 16px, or the cutout. */
   .page {
-    padding-block: 20px calc(92px + env(safe-area-inset-bottom));
+    padding-block: 20px calc(104px + env(safe-area-inset-bottom));
     padding-inline: max(16px, env(safe-area-inset-left)) max(16px, env(safe-area-inset-right));
   }
   /* The bar is the one piece of chrome the page runs underneath, so it is the
@@ -630,7 +630,7 @@ p { margin: 0; }
     /* A capsule, the way the iPhone's floating bar is shaped -- and the extra
        side padding is the reason it works: at a full pill the ends curve away,
        so items squared up against them would sit outside the glass. */
-    display: flex; gap: 4px; padding: 5px 8px;
+    display: flex; gap: 4px; padding: 6px 8px;
     border: 1px solid var(--glass-edge); border-radius: 999px;
     background: var(--glass-fill);
     -webkit-backdrop-filter: blur(20px) saturate(180%);
@@ -646,22 +646,33 @@ p { margin: 0; }
     .bottom-nav { background: var(--surface); border-color: var(--line); }
   }
   .bottom-nav-item {
-    flex: 1 1 0; display: grid; justify-items: center; align-content: center; gap: 2px;
-    min-height: 44px; padding: 4px; border-radius: 999px; color: var(--text);
+    flex: 1 1 0; position: relative; display: grid; justify-items: center; align-content: center; gap: 3px;
+    min-height: 56px; padding: 4px; border-radius: 999px; color: var(--text);
     font-size: 0.625rem; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase;
   }
   .bottom-nav-item:hover:not(:disabled) { background: var(--raised); }
-  /* The capsule is opaque, and measurement is why. Translucent, the current
-     label read at 2.3:1 against a blue score button scrolling underneath and
-     3.7:1 against nothing at all -- it failed everywhere. Opaque, it holds
-     4.97:1 whatever passes behind, because the backdrop can no longer reach
-     it. The glass reads across the rest of the bar; the one lozenge you have
-     to be able to read does not gamble on what is behind it. The glow token
-     survives as the bloom around it rather than the fill inside it. */
-  .bottom-nav-item[aria-current="page"] {
-    background: var(--accent-soft); color: var(--accent);
-    box-shadow: 0 0 10px -2px var(--glass-glow);
+  /* No chip behind the current tab: a filled lozenge is a hole punched in the
+     glass, and the glass is the point. The icon lifts and grows instead, and a
+     dot sits under it -- so the state is carried by position and shape rather
+     than by a background the glass has to give way for.
+     Which puts the label back on bare glass, where accent blue measured 3.2:1
+     over a blue score button. So the label is --text like its neighbours and
+     the accent lives in the icon and the dot, which are shapes rather than
+     small text and do not owe 4.5:1. */
+  .bottom-nav-item[aria-current="page"] { color: var(--text); }
+  .bottom-nav-item[aria-current="page"] svg {
+    color: var(--accent);
+    transform: translateY(-2px) scale(1.1);
   }
+  .bottom-nav-item svg { transition: transform 160ms cubic-bezier(0.16, 1, 0.3, 1), color 120ms ease; }
+  /* The dot returns, because with the chip gone it is the non-colour half of
+     "which tab is this". */
+  .bottom-nav-dot {
+    position: absolute; bottom: 4px; width: 4px; height: 4px; border-radius: 50%;
+    background: var(--accent); opacity: 0;
+    box-shadow: 0 0 6px -1px var(--glass-glow);
+  }
+  .bottom-nav-item[aria-current="page"] .bottom-nav-dot { opacity: 1; }
   /* On a phone the group header was 167px of standing context above the
      first score: a 1.5rem name and a meta row wrapping to three lines. It
      keeps everything it said, at the size a header deserves when the work is

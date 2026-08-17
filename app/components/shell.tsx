@@ -269,8 +269,9 @@ export function BottomNav({
           aria-current={tab.active ? "page" : undefined}
           onClick={tab.action}
         >
-          <Icon name={tab.icon} size={20} />
+          <Icon name={tab.icon} size={22} />
           <span>{tab.label}</span>
+          <span className="bottom-nav-dot" aria-hidden="true" />
         </button>
       ))}
     </nav>
