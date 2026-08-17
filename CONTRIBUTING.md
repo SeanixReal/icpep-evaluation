@@ -11,10 +11,12 @@ matches what you are changing.
 | Tier | What you can work on | What you need |
 |---|---|---|
 | **1. No Firebase** | The entire UI, styling, layout, copy, components | Node 24 |
-| **2. Emulator** | Sign-in, scoring, drafts, rosters — anything the browser writes | Node 24 + Java |
-| **3. Your own Firebase project** | The 26 API routes, admin console, results | Node 24 + a free Firebase project |
+| **2. Emulator** | Everything. Sign-in, scoring, rosters, the admin console, all 26 API routes | Node 24 + Java |
+| **3. Your own Firebase project** | Real Google accounts, deploying | Node 24 + a free Firebase project |
 
-Most changes only need Tier 1.
+Most changes need Tier 1. Tier 2 runs the whole product on your machine with no
+Google account, no Firebase console, and nothing in the cloud. **Tier 3 is only
+for deploying**, or if you specifically need real Google identities.
 
 ---
 
@@ -50,27 +52,18 @@ controls** panel at the bottom to jump between states.
 It is the fastest way to see a styling or layout change, and it is how most of
 this project's UI work gets reviewed.
 
-### One thing to know about `.env.local`
+### About `.env.local`
 
-Copying `.env.example` gives you a file with empty values. The app checks
-whether the six `NEXT_PUBLIC_FIREBASE_*` values are non-empty; if any is blank
-it renders **"Not available right now"** instead of the sign-in screen, and one
-test fails.
+`.env.example` ships with working defaults, so copying it is enough — you do
+not have to fill anything in to get started. The values use a `demo-` project
+id, which the Firebase emulator treats as offline-only, so they cannot reach a
+real project even by accident.
 
-For Tier 1 you can put any placeholder text in them. The `demo-` prefix is
-meaningful — the Firebase emulator treats a project id starting with `demo-`
-as guaranteed-offline, so these values cannot reach a real project even by
-accident:
+Replace all six `NEXT_PUBLIC_FIREBASE_*` values only when you move to Tier 3.
 
-```ini
-NEXT_PUBLIC_FIREBASE_API_KEY=demo-api-key
-NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN=demo-icpep.firebaseapp.com
-NEXT_PUBLIC_FIREBASE_PROJECT_ID=demo-icpep
-NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET=demo-icpep.appspot.com
-NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID=000000000000
-NEXT_PUBLIC_FIREBASE_APP_ID=1:000000000000:web:0000000000000000000000
-NEXT_PUBLIC_FIREBASE_GOOGLE_AUTH_ENABLED=true
-```
+(If you ever blank them out, the app renders **"Not available right now"**
+instead of the sign-in screen, and one test fails. That is the check working,
+not a bug.)
 
 ### Checks you can run with no credentials
 
@@ -89,51 +82,70 @@ All three work on a fresh clone. **Run them before opening a pull request.**
 The emulator is a fake Firestore and a fake Auth that run on your machine. Your
 data is yours, it starts empty, and nothing you do can reach production.
 
-Install the CLI and start it:
+Start it:
 
 ```bash
-npm install -g firebase-tools
-firebase emulators:start --project demo-icpep
+npm run emulators
 ```
+
+No global install needed. Leave it running in its own terminal.
 
 Ports are already configured in `firebase.json` — Auth on 9099, Firestore on
 8080, and a web UI on **http://localhost:4000** where you can browse the data
 you create.
 
-Then flip one line in `.env.local`:
+Then in `.env.local`, set the flag and uncomment the two host lines beneath it
+— the flag points the browser at the emulator, the hosts point the API routes
+and the scripts at it:
 
 ```ini
 NEXT_PUBLIC_FIREBASE_USE_EMULATORS=true
+FIRESTORE_EMULATOR_HOST=127.0.0.1:8080
+FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099
 ```
 
 Restart `npm run dev`. The client wires itself to the emulator automatically —
 see `lib/firebase.ts`, which calls `connectAuthEmulator` and
 `connectFirestoreEmulator` when that flag is set.
 
-### What works in Tier 2
+### Seed it, so there is something to open
 
-Most of the app, because most of it talks to Firestore directly from the
-browser rather than through a server. Scoring is the clearest example:
-`saveCampaignDraft` writes straight to Firestore, governed by
-`firestore.rules`.
+An empty emulator gives you a sign-in screen that leads nowhere. In a third
+terminal:
 
-### What does not (known limitation)
+```bash
+npm run seed:demo
+```
 
-**The 26 API routes will not start.** `lib/server/admin.ts` builds its
-credential with `cert(parseCredentials())` unconditionally, so it throws
-without a real service-account key even when you are pointed at an emulator.
-Anything that goes through `/api/...` — creating a group, creating an event,
-setting a deadline, submitting a final ballot, the admin console — needs
-Tier 3 today.
+That creates three Google accounts, a group, an event, the club-wide officers,
+a roster, and a rubric. It refuses to run unless `FIRESTORE_EMULATOR_HOST` is
+set, so it can never write invented people into a real project.
 
-If you want to fix that, it is a good first contribution: teach
-`getAdminDb()` to skip the credential when `FIRESTORE_EMULATOR_HOST` is set.
+Then sign in with **Continue with Google** and pick an account:
+
+| Account | Who they are |
+|---|---|
+| `admin@example.test` | Ana Admin — administrator, and this group's leader |
+| `bea@example.test` | Bea Ocampo — ordinary member |
+| `carlo@example.test` | Carlo Mendoza — ordinary member |
+
+The emulator's own account chooser stands in for Google's. The app's sign-in
+code is unchanged — only the identity provider is local.
+
+The evaluation is deliberately left in **draft**. Sign in as Ana, open the
+group controls, and open it: that is the roster freeze, and it is the first
+thing worth watching work. The roster also carries one unclaimed placeholder
+(Dina Lim), so the "which one are you?" prompt has something to offer.
+
+Everything works at this tier, including all 26 API routes — `getAdminDb()`
+skips the service account when it sees `FIRESTORE_EMULATOR_HOST`.
 
 ---
 
 ## Tier 3 — your own Firebase project
 
-Only needed for the API routes. Never use the production project.
+Only needed to deploy, or to test against real Google accounts. Day-to-day
+contribution does not need this. Never use the production project.
 
 1. Create a free Firebase project at <https://console.firebase.google.com>.
 2. Enable **Authentication → Google** and **Firestore** (any region; production

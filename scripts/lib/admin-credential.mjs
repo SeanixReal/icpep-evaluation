@@ -113,6 +113,17 @@ export function initAdmin() {
   loadLocalEnv();
   if (getApps().length > 0) return getApps()[0].options.projectId ?? configuredProjectId() ?? "";
 
+  // A local emulator answers to any project and rejects real credentials, so
+  // the seeding and admin scripts have to skip the service account entirely
+  // when pointed at one -- otherwise a contributor's emulator starts empty and
+  // stays that way, with nothing to open and nobody to score.
+  const emulatorHost = process.env.FIRESTORE_EMULATOR_HOST?.trim();
+  if (emulatorHost) {
+    const projectId = configuredProjectId() || "demo-icpep";
+    initializeApp({ projectId });
+    return projectId;
+  }
+
   const raw = process.env.FIREBASE_ADMIN_CREDENTIALS?.trim();
   if (raw) {
     const serviceAccount = parseServiceAccount(raw);
