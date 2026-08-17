@@ -1,9 +1,10 @@
 "use client";
 
 import Image from "next/image";
-import { useCallback, useSyncExternalStore } from "react";
+import { useCallback, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import { Icon } from "./icons";
 import { InlineRename } from "./evaluate";
+import { useModalDialog } from "./use-modal-dialog";
 import type { GroupMembershipWithId } from "../../lib/types";
 
 const THEME_KEY = "icpep-theme";
@@ -291,10 +292,96 @@ export function BottomNav({
  * The avatar is deliberately not a button, for the same reason the menu
  * control is not up here.
  */
-export function TopBar({ displayName, email }: { displayName: string; email: string }) {
+/**
+ * Your name, on its own, in a dialog.
+ *
+ * It is the one account detail that is anybody else's business: it is printed
+ * on every roster and every score sheet, and a wrong one is what the whole
+ * claim-a-placeholder flow exists to repair. Sign-out stays in the menu -- it
+ * is rare, and it is one thumb-reach away down there.
+ */
+function RenameProfileDialog({
+  displayName,
+  busy,
+  onRename,
+  onClose,
+}: {
+  displayName: string;
+  busy: boolean;
+  onRename: (name: string) => void;
+  onClose: () => void;
+}) {
+  const [draft, setDraft] = useState(displayName);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const dialogRef = useModalDialog<HTMLDivElement>({ onClose, busy, initialFocus: inputRef });
+  const normalized = draft.trim().replace(/\s+/g, " ");
+
+  const submit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (normalized.length < 2 || normalized === displayName) return onClose();
+    onRename(normalized);
+    onClose();
+  };
+
+  return (
+    <div className="dialog-backdrop" role="presentation" onMouseDown={(event) => {
+      if (event.target === event.currentTarget && !busy) onClose();
+    }}>
+      <div ref={dialogRef} tabIndex={-1} className="dialog" role="dialog" aria-modal="true" aria-labelledby="rename-profile-title">
+        <div className="dialog-head">
+          <div>
+            <h2 id="rename-profile-title">Your name</h2>
+            <p>This is how you appear on your group&apos;s roster and score sheets.</p>
+          </div>
+        </div>
+        <form onSubmit={submit}>
+          <div className="dialog-body">
+            <label className="field">
+              <span>Full name</span>
+              <input
+                ref={inputRef}
+                className="input"
+                value={draft}
+                required
+                minLength={3}
+                maxLength={80}
+                disabled={busy}
+                onChange={(event) => setDraft(event.target.value)}
+              />
+            </label>
+          </div>
+          <div className="dialog-foot">
+            <button className="btn" type="button" onClick={onClose} disabled={busy}>Cancel</button>
+            <button className="btn btn--primary" type="submit" disabled={busy || normalized.length < 2}>
+              {busy ? "Saving…" : "Save name"}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+export function TopBar({
+  displayName,
+  email,
+  onRenameProfile,
+  profileBusy,
+}: {
+  displayName: string;
+  email: string;
+  onRenameProfile: (name: string) => void;
+  profileBusy: boolean;
+}) {
   const [theme, toggleTheme] = useTheme();
+  const [renaming, setRenaming] = useState(false);
   const who = displayName || email;
   return (
+    // The dialog is a sibling of the bar, not a child of it. The bar carries a
+    // backdrop-filter, and a filtered ancestor becomes the containing block for
+    // position:fixed descendants -- so nested inside, the dialog's full-screen
+    // backdrop was confined to the 65px header and the form hung off the top.
+    <>
     <div className="topbar">
       <span className="topbar-brand">
         <Image src="/brand/icpeplogo.jpg" alt="" width={28} height={28} />
@@ -309,11 +396,24 @@ export function TopBar({ displayName, email }: { displayName: string; email: str
         >
           <Icon name={theme === "dark" ? "sun" : "moon"} size={18} />
         </button>
-        <span className="topbar-user">
-          <span className="sr-only">Signed in as {who}</span>
+        <button
+          className="topbar-user"
+          type="button"
+          onClick={() => setRenaming(true)}
+          aria-label={`Signed in as ${who}. Change your name.`}
+        >
           <Avatar name={who} />
-        </span>
+        </button>
       </span>
     </div>
+    {renaming ? (
+      <RenameProfileDialog
+        displayName={displayName}
+        busy={profileBusy}
+        onRename={onRenameProfile}
+        onClose={() => setRenaming(false)}
+      />
+    ) : null}
+    </>
   );
 }

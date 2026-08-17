@@ -373,8 +373,17 @@ p { margin: 0; }
 .join-card-body strong { display: block; font-size: 0.9375rem; font-weight: 650; overflow-wrap: anywhere; }
 .join-card-body span { display: block; margin-top: 2px; color: var(--muted); font-size: 0.8125rem; }
 
-.meta-row { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-top: 10px; color: var(--muted); font-size: 0.8125rem; }
+.meta-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; margin-top: 10px; color: var(--muted); font-size: 0.8125rem; }
 .meta-row strong { color: var(--text); font-weight: 600; }
+/* The status pill is the one element here whose ink does not start where the
+   heading's does: its own padding holds it 9px inside, so the title, the status
+   and the panel edge below made three different left edges.
+   Beside the title is the tidier idea and it was tried: at phone width the
+   group name fills the line, so the pill wrapped to a row of its own, cost a
+   line, and was still inset. Hanging it by exactly its padding costs nothing
+   and puts the dot under the first letter of the title. Bordered controls are
+   left alone -- a box aligns by its border, which is already on the margin. */
+.meta-row > .chip:first-child { margin-inline-start: -9px; }
 .page-actions, .rename-form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .input--compact { width: min(260px, 55vw); min-height: 34px; padding: 6px 9px; }
 .panel-body--compact { padding-block: 10px; border-bottom: 1px solid var(--line); }
