@@ -176,11 +176,16 @@ test("glass is chrome only, and nothing unreadable sits on it", async () => {
   }
   assert.match(css, /-webkit-backdrop-filter: blur\(20px\) saturate\(180%\)/, "Safari needs the prefix");
 
-  // Measured: the current tab read 2.34:1 over a blue score button when its
-  // capsule was translucent. It has to keep its own opaque background.
+  // Nothing fills the current tab: a chip is a hole in the glass. The state is
+  // carried by the icon lifting and a dot, so the label sits on bare glass --
+  // which is why it is --text and not the accent. Accent on glass measured
+  // 3.2:1 over a blue score button; --text holds 10.17:1.
   const current = css.match(/\.bottom-nav-item\[aria-current="page"\] \{[^}]*\}/)?.[0] ?? "";
-  assert.match(current, /background: var\(--accent-soft\)/);
-  assert.doesNotMatch(current, /background: var\(--glass-fill\)|background: var\(--glass-glow\)/);
+  assert.match(current, /color: var\(--text\)/);
+  assert.doesNotMatch(current, /background:/, "a filled chip would punch through the glass");
+  assert.match(css, /\.bottom-nav-item\[aria-current="page"\] svg \{[^}]*translateY\(-2px\) scale\(1\.1\)/s);
+  // The dot is the non-colour half of "which tab is this".
+  assert.match(css, /\.bottom-nav-item\[aria-current="page"\] \.bottom-nav-dot \{ opacity: 1; \}/);
 
   // Glass is a preference and a capability, so it needs both escapes.
   assert.match(css, /@supports not \(\(backdrop-filter: blur\(1px\)\) or \(-webkit-backdrop-filter: blur\(1px\)\)\)/);

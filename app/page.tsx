@@ -1189,7 +1189,12 @@ export default function Home() {
       />
 
       <div className="main">
-        <TopBar />
+        <TopBar
+          displayName={profileName || authUser?.displayName || ""}
+          email={authUser?.email || ""}
+          onRenameProfile={(name) => void handleRenameProfile(name)}
+          profileBusy={profileBusy}
+        />
         <main className="page" id="main-content">
           {view === "dashboard" ? (
             <GroupsDashboard

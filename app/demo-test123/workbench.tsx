@@ -115,7 +115,7 @@ export function DemoWorkbench() {
       />
 
       <div className="main">
-        <TopBar />
+        <TopBar displayName="Alex Rivera" email="alex@example.test" onRenameProfile={() => undefined} profileBusy={false} />
         <main className="page" id="main-content">
           <p className="notice notice--warn-demo" role="status">
             <strong>Sample walkthrough.</strong> Every person and score below is invented, and nothing
