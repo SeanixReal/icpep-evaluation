@@ -6,8 +6,8 @@
     "node": "24.x"
   },
   "scripts": {
-    "dev": "next dev",
-    "build": "next build",
+    "dev": "node scripts/clear-build-cache.mjs && next dev",
+    "build": "node scripts/clear-build-cache.mjs && next build",
     "start": "next start",
     "test": "npm run build && node --experimental-strip-types --test \"tests/*.test.mjs\"",
     "lint": "eslint . --ignore-pattern dist --ignore-pattern .next",
