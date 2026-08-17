@@ -214,9 +214,12 @@ service cloud.firestore {
     }
 
     function validEventPayload(data) {
-      return data.keys().hasOnly(['title', 'active', 'createdBy', 'createdAt', 'updatedAt']) &&
+      return data.keys().hasOnly(['title', 'active', 'endsAt', 'createdBy', 'createdAt', 'updatedAt']) &&
         data.title is string && data.title.size() >= 2 && data.title.size() <= 120 &&
-        data.active is bool;
+        data.active is bool &&
+        // The club-wide deadline is optional; an event without one runs until
+        // each group's leader closes it.
+        (data.get('endsAt', null) == null || data.endsAt is timestamp);
     }
 
     function validDraftData(campaignId, data) {

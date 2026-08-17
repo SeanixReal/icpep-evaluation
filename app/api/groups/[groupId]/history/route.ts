@@ -22,8 +22,8 @@ function isoOrNull(value: unknown): string | null {
 }
 
 /**
- * The caller's own evaluation history for one reusable group: every event this
- * group has run, and whether this person answered it.
+ * The caller's own evaluation history for one reusable group: the events that
+ * ran while this person was in it, and whether they answered each.
  *
  * A group is reused across events, so the campaign a member submitted last
  * month is not the one the group points at today. Rules deny a member's client
@@ -59,10 +59,27 @@ export async function GET(request: Request, context: RouteContext): Promise<Next
     );
 
     const now = new Date();
-    const rows = campaignSnapshot.docs.map((snapshot, index) => {
+    /**
+     * The stretch this member has actually been here for. An event that opened
+     * before they joined was never theirs to answer, and listing it against
+     * their name reads as a missed obligation rather than an absence.
+     *
+     * An administrator or leader viewing a group they are not enrolled in has
+     * no such window, so they keep seeing the group's whole run.
+     */
+    const joinedAt = timestampMillis(rosterSnapshot.data()?.joinedAt);
+
+    const rows = campaignSnapshot.docs.flatMap((snapshot, index) => {
       const campaign = snapshot.data() ?? {};
       const draftSnapshot = draftSnapshots[index];
       const draft = draftSnapshot?.exists ? draftSnapshot.data() ?? {} : null;
+      // An event that has not opened yet is still ahead of this member, so it
+      // belongs to them however long the group ran before they arrived.
+      const openedAtMillis = timestampMillis(campaign.rosterFrozenAt);
+      // Anything they answered stays theirs whatever the dates say. Scoping the
+      // list must never delete somebody's own record of what they sent.
+      const beforeThem = joinedAt != null && openedAtMillis != null && openedAtMillis < joinedAt;
+      if (beforeThem && !draft) return [];
       const submitted = draft?.state === "submitted";
       const entry: MemberEvaluationHistoryEntry = {
         campaignId: snapshot.id,
@@ -74,16 +91,16 @@ export async function GET(request: Request, context: RouteContext): Promise<Next
         openedAt: isoOrNull(campaign.rosterFrozenAt),
         current: safeId(group.campaignId) && group.campaignId === snapshot.id,
       };
-      return {
+      return [{
         entry,
         // Newest activity first: an event is anchored by when it opened, and a
         // submission is later than that by definition.
         order: Math.max(
           timestampMillis(draft?.submittedAt) ?? 0,
-          timestampMillis(campaign.rosterFrozenAt) ?? 0,
+          openedAtMillis ?? 0,
           timestampMillis(campaign.createdAt) ?? 0,
         ),
-      };
+      }];
     });
 
     rows.sort((left, right) => {

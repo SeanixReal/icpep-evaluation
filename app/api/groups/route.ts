@@ -1,4 +1,4 @@
-import { FieldValue, Timestamp } from "firebase-admin/firestore";
+import { FieldValue } from "firebase-admin/firestore";
 import { NextResponse } from "next/server";
 import { DEFAULT_RUBRIC_CRITERIA } from "../../../lib/evaluation";
 import { getAdminDb } from "../../../lib/server/admin";
@@ -8,7 +8,6 @@ import {
   normaliseCode,
   normaliseDisplayName,
   normaliseGroupName,
-  timestampMillis,
   validateOnboarding,
 } from "../../../lib/server/domain";
 import {
@@ -16,6 +15,7 @@ import {
   badRequest,
   conflict,
   isAdmin,
+  optionalTimestamp,
   readJsonObject,
   requireGoogleIdentity,
   sendError,
@@ -26,13 +26,6 @@ export const runtime = "nodejs";
 
 /** A guard against one account filling the project with junk groups. */
 const MAX_GROUPS_PER_LEADER = 12;
-
-function optionalTimestamp(value: unknown): Timestamp | null {
-  if (value === undefined || value === null || value === "") return null;
-  const millis = timestampMillis(value);
-  if (millis == null) badRequest();
-  return Timestamp.fromMillis(millis);
-}
 
 /**
  * Create a group, its evaluation, and its join code together.

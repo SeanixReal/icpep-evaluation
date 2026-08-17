@@ -58,6 +58,12 @@ export interface EventRecord {
   id: string;
   title: string;
   active: boolean;
+  /**
+   * The club-wide deadline, set by an administrator. Every group running this
+   * event stops at the same moment; absent, each group runs until its leader
+   * closes it.
+   */
+  endsAt?: TimestampLike;
   createdBy?: string;
   createdAt?: TimestampLike;
   updatedAt?: TimestampLike;

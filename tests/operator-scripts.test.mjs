@@ -84,8 +84,30 @@ test("events isolate reusable group campaigns and deduplicate officer ballots by
   assert.match(state, /Select an event before opening this evaluation/);
   assert.match(state, /positionTitle/);
   assert.match(selection, /codeCampaignId/);
-  assert.match(selection, /const sourceEndsAt = timestampMillis\(rubricSource\.endsAt\)/);
+  // The event's own deadline is the club-wide one, so a new campaign takes it
+  // over whatever the group's previous campaign was carrying; that older
+  // deadline is only the fallback for an event that sets none.
+  assert.match(selection, /const eventEndsAt = timestampMillis\(event\.endsAt\)/);
+  assert.match(selection, /const sourceEndsAt = eventEndsAt \?\? timestampMillis\(rubricSource\.endsAt\)/);
   assert.match(selection, /sourceEndsAt !== null && sourceEndsAt > Date\.now\(\)/);
+});
+
+test("the event deadline is admin-set and reaches every group running it", async () => {
+  const event = await source("app/api/events/[eventId]/route.ts");
+  const create = await source("app/api/events/route.ts");
+  // Only an administrator sets it: it is one deadline for the whole chapter,
+  // not something each group's leader can give itself more of.
+  assert.match(event, /requireAdminClaim\(token\)/);
+  assert.match(create, /requireAdminClaim\(token\)/);
+  // A deadline already past would close every group the moment it was set.
+  assert.match(event, /endsAt\.toMillis\(\) <= Date\.now\(\)/);
+  assert.match(create, /endsAt\.toMillis\(\) <= Date\.now\(\)/);
+  // Campaigns copied the deadline at selection, so a change has to reach them.
+  assert.match(event, /if \(title \|\| wantsDeadline\)/);
+  assert.match(event, /db\.bulkWriter\(\)/);
+  assert.match(event, /endsAt: endsAt \?\? FieldValue\.delete\(\)/);
+  // An archived campaign is a finished record; the clock no longer applies.
+  assert.match(event, /status === "archived"\) continue/);
 });
 
 test("rename routes update reusable records without rewriting frozen targets", async () => {
@@ -502,7 +524,12 @@ test("an administrator who is also a member cannot answer an evaluation twice", 
   // claim, so a leader who is also an administrator came back to a submitted
   // evaluation reading as not started and was put back on the score sheet.
   assert.doesNotMatch(client, /await isAdminClaim\(user\)\s*\n?\s*\? null/);
-  assert.match(client, /const draftSnapshot = await getDoc\(\s*\n?\s*doc\(db, firebasePaths\.campaigns, campaignId, firebasePaths\.drafts, deterministicBallotId\(user\.uid\)\),\s*\n?\s*\)\.catch\(\(\) => null\)/);
+  // Still read for everybody, still the caller's own document, and still
+  // degrading to null rather than failing the workspace. It now rides in the
+  // rubric's round-trip instead of waiting behind it, which is a change of
+  // timing only.
+  assert.match(client, /getDoc\(\s*\n?\s*doc\(db, firebasePaths\.campaigns, campaignId, firebasePaths\.drafts, deterministicBallotId\(user\.uid\)\),\s*\n?\s*\)\.catch\(\(\) => null\)/);
+  assert.match(client, /const \[targetSnapshot, criterionSnapshot, draftSnapshot\] = await Promise\.all\(\[/);
 
   // The ballot is deterministic by UID and the route never overwrites one, so
   // a duplicate says so instead of showing a confirmation for scores that

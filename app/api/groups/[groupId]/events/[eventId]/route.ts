@@ -104,7 +104,14 @@ export async function POST(request: Request, context: RouteContext): Promise<Nex
             : [])
         : criteria.map((criterion: RubricCriterion) => criterion.id);
       if (criterionIds.length === 0) conflict();
-      const sourceEndsAt = timestampMillis(rubricSource.endsAt);
+      /**
+       * The event's own deadline is the club-wide one, so it outranks whatever
+       * the group's previous campaign happened to be carrying. Only when the
+       * event sets none does the old campaign's deadline carry forward.
+       */
+      const eventEndsAt = timestampMillis(event.endsAt);
+      const inheritedEndsAt = eventEndsAt !== null ? event.endsAt : rubricSource.endsAt;
+      const sourceEndsAt = eventEndsAt ?? timestampMillis(rubricSource.endsAt);
 
       if (!selectedCampaignSnapshot.exists) {
         transaction.create(campaignRef, {
@@ -120,7 +127,7 @@ export async function POST(request: Request, context: RouteContext): Promise<Nex
           minRespondents: Number.isInteger(rubricSource.minRespondents) && Number(rubricSource.minRespondents) >= 1
             ? rubricSource.minRespondents
             : 1,
-          ...(sourceEndsAt !== null && sourceEndsAt > Date.now() ? { endsAt: rubricSource.endsAt } : {}),
+          ...(sourceEndsAt !== null && sourceEndsAt > Date.now() ? { endsAt: inheritedEndsAt } : {}),
           rosterVersion: 1,
           status: "draft",
           manualOverride: null,
