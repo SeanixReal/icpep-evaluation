@@ -271,6 +271,8 @@ label **Continue with Google**.
 
 ## Documentation
 
+- [`CONTRIBUTING.md`](CONTRIBUTING.md) — running it locally without the
+  production database. Start here.
 - [`PRODUCT.md`](PRODUCT.md) — product contract.
 - [`DESIGN.md`](DESIGN.md) — visual system.
 - [`docs/architecture.md`](docs/architecture.md) — trust boundary and routes.

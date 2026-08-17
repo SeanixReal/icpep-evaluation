@@ -73,7 +73,7 @@ const targets = parseJsonEnv("SEED_TARGETS_JSON", DEFAULT_TARGETS);
 const criteria = parseJsonEnv("SEED_CRITERIA_JSON", DEFAULT_CRITERIA);
 
 if (!campaignId || !committeeId || !joinCode || criteria.length === 0) {
-  console.error("campaign, committee, join code, and exactly 10 criteria are required.");
+  console.error("campaign id, committee id, a join code, and at least one criterion are required.");
   process.exit(2);
 }
 if (process.argv.includes("--starts-at") || process.env.SEED_STARTS_AT) {
@@ -137,7 +137,7 @@ if (new Set(targetRecords.map((target) => target.id)).size !== targetRecords.len
     criterionRecords.length !== criteria.length ||
     criterionRecords.some((criterion) => !/^[A-Za-z0-9_-]{1,128}$/.test(String(criterion.id)) || !criterion.label || !criterion.prompt) ||
     new Set(criterionRecords.map((criterion) => criterion.id)).size !== criterionRecords.length) {
-  console.error("Targets/criteria require unique safe IDs and the rubric requires exactly ten labelled prompts.");
+  console.error("Targets and criteria need unique safe IDs, and every criterion needs a label and a prompt.");
   process.exit(2);
 }
 const targetIds = targetRecords.map((target) => target.id);

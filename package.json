@@ -12,7 +12,9 @@
     "test": "npm run build && node --experimental-strip-types --test \"tests/*.test.mjs\"",
     "lint": "eslint . --ignore-pattern dist --ignore-pattern .next",
     "firebase:seed": "node scripts/seed-campaign.mjs",
-    "firebase:deploy": "npx -y firebase-tools@latest deploy --only auth,firestore --project icpep-evaluation-2026"
+    "firebase:deploy": "npx -y firebase-tools@latest deploy --only auth,firestore --project icpep-evaluation-2026",
+    "emulators": "npx -y firebase-tools@latest emulators:start --project demo-icpep",
+    "seed:demo": "node --experimental-strip-types scripts/seed-emulator.mjs"
   },
   "dependencies": {
     "@opentelemetry/api": "^1.9.1",
