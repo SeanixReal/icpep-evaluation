@@ -53,6 +53,7 @@ export async function PATCH(request: Request, context: RouteContext): Promise<Ne
       const [groupSnapshot, membershipSnapshot, rosterSnapshot] = await transaction.getAll(
         groupRef, membershipRef, rosterRef,
       );
+      if (!groupSnapshot.exists) notFound();
       // A member may leave their own group (active: false); otherwise a leader
       // runs their own roster, and an administrator runs any of them.
       if (token.uid !== uid || active !== false) {

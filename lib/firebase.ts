@@ -58,6 +58,7 @@ import type {
   GroupMembershipRecord,
   GroupMembershipWithId,
   JoinCodeRecord,
+  CampaignParticipation,
   MemberEvaluationHistory,
   MemberProfile,
   RedoOverview,
@@ -1163,6 +1164,19 @@ export interface CampaignResults extends CampaignMetrics {
   campaignId: string;
   /** Participation counts, never suppressed and never naming a respondent. */
   progress?: { eligible: number; started: number; submitted: number };
+}
+
+/**
+ * Who on the roster has answered, for the leader chasing them or the
+ * administrator standing in. Whether, never what: the route returns no score
+ * and no draft content.
+ */
+export async function getCampaignParticipation(campaignId: string): Promise<CampaignParticipation> {
+  requireCurrentUser();
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(campaignId)) throw new Error("A valid evaluation is required.");
+  return authenticatedJsonRequest<CampaignParticipation>(
+    `/api/campaigns/${encodeURIComponent(campaignId)}/participation`,
+  );
 }
 
 /**

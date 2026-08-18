@@ -8,6 +8,7 @@
 
 import { DEFAULT_RUBRIC_CRITERIA } from "../../lib/evaluation";
 import type {
+  CampaignParticipant,
   AdminUserRecord,
   BallotAnswers,
   CampaignRecord,
@@ -34,6 +35,18 @@ export const sampleMembers: CommitteeMemberWithId[] = [
   { uid: "demo-2", displayName: "Bea Ocampo", position: "member", active: true, joinedAt: null, joinedByCodeId: "DEMO-CODE" },
   { uid: "demo-3", displayName: "Carlo Mendoza", position: "member", active: true, joinedAt: null, joinedByCodeId: "DEMO-CODE" },
   { uid: "demo-4", displayName: "Divina Lim", position: "member", active: true, joinedAt: null, joinedByCodeId: "DEMO-CODE" },
+];
+
+/**
+ * One of each state, so the walkthrough shows what a leader chasing their
+ * group actually sees -- including the row nobody can chase, because it has
+ * no account behind it to answer with.
+ */
+export const sampleParticipation: CampaignParticipant[] = [
+  { uid: SAMPLE_UID, displayName: "Alex Rivera", placeholder: false, claimed: false, participation: "submitted" },
+  { uid: "demo-2", displayName: "Bea Ocampo", placeholder: false, claimed: false, participation: "submitted" },
+  { uid: "demo-3", displayName: "Carlo Mendoza", placeholder: false, claimed: false, participation: "in-progress" },
+  { uid: "demo-4", displayName: "Divina Lim", placeholder: false, claimed: false, participation: "not-started" },
 ];
 
 /**

@@ -141,6 +141,34 @@ export interface MemberEvaluationHistory {
   entries: MemberEvaluationHistoryEntry[];
 }
 
+/**
+ * One person on a group's roster and whether they have answered yet.
+ *
+ * Participation only. There is no score here and no draft content: this
+ * answers "who still has to do it", which is what a leader chases, and
+ * nothing about what anybody said.
+ */
+export interface CampaignParticipant {
+  uid: string;
+  displayName: string;
+  /** A name added before its person signed in. */
+  placeholder: boolean;
+  /** True once somebody claimed that placeholder row as themselves. */
+  claimed: boolean;
+  /**
+   * `cannot-vote` is a placeholder: a ballot is keyed by an Auth UID and this
+   * row has none, so it is not that they are late.
+   */
+  participation: "submitted" | "in-progress" | "not-started" | "cannot-vote";
+}
+
+export interface CampaignParticipation {
+  campaignId: string;
+  /** False before the evaluation opens, when nobody can have submitted. */
+  frozen: boolean;
+  people: CampaignParticipant[];
+}
+
 export interface JoinCodeRecord {
   /** The normalised code is also the Firestore document ID. */
   id: string;

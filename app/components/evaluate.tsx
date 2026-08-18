@@ -8,6 +8,7 @@ import type {
   BallotAnswers,
   CampaignStatus,
   CampaignTarget,
+  CampaignParticipant,
   CommitteeMemberWithId,
   EventRecord,
   GroupMembershipWithId,
@@ -128,11 +129,59 @@ export function GroupsDashboard({
   );
 }
 
+/**
+ * Whether one person has answered yet, as a chip.
+ *
+ * Four states rather than a tick and a blank, because "has not answered" and
+ * "cannot answer" are different problems and only one of them is chased. A
+ * placeholder is a name somebody typed before its person had an account: a
+ * ballot is keyed by an Auth UID and that row has none, so no amount of
+ * reminding will produce one until it is claimed.
+ *
+ * Never a score. This says that somebody answered, never what they said.
+ */
+export function rosterParticipationChip(
+  participation: CampaignParticipant["participation"],
+): { label: string; className: string; note: string } {
+  if (participation === "submitted") {
+    return { label: "Submitted", className: "chip chip--ok", note: "Their answers are in." };
+  }
+  if (participation === "in-progress") {
+    return { label: "Started", className: "chip chip--warn", note: "They have begun but not sent it." };
+  }
+  if (participation === "cannot-vote") {
+    return {
+      label: "Nobody linked",
+      className: "chip",
+      note: "A name waiting for its person. It is scored like anybody else and can never answer until somebody claims it.",
+    };
+  }
+  return { label: "Not started", className: "chip", note: "They have not opened it." };
+}
+
+/** The one-line summary above a roster: how many are in, how many are left. */
+export function ParticipationSummary({ people }: { people: readonly CampaignParticipant[] }) {
+  const voters = people.filter((person) => person.participation !== "cannot-vote");
+  const submitted = voters.filter((person) => person.participation === "submitted").length;
+  const started = voters.filter((person) => person.participation === "in-progress").length;
+  const waiting = people.length - voters.length;
+  if (people.length === 0) return null;
+  return (
+    <p className="table-note">
+      <strong>{submitted}</strong> of {voters.length} submitted
+      {started ? ` · ${started} started` : ""}
+      {voters.length > 0 && submitted >= voters.length ? " · everyone has answered" : ""}
+      {waiting ? ` · ${waiting} waiting to be claimed` : ""}
+    </p>
+  );
+}
+
 export function RosterPanel({
   members,
   frozen,
   title,
   ownerUid,
+  participation,
   manageable = false,
   busy = false,
   onRemove,
@@ -144,6 +193,8 @@ export function RosterPanel({
   frozen: boolean;
   title?: string;
   ownerUid?: string | null;
+  /** Who has answered. Given to a leader and an administrator, nobody else. */
+  participation?: readonly CampaignParticipant[];
   /** Leader-only controls. Members see the same roster without them. */
   manageable?: boolean;
   busy?: boolean;
@@ -172,6 +223,8 @@ export function RosterPanel({
           <p>Share the group code, or add people who have not signed in yet.</p>
         </div>
       ) : (
+        <>
+        {participation?.length ? <ParticipationSummary people={participation} /> : null}
         <div className="roster">
           {members.map((member) => (
             <div className="roster-row" key={member.uid}>
@@ -182,6 +235,15 @@ export function RosterPanel({
                   showing it unconditionally labelled the leader "Member". */}
               {member.uid === ownerUid ? <span className="chip chip--accent">Leader</span> : null}
               {member.placeholder ? <span className="chip chip--warn">Not signed in yet</span> : null}
+              {/* Only where somebody is entitled to it. A member looking at
+                  the same roster sees names and positions and nothing about
+                  who has answered. */}
+              {(() => {
+                const state = participation?.find((person) => person.uid === member.uid);
+                if (!state) return null;
+                const chip = rosterParticipationChip(state.participation);
+                return <span className={chip.className} title={chip.note}>{chip.label}</span>;
+              })()}
               {member.uid !== ownerUid || member.position !== "member" ? (
                 <span className="chip">{positionLabel(member.position)}</span>
               ) : null}
@@ -219,6 +281,7 @@ export function RosterPanel({
             </div>
           ))}
         </div>
+        </>
       )}
     </div>
   );
@@ -1224,7 +1287,9 @@ function formatMoment(value: string | null): string {
     : date.toLocaleString("en-PH", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Manila" });
 }
 
-function participationChip(entry: MemberEvaluationHistoryEntry): { label: string; className: string } {
+/** Your own history, in the second person. See rosterParticipationChip for
+ *  the same question asked about somebody else. */
+function ownHistoryChip(entry: MemberEvaluationHistoryEntry): { label: string; className: string } {
   if (entry.participation === "submitted") return { label: "Answered", className: "chip chip--ok" };
   if (entry.participation === "in-progress") return { label: "In progress", className: "chip chip--warn" };
   if (entry.status === "open") return { label: "Waiting for you", className: "chip chip--accent" };
@@ -1291,7 +1356,7 @@ export function EvaluationHistoryPanel({
       ) : (
         <ul className="history">
           {entries.map((entry) => {
-            const chip = participationChip(entry);
+            const chip = ownHistoryChip(entry);
             return (
               <li className="history-row" key={entry.campaignId}>
                 <span

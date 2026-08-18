@@ -31,6 +31,7 @@ import {
   sampleHistory,
   sampleJoinCodes,
   sampleMembers,
+  sampleParticipation,
   sampleMemberships,
   samplePlaceholders,
   sampleResults,
@@ -141,6 +142,7 @@ export function DemoWorkbench() {
               campaignState={campaignState}
               targets={sampleTargets}
               members={sampleMembers}
+              participation={sampleParticipation}
               criteria={sampleCriteria}
               results={sampleResults}
               globalTargets={sampleGlobalTargets}
@@ -178,6 +180,8 @@ export function DemoWorkbench() {
               onArchiveGroup={() => undefined}
               onSetGroupVisibility={() => undefined}
               onSetGroupJoinsOpen={() => undefined}
+              groupHistory={sampleHistory}
+              onViewRun={() => undefined}
               redos={null}
               onRedoGroup={() => undefined}
               onDecideRedo={() => undefined}
