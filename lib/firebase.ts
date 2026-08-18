@@ -1146,6 +1146,19 @@ export async function setUserGroupMembership(
   );
 }
 
+/** Leave a group the signed-in member belongs to. */
+export async function leaveGroup(groupId: string): Promise<void> {
+  const user = requireCurrentUser();
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(groupId)) {
+    throw new Error("A valid group is required.");
+  }
+  await authenticatedJsonRequest(
+    `/api/users/${encodeURIComponent(user.uid)}/memberships/${encodeURIComponent(groupId)}`,
+    { active: false },
+    { method: "PATCH" },
+  );
+}
+
 export interface CampaignResults extends CampaignMetrics {
   campaignId: string;
   /** Participation counts, never suppressed and never naming a respondent. */

@@ -301,6 +301,71 @@ export function ClaimNameDialog({
   );
 }
 
+/**
+ * Asks a member to confirm leaving a group's roster.
+ */
+export function LeaveGroupDialog({
+  groupName,
+  busy,
+  onConfirm,
+  onCancel,
+}: {
+  groupName: string;
+  busy: boolean;
+  onConfirm: () => void;
+  onCancel: () => void;
+}) {
+  const dialogRef = useModalDialog<HTMLDivElement>({ onClose: onCancel, busy });
+
+  return (
+    <div
+      className="dialog-backdrop"
+      role="presentation"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget && !busy) onCancel();
+      }}
+    >
+      <div ref={dialogRef} tabIndex={-1} className="dialog" role="dialog" aria-modal="true" aria-labelledby="leave-group-title" aria-describedby="leave-group-description">
+        <div className="dialog-head">
+          <div>
+            <h2 id="leave-group-title">Leave {groupName}?</h2>
+            <p id="leave-group-description">
+              You will be removed from this group&apos;s roster. If you change your mind, you will need the group code or invite link to join again.
+            </p>
+          </div>
+          <button
+            className="dialog-close"
+            type="button"
+            aria-label="Close"
+            disabled={busy}
+            onClick={onCancel}
+          >
+            <Icon name="close" size={16} />
+          </button>
+        </div>
+        <div className="dialog-foot dialog-foot--split">
+          <button
+            className="btn"
+            type="button"
+            disabled={busy}
+            onClick={onCancel}
+          >
+            Stay in group
+          </button>
+          <button
+            className="btn btn--danger"
+            type="button"
+            disabled={busy}
+            onClick={onConfirm}
+          >
+            {busy ? "Leaving…" : "Leave group"}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function AddPlaceholderForm({ busy, onAdd }: { busy: boolean; onAdd: (displayName: string) => void }) {
   const [name, setName] = useState("");
   return (

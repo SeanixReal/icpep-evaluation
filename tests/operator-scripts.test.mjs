@@ -998,3 +998,24 @@ test("a group can be listed or taken back to its code, by its leader", async () 
   assert.match(evaluate, /aria-pressed=\{!isPublic\}/);
   assert.match(page, /setGroupIsPublic\(group\?\.visibility === "public"\)/);
 });
+
+test("a member can leave their own group and the client provides a confirmation dialog", async () => {
+  const membershipRoute = await source("app/api/users/[uid]/memberships/[groupId]/route.ts");
+  const evaluate = await source("app/components/evaluate.tsx");
+  const app = await source("app/page.tsx");
+  const firebase = await source("lib/firebase.ts");
+
+  // Route allows self-removal (token.uid === uid && active === false) while requiring leader/admin for others or reactivation
+  assert.match(membershipRoute, /token\.uid !== uid \|\| active !== false/);
+  assert.match(membershipRoute, /requireAdminOrGroupOwner/);
+
+  // Client helper exists
+  assert.match(firebase, /export async function leaveGroup\(/);
+
+  // UI components and dialogs exist
+  assert.match(evaluate, /export function LeaveGroupDialog\(/);
+  assert.match(evaluate, /Leave \{groupName\}\?/);
+  assert.match(app, /Leave group/);
+  assert.match(app, /handleLeaveGroup/);
+});
+
