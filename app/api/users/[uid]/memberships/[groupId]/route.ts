@@ -5,6 +5,7 @@ import { safeId } from "../../../../../../lib/server/domain";
 import {
   ApiError,
   badRequest,
+  isAdmin,
   notFound,
   readJsonObject,
   requireAdminOrGroupOwner,
@@ -32,8 +33,7 @@ type RouteContext = {
  * scoring against.
  *
  * The group's leader may do this to their own roster; an administrator may do
- * it to any. Neither can remove the leader, which is what keeps a group from
- * ending up with nobody able to open or close it.
+ * it to any, the leader included.
  */
 export async function PATCH(request: Request, context: RouteContext): Promise<NextResponse> {
   try {
@@ -49,7 +49,7 @@ export async function PATCH(request: Request, context: RouteContext): Promise<Ne
     const membershipRef = db.doc(`users/${uid}/memberships/${groupId}`);
     const rosterRef = db.doc(`committees/${groupId}/members/${uid}`);
 
-    await db.runTransaction(async (transaction) => {
+    const removedLeader = await db.runTransaction(async (transaction) => {
       const [groupSnapshot, membershipSnapshot, rosterSnapshot] = await transaction.getAll(
         groupRef, membershipRef, rosterRef,
       );
@@ -58,21 +58,37 @@ export async function PATCH(request: Request, context: RouteContext): Promise<Ne
       requireAdminOrGroupOwner(token, groupSnapshot.data()?.ownerUid);
       if (!membershipSnapshot.exists && !rosterSnapshot.exists) notFound();
 
-      // The leader is the group's authority for opening and closing it. Taking
-      // them out would leave a group nobody but an administrator can run.
-      if (!active && groupSnapshot.data()?.ownerUid === uid) {
+      const leadsThisGroup = !active && groupSnapshot.data()?.ownerUid === uid;
+      // A leader removing themselves would leave a group nobody on the roster
+      // can open or close. An administrator can, because they can run the
+      // group from the console and hand it to somebody else afterwards; the
+      // group is simply left without a leader until they do.
+      if (leadsThisGroup && !isAdmin(token)) {
         throw new ApiError(409, "This group's leader cannot be removed from their own group.");
       }
 
+      if (leadsThisGroup) {
+        // Empty rather than deleted: Rules read this field with a default and
+        // the event route copies it straight through, so the absence of a
+        // leader is spelled the same way everywhere it is already handled.
+        transaction.update(groupRef, { ownerUid: "", updatedAt: FieldValue.serverTimestamp() });
+      }
       if (membershipSnapshot.exists) {
-        transaction.update(membershipRef, { active, updatedAt: FieldValue.serverTimestamp() });
+        transaction.update(membershipRef, {
+          active,
+          // The label follows the pointer. Left saying "leader", a restored
+          // account would read as running a group it no longer owns.
+          ...(leadsThisGroup ? { role: "member" } : {}),
+          updatedAt: FieldValue.serverTimestamp(),
+        });
       }
       if (rosterSnapshot.exists) {
         transaction.update(rosterRef, { active });
       }
+      return leadsThisGroup;
     });
 
-    return NextResponse.json({ uid, groupId, active });
+    return NextResponse.json({ uid, groupId, active, removedLeader });
   } catch (error) {
     return sendError(error, "user membership route");
   }

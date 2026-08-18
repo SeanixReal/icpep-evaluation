@@ -5,12 +5,12 @@ import { getAdminDb } from "../../../../../../lib/server/admin";
 import { DEFAULT_RUBRIC_CRITERIA } from "../../../../../../lib/evaluation";
 import {
   effectiveCampaignStatus,
-  eventCampaignId,
   isActiveJoinCode,
   safeId,
   timestampMillis,
   validPosition,
 } from "../../../../../../lib/server/domain";
+import { latestRunId } from "../../../../../../lib/server/redo";
 import {
   ApiError,
   badRequest,
@@ -36,7 +36,10 @@ export async function POST(request: Request, context: RouteContext): Promise<Nex
     const db = getAdminDb();
     const groupRef = db.doc(`committees/${groupId}`);
     const eventRef = db.doc(`events/${eventId}`);
-    const campaignId = eventCampaignId(eventId, groupId);
+    // Not the first run's ID but the one at the end of its supersede chain:
+    // a group that redid this event once is on run two, and re-selecting the
+    // event must return them to that rather than to the archived run one.
+    const campaignId = await latestRunId(db, eventId, groupId);
     const campaignRef = db.doc(`campaigns/${campaignId}`);
 
     const result = await db.runTransaction(async (transaction) => {

@@ -121,8 +121,17 @@ export function opaqueTargetId(campaignId: string, uid: string): string {
 }
 
 /** Exactly one stable campaign per event + group pair. */
-export function eventCampaignId(eventId: string, groupId: string): string {
-  return `evt-${createHash("sha256").update(`${eventId}:${groupId}`, "utf8").digest("hex").slice(0, 28)}`;
+/**
+ * The campaign a group runs for an event, by run number.
+ *
+ * Run 1 hashes the pair alone, which is the ID every campaign created before
+ * redos existed already has; a redo is a new run and hashes its number in as
+ * well. So the first run of an event keeps its identity for ever and later
+ * runs get their own, which is what lets a superseded run go on being read.
+ */
+export function eventCampaignId(eventId: string, groupId: string, run = 1): string {
+  const seed = run <= 1 ? `${eventId}:${groupId}` : `${eventId}:${groupId}:r${run}`;
+  return `evt-${createHash("sha256").update(seed, "utf8").digest("hex").slice(0, 28)}`;
 }
 
 export function validPosition(value: unknown): value is CommitteeMemberRecord["position"] {

@@ -74,9 +74,19 @@ test("events isolate reusable group campaigns and deduplicate officer ballots by
   const selection = await source("app/api/groups/[groupId]/events/[eventId]/route.ts");
   const results = await source("app/api/events/[eventId]/results/route.ts");
   const state = await source("app/api/campaigns/[campaignId]/state/route.ts");
-  assert.match(selection, /eventCampaignId\(eventId, groupId\)/);
+  const redo = await source("lib/server/redo.ts");
+  // One campaign per event per group still, but a redo makes a second run of
+  // the same pair, so selecting an event resolves to the run at the end of the
+  // supersede chain rather than to the archived one the chain starts from.
+  assert.match(selection, /await latestRunId\(db, eventId, groupId\)/);
+  assert.match(redo, /let id = eventCampaignId\(eventId, groupId\)/);
+  assert.match(redo, /if \(!safeId\(next\)\) return id/);
   assert.match(selection, /criterionIds\.length === 0/);
   assert.match(results, /if \(!unique\.has\(candidate\.uid\)\) unique\.set\(candidate\.uid, candidate\)/);
+  // A superseded run keeps its ballots, so the event has to leave them out
+  // itself: counted, they would win the earliest-submission tie-break above
+  // and put a redone group's own members on the list twice.
+  assert.match(results, /!safeId\(snapshot\.data\(\)\?\.supersededBy\)/);
   assert.match(results, /overallMean/);
   assert.match(results, /minimumRespondents/);
   assert.match(results, /const criterionSuppressed = scores\.length < minimumRespondents/);
@@ -164,7 +174,7 @@ test("PR review invariants remain enforced across invites, lifecycle, identity, 
   assert.match(state, /const hasLinkedUid/);
   assert.match(profile, /validateOnboarding/);
   assert.match(globals, /\^\(\?:\(\?:icpep\|chapter\)/);
-  assert.match(admin, /eventChoice\?\.groupId === selectedGroup\.id/);
+  assert.match(admin, /<GroupManagerDialog\s+key=\{managingGroup\.id\}/);
   assert.match(evaluate, /role="radiogroup"/);
 });
 
@@ -745,7 +755,8 @@ test("an event can be renamed, archived, and closed everywhere", async () => {
   assert.match(client, /export async function closeEventEverywhere/);
   // Closing every group at once cannot be undone, so it asks first.
   assert.match(admin, /Close .*for every group\? Nobody can submit afterwards/);
-  assert.match(admin, /\{event\.active \? "Archive" : "Restore"\}/);
+  assert.match(admin, /onArchiveEvent\(event\.id, true\)/, "the console archives an event");
+  assert.match(admin, /onArchiveEvent\(event\.id, false\)/, "the archive screen restores it");
 });
 
 test("an invite link finishes the join without asking for the code again", async () => {
@@ -896,7 +907,8 @@ test("an administrator builds a group they are not in", async () => {
   assert.match(admin, /<AddPlaceholderForm busy=\{busy\} onAdd=\{onAddPlaceholder\}/);
   // Leadership goes to somebody with an account: a name still waiting to be
   // claimed has nobody behind it to open or close anything.
-  assert.match(admin, /!member\.placeholder && member\.uid !== selectedGroup\?\.ownerUid/);
+  assert.match(admin, /const leads = member\.uid === group\.ownerUid/);
+  assert.match(admin, /!member\.placeholder && !leads/);
   assert.match(admin, /Make leader/);
   assert.match(page, /await transferGroupLeadership\(adminGroupId, uid\)/);
 });

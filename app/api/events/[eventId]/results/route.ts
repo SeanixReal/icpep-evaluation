@@ -31,11 +31,24 @@ export async function GET(request: Request, context: RouteContext): Promise<Next
     if (!safeId(eventId)) badRequest();
 
     const db = getAdminDb();
-    const [eventSnapshot, campaignSnapshot] = await Promise.all([
+    const [eventSnapshot, allCampaignSnapshot] = await Promise.all([
       db.doc(`events/${eventId}`).get(),
       db.collection("campaigns").where("eventId", "==", eventId).get(),
     ]);
     if (!eventSnapshot.exists) notFound();
+    /**
+     * Only the run each group is actually on.
+     *
+     * A superseded run keeps every ballot it was given, which is the point of
+     * redoing rather than resetting — but those answers were about a roster
+     * that turned out to be wrong. Counting them would deduplicate an
+     * officer's score in favour of the ballot that was withdrawn, and would
+     * list a redone group's own members twice.
+     */
+    const campaignSnapshot = {
+      docs: allCampaignSnapshot.docs.filter((snapshot) => !safeId(snapshot.data()?.supersededBy)),
+      get size() { return this.docs.length; },
+    };
     const eventTitle = typeof eventSnapshot.data()?.title === "string" ? eventSnapshot.data()!.title : "Event";
     const minimumRespondents = Math.max(1, ...campaignSnapshot.docs.map((snapshot) => {
       const value = snapshot.data()?.minRespondents;

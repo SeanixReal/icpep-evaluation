@@ -132,7 +132,9 @@ service cloud.firestore {
           'status', 'manualOverride', 'startsAt', 'endsAt', 'createdBy',
           'createdAt', 'updatedAt', 'rosterCommitteeId', 'rosterFrozenAt',
           'rosterVersion', 'rosterConfirmedByRole', 'rosterConfirmedAt',
-          'eligibleVoterCount', 'eventId'
+          'eligibleVoterCount', 'eventId',
+          'runVersion', 'supersedes', 'supersededBy', 'supersededAt',
+          'redoReason', 'redoStartedByRole'
         ]) &&
         data.title is string && data.title.size() > 0 && data.title.size() <= 200 &&
         data.eligibleCommitteeIds is list && data.eligibleCommitteeIds.size() > 0 &&
@@ -160,7 +162,19 @@ service cloud.firestore {
         (!('eligibleVoterCount' in data) ||
           (data.eligibleVoterCount is int && data.eligibleVoterCount > 0 && data.eligibleVoterCount <= 1000)) &&
         ((!('rosterConfirmedByRole' in data) && !('rosterConfirmedAt' in data)) ||
-          (data.rosterConfirmedByRole in ['leader', 'admin'] && data.rosterConfirmedAt is timestamp));
+          (data.rosterConfirmedByRole in ['leader', 'admin'] && data.rosterConfirmedAt is timestamp)) &&
+        /* A redo replaces a run rather than rewriting it, so the run number
+         * only ever counts up and a superseded run always names what replaced
+         * it and when. */
+        (!('runVersion' in data) || (data.runVersion is int && data.runVersion > 0)) &&
+        (!('supersedes' in data) ||
+          (data.supersedes is string && data.supersedes.size() > 0 && data.supersedes.size() <= 128)) &&
+        (!('supersededBy' in data) ||
+          (data.supersededBy is string && data.supersededBy.size() > 0 && data.supersededBy.size() <= 128)) &&
+        (('supersededBy' in data) == ('supersededAt' in data)) &&
+        (!('supersededAt' in data) || data.supersededAt is timestamp) &&
+        (!('redoReason' in data) || (data.redoReason is string && data.redoReason.size() <= 300)) &&
+        (!('redoStartedByRole' in data) || data.redoStartedByRole in ['leader', 'admin']);
     }
 
     function validJoinCodePayload(data) {
@@ -298,6 +312,15 @@ service cloud.firestore {
         request.resource.data.committeeId == resource.data.committeeId &&
         request.resource.data.campaignId == resource.data.campaignId;
       allow delete: if admin();
+    }
+
+    /* Leaders' requests to run an event again. Written only by the trusted
+     * routes, which check the leader owns the group and that the run they are
+     * asking about is still the one the group is on. Members never see them:
+     * a request names a group and a leader, and nothing about a ballot. */
+    match /redoRequests/{requestId} {
+      allow get, list: if admin();
+      allow create, update, delete: if false;
     }
 
     match /campaigns/{campaignId} {

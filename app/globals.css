@@ -12,6 +12,10 @@
   --line-strong: #cdd4de;
   --text: #12151c;
   --muted: #5c6675;
+  /* The select arrow. The platform draws its own and cannot be told about
+     the palette, so it becomes a background image and its stroke joins
+     the theme like every other colour here. */
+  --chevron: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%235c6675' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'><path d='M4 6.5 8 10.5 12 6.5'/></svg>");
   --accent: #1f5fd8;
   --accent-hover: #1a4fb5;
   --accent-soft: #e8f0fe;
@@ -50,6 +54,10 @@
     --line-strong: #3a414f;
     --text: #e9ecf2;
     --muted: #99a2b2;
+    /* The select arrow. The platform draws its own and cannot be told about
+       the palette, so it becomes a background image and its stroke joins
+       the theme like every other colour here. */
+    --chevron: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%2399a2b2' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'><path d='M4 6.5 8 10.5 12 6.5'/></svg>");
     --accent: #6f9bf5;
     --accent-hover: #8bafff;
     --accent-soft: #1b2740;
@@ -80,6 +88,10 @@
   --line-strong: #3a414f;
   --text: #e9ecf2;
   --muted: #99a2b2;
+  /* The select arrow. The platform draws its own and cannot be told about
+     the palette, so it becomes a background image and its stroke joins
+     the theme like every other colour here. */
+  --chevron: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%2399a2b2' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'><path d='M4 6.5 8 10.5 12 6.5'/></svg>");
   --accent: #6f9bf5;
   --accent-hover: #8bafff;
   --accent-soft: #1b2740;
@@ -269,6 +281,30 @@ p { margin: 0; }
 }
 .input::placeholder { color: var(--muted); }
 .input:focus-visible, .select:focus-visible { border-color: var(--accent); outline-offset: 0; }
+/* The platform's own select is a system control wearing none of the palette:
+   a grey bevel, its own arrow, and a hairline that does not match the input
+   beside it. The field is redrawn here so the two read as one control, and
+   the arrow becomes a themed background image.
+
+   The list that drops open is still the platform's -- no stylesheet opens it --
+   but color-scheme on :root and an explicit colour on the options are what
+   that list actually reads, so it arrives in the right palette rather than as
+   a white sheet over a dark page. */
+.select {
+  appearance: none; -webkit-appearance: none;
+  padding-right: 34px; font-weight: 600; cursor: pointer;
+  background-image: var(--chevron);
+  background-repeat: no-repeat;
+  background-position: right 11px center;
+  background-size: 15px 15px;
+  transition: border-color 120ms ease, background-color 120ms ease;
+}
+.select:hover:not(:disabled) { border-color: var(--accent); background-color: var(--raised); }
+.select:disabled { color: var(--muted); cursor: not-allowed; opacity: 0.7; }
+.select option { background: var(--surface); color: var(--text); font-weight: 600; }
+/* Reads as a hint in the closed field and as a placeholder row in the open
+   list, which is what "Select an event" is -- not one of the events. */
+.select option[value=""] { color: var(--muted); }
 .input--code { font-weight: 650; letter-spacing: 0.08em; text-transform: uppercase; }
 
 .notice { padding: 11px 13px; border: 1px solid var(--line); border-radius: 8px; font-size: 0.8125rem; }
@@ -311,6 +347,17 @@ p { margin: 0; }
 .table tbody tr:last-child th, .table tbody tr:last-child td { border-bottom: 0; }
 .table tbody th { font-weight: 600; }
 .table-note { padding: 12px 16px; color: var(--muted); font-size: 0.75rem; border-top: 1px solid var(--line); }
+/* A panel hides what leaves it, so its rounded corners hold. On a phone that
+   also hid the last column of the widest admin tables -- the column with the
+   buttons in it, reachable by nothing. A table that cannot fit scrolls inside
+   its panel instead of being cropped by it. */
+.panel-scroll { overflow-x: auto; }
+/* The scroller alone is not enough: a table at width: 100% squeezes itself
+   into whatever it is given and spills its cell contents instead of growing,
+   so there is nothing for the wrapper to scroll. The floor makes the table
+   take a readable width and hand the overflow to the wrapper. Above it,
+   width: 100% still wins. */
+.panel-scroll > .table { min-width: 560px; }
 .num { text-align: right; font-variant-numeric: tabular-nums; }
 
 /* ---------- access ---------- */
@@ -510,6 +557,28 @@ p { margin: 0; }
    between the dialog and the part that is supposed to scroll. It has to carry
    the column through, or a long form overflows the cap instead of scrolling. */
 .dialog > form { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+
+/* Managing a group is a screen's worth of controls, not a question with two
+   answers, so it gets the width of one. Everything else about it -- the cap,
+   the scrolling body, the pinned actions -- is the dialog it already was. */
+.dialog--wide { width: min(900px, 100%); }
+/* A grid item is min-width: auto by default, so one wide table inside pushes
+   the whole dialog past its own cap instead of scrolling within it. */
+.dialog-body > * { min-width: 0; }
+/* Sections of one dialog, told apart by a rule rather than by spacing alone:
+   at this width the eye needs the edge to know where the roster stops and the
+   results begin. */
+.dialog-section { display: grid; gap: 12px; min-width: 0; }
+.dialog-section + .dialog-section { padding-top: 16px; border-top: 1px solid var(--line); }
+.dialog-section > h3 {
+  color: var(--muted); font-size: 0.6875rem; font-weight: 700;
+  letter-spacing: 0.06em; text-transform: uppercase;
+}
+.dialog-section > h3 + p { margin-top: -6px; color: var(--muted); font-size: 0.8125rem; }
+/* Tables keep their own horizontal scroll so the dialog never grows one. */
+.dialog-scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: 9px; }
+.dialog-scroll > .table th, .dialog-scroll > .table td { padding: 9px 12px; white-space: nowrap; }
+.dialog-scroll > .table th:first-child, .dialog-scroll > .table td:first-child { white-space: normal; }
 
 
 .check { display: flex; gap: 10px; align-items: flex-start; padding: 13px; border: 1px solid var(--line); border-radius: 9px; background: var(--raised); }

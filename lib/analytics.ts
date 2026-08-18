@@ -58,7 +58,10 @@ export type AnalyticsEvent =
   | "admin_granted"
   | "admin_revoked"
   | "join_code_paused"
-  | "join_code_resumed";
+  | "join_code_resumed"
+  | "redo_requested"
+  | "redo_declined"
+  | "evaluation_redone";
 
 function enabled(): boolean {
   return Boolean(process.env.NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN);
