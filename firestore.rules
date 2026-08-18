@@ -116,6 +116,23 @@ service cloud.firestore {
     }
 
     /*
+     * On the roster this run froze.
+     *
+     * Being a member today is not the same as having been one when the
+     * evaluation opened. Somebody who joined afterwards is absent from the
+     * target list everybody else is marking, so they are scored by nobody and
+     * have no standing to score. Claiming a placeholder is the exception, and
+     * it works by adding that account to this very list.
+     *
+     * A campaign frozen before the list existed carries none, and keeps the
+     * behaviour it was opened under.
+     */
+    function frozenVoter(campaignId) {
+      let voters = campaign(campaignId).data.get('frozenVoterIds', null);
+      return voters == null || voters.hasAny([request.auth.uid]);
+    }
+
+    /*
      * Join codes are checked only by the trusted join API, which is the sole
      * writer of membership documents. A code is an invite, not a session: once
      * a member is in a group, revoking the code stops new joins while the
@@ -132,7 +149,7 @@ service cloud.firestore {
           'status', 'manualOverride', 'startsAt', 'endsAt', 'createdBy',
           'createdAt', 'updatedAt', 'rosterCommitteeId', 'rosterFrozenAt',
           'rosterVersion', 'rosterConfirmedByRole', 'rosterConfirmedAt',
-          'eligibleVoterCount', 'eventId',
+          'eligibleVoterCount', 'frozenVoterIds', 'eventId',
           'runVersion', 'supersedes', 'supersededBy', 'supersededAt',
           'redoReason', 'redoStartedByRole'
         ]) &&
@@ -161,6 +178,8 @@ service cloud.firestore {
         (!('rosterVersion' in data) || (data.rosterVersion is int && data.rosterVersion > 0)) &&
         (!('eligibleVoterCount' in data) ||
           (data.eligibleVoterCount is int && data.eligibleVoterCount > 0 && data.eligibleVoterCount <= 1000)) &&
+        (!('frozenVoterIds' in data) ||
+          (data.frozenVoterIds is list && data.frozenVoterIds.size() <= 1000)) &&
         ((!('rosterConfirmedByRole' in data) && !('rosterConfirmedAt' in data)) ||
           (data.rosterConfirmedByRole in ['leader', 'admin'] && data.rosterConfirmedAt is timestamp)) &&
         /* A redo replaces a run rather than rewriting it, so the run number
@@ -383,11 +402,13 @@ service cloud.firestore {
           campaign(campaignId).data.status != 'archived';
         allow list: if false;
         allow create: if self(uid) && currentMemberOfCampaign(campaignId) &&
+          frozenVoter(campaignId) &&
           openCampaign(campaignId) && validDraftData(campaignId, request.resource.data) &&
           request.resource.data.ownerUid == uid && request.resource.data.state == 'draft' &&
           request.resource.data.rubricVersion == campaign(campaignId).data.rubricVersion &&
           request.resource.data.updatedAt == request.time;
         allow update: if self(uid) && currentMemberOfCampaign(campaignId) &&
+          frozenVoter(campaignId) &&
           openCampaign(campaignId) && validDraftData(campaignId, request.resource.data) &&
           request.resource.data.ownerUid == resource.data.ownerUid &&
           request.resource.data.committeeId == resource.data.committeeId &&

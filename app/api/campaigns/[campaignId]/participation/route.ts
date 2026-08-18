@@ -64,6 +64,13 @@ export async function GET(request: Request, context: RouteContext): Promise<Next
       db.collection(`campaigns/${campaignId}/ballots`).get(),
     ]);
 
+    // Who the freeze actually included. A campaign frozen before this list
+    // existed carries none, and everybody active is treated as eligible, which
+    // is the behaviour those runs opened under.
+    const frozenVoterIds = Array.isArray(campaign.frozenVoterIds)
+      ? new Set(campaign.frozenVoterIds.filter((uid: unknown): uid is string => typeof uid === "string"))
+      : null;
+
     // Both collections are keyed by the voter's own UID, so membership of
     // these sets is the whole answer.
     const started = new Set(draftSnapshot.docs.map((snapshot) => snapshot.id));
@@ -92,7 +99,11 @@ export async function GET(request: Request, context: RouteContext): Promise<Next
           ? "submitted"
           : started.has(row.uid)
             ? "in-progress"
-            : "not-started",
+            // Named before "not started" so nobody is chased for missing an
+            // evaluation that had already closed its roster when they arrived.
+            : frozenVoterIds && !frozenVoterIds.has(row.uid)
+              ? "joined-late"
+              : "not-started",
     }));
 
     const result: CampaignParticipation = {

@@ -156,10 +156,12 @@ export interface CampaignParticipant {
   /** True once somebody claimed that placeholder row as themselves. */
   claimed: boolean;
   /**
-   * `cannot-vote` is a placeholder: a ballot is keyed by an Auth UID and this
-   * row has none, so it is not that they are late.
+   * Two of these are not lateness and must not be chased as if they were.
+   * `cannot-vote` is a placeholder -- a ballot is keyed by an Auth UID and
+   * that row has none. `joined-late` arrived after the roster froze, so this
+   * run is not theirs to answer and nobody is scoring them in it either.
    */
-  participation: "submitted" | "in-progress" | "not-started" | "cannot-vote";
+  participation: "submitted" | "in-progress" | "not-started" | "cannot-vote" | "joined-late";
 }
 
 export interface CampaignParticipation {

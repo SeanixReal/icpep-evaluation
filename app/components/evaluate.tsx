@@ -149,6 +149,13 @@ export function rosterParticipationChip(
   if (participation === "in-progress") {
     return { label: "Started", className: "chip chip--warn", note: "They have begun but not sent it." };
   }
+  if (participation === "joined-late") {
+    return {
+      label: "Joined after this opened",
+      className: "chip",
+      note: "The roster had already frozen, so this run is not theirs to answer and nobody is scoring them in it. They are included in the next one.",
+    };
+  }
   if (participation === "cannot-vote") {
     return {
       label: "Nobody linked",
@@ -161,7 +168,8 @@ export function rosterParticipationChip(
 
 /** The one-line summary above a roster: how many are in, how many are left. */
 export function ParticipationSummary({ people }: { people: readonly CampaignParticipant[] }) {
-  const voters = people.filter((person) => person.participation !== "cannot-vote");
+  const voters = people.filter((person) =>
+    person.participation !== "cannot-vote" && person.participation !== "joined-late");
   const submitted = voters.filter((person) => person.participation === "submitted").length;
   const started = voters.filter((person) => person.participation === "in-progress").length;
   const waiting = people.length - voters.length;
@@ -171,7 +179,7 @@ export function ParticipationSummary({ people }: { people: readonly CampaignPart
       <strong>{submitted}</strong> of {voters.length} submitted
       {started ? ` · ${started} started` : ""}
       {voters.length > 0 && submitted >= voters.length ? " · everyone has answered" : ""}
-      {waiting ? ` · ${waiting} waiting to be claimed` : ""}
+      {waiting ? ` · ${waiting} not answering this one` : ""}
     </p>
   );
 }
