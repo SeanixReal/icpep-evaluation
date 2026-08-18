@@ -177,6 +177,7 @@ export function DemoWorkbench() {
               onSetUserAdmin={() => undefined}
               onSetUserMembership={() => undefined}
               onLinkOfficer={() => undefined}
+              onLinkOfficerEmail={() => undefined}
               onArchiveGroup={() => undefined}
               onSetGroupVisibility={() => undefined}
               onSetGroupJoinsOpen={() => undefined}

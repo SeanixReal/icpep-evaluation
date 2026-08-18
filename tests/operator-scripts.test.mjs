@@ -246,14 +246,37 @@ test("admin claim and membership changes keep an operator and a leader in place"
 
 test("club-wide links require a verified Google account and stay one-to-one", async () => {
   const link = await source("app/api/global-targets/[targetId]/route.ts");
+  const create = await source("app/api/global-targets/route.ts");
+  const links = await source("lib/server/officer-links.ts");
 
   assert.match(link, /requireAdminClaim\(token\)/);
+  assert.match(create, /requireAdminClaim\(token\)/);
+  // An account that exists must still be a verified Google sign-in. One that
+  // does not exist yet is a pending link, which is a different thing.
+  assert.match(links, /providerId === "google\.com"/);
+  assert.match(links, /user\.emailVerified/);
   assert.match(link, /providerId === "google\.com"/);
-  assert.match(link, /user\.emailVerified/);
-  // Two officer records pointing at one account would both claim its roster row.
-  assert.match(link, /where\("linkedUid", "==", user\.uid\)/);
-  assert.match(link, /snapshot\.id !== targetId/);
+
+  // Two officer records pointing at one account would both claim its roster
+  // row, so uniqueness covers the resolved UID and the pending address alike:
+  // one address given to two records resolves onto one person later.
+  assert.match(links, /where\("linkedEmail", "==", email\)/);
+  assert.match(links, /where\("linkedUid", "==", uid\)/);
+  assert.match(links, /snapshot\.id !== exceptTargetId/);
   assert.match(link, /FieldValue\.delete\(\)/);
+
+  // A pending link resolves itself at first contact, from a Firebase-verified
+  // address rather than one somebody typed, and never blocks onboarding.
+  assert.match(links, /export async function reconcilePendingOfficerLink/);
+  assert.match(links, /typeof linkedUid !== "string" \|\| linkedUid\.length === 0/);
+  const profile = await source("app/api/profile/route.ts");
+  const join = await source("app/api/groups/join/route.ts");
+  for (const entry of [profile, join]) {
+    assert.match(entry, /reconcilePendingOfficerLink\(/);
+    assert.match(entry, /requireGoogleIdentity\(token\)/);
+  }
+  // The address stays on the officer record and never reaches a roster copy.
+  assert.doesNotMatch(links, /committees\//);
 });
 
 test("the join code can be closed to new joins by its leader", async () => {

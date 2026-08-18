@@ -1506,6 +1506,12 @@ export default function Home() {
                 setUserGroupMembership(uid, groupId, active))}
               onArchiveGroup={(groupId, archived) => void adminAction(() =>
                 setGroupArchived(groupId, archived))}
+              onLinkOfficerEmail={(targetId, email) => void adminAction(async () => {
+                // The route holds an address that has not signed in yet as a
+                // pending link, so this is the same call either way.
+                await linkGlobalTarget(targetId, email ? { email } : null);
+                captureAnalytics(email ? "officer_linked" : "officer_unlinked");
+              })}
               onLinkOfficer={(uid, targetId) => void adminAction(async () => {
                 // Moving a link is two writes: one account may only back one
                 // officer record, so the old seat is cleared before the new one

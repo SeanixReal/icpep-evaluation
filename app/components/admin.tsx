@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useState, type FormEvent } from "react";
+import { Fragment, useRef, useState, type FormEvent } from "react";
 import { Icon } from "./icons";
 import { AddPlaceholderForm, InlineRename, ParticipationSummary, positionLabel, RedoReasonDialog, RosterConfirmationDialog, rosterParticipationChip, statusChip, targetTitle } from "./evaluate";
 import { csvFilename, downloadCsv, toCsv, type CsvValue } from "../../lib/csv";
@@ -47,6 +47,20 @@ export interface AdminResults {
   aggregates: CriterionAggregate[];
   /** Participation only: how many have answered, never who or what. */
   progress?: { eligible: number; started: number; submitted: number };
+}
+
+/**
+ * Which of the three states an officer's account link is in.
+ *
+ * Separating "pending" from "not linked" is the whole point: the two look
+ * identical on a roster -- the officer appears as their own row rather than
+ * merged with their member row -- but one is waiting for a person and the
+ * other is waiting for an administrator.
+ */
+function officerLinkState(person: GlobalTargetWithId): { label: string; className: string } {
+  if (person.linkedUid) return { label: "Linked", className: "chip chip--ok" };
+  if (person.linkedEmail) return { label: "Pending sign-in", className: "chip chip--warn" };
+  return { label: "Not linked", className: "chip" };
 }
 
 /**
@@ -113,6 +127,92 @@ function LinkOfficerDialog({
             {busy ? "Saving…" : choice ? "Link account" : "Remove link"}
           </button>
         </div>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The Google account behind a club-wide officer, in whichever of its three
+ * states it is in.
+ *
+ * The address is accepted before that person has ever opened the app, which is
+ * the point: officers are configured ahead of an evaluation, and waiting for
+ * each of them to sign in first was the thing that made this look broken. An
+ * address with no account yet is held as pending and resolves itself the first
+ * time that Google account arrives.
+ */
+function OfficerLinkDialog({
+  person,
+  busy,
+  onCancel,
+  onSave,
+  onUnlink,
+}: {
+  person: GlobalTargetWithId;
+  busy: boolean;
+  onCancel: () => void;
+  onSave: (email: string) => void;
+  onUnlink: () => void;
+}) {
+  const [email, setEmail] = useState(person.linkedEmail ?? "");
+  const emailRef = useRef<HTMLInputElement>(null);
+  const dialogRef = useModalDialog<HTMLDivElement>({ onClose: onCancel, busy, initialFocus: emailRef });
+  const state = officerLinkState(person);
+  const trimmed = email.trim().toLowerCase();
+  const changed = trimmed !== (person.linkedEmail ?? "").toLowerCase();
+
+  return (
+    <div className="dialog-backdrop" role="presentation" onMouseDown={(event) => {
+      if (event.target === event.currentTarget && !busy) onCancel();
+    }}>
+      <div ref={dialogRef} tabIndex={-1} className="dialog" role="dialog" aria-modal="true" aria-labelledby="officer-link-title">
+        <form onSubmit={(event) => { event.preventDefault(); if (trimmed && changed) onSave(trimmed); }}>
+          <div className="dialog-head">
+            <div>
+              <h2 id="officer-link-title">Google account</h2>
+              <p>{person.displayName}{person.title ? ` · ${person.title}` : ""}</p>
+            </div>
+            <span className={state.className}>{state.label}</span>
+          </div>
+          <div className="dialog-body">
+            <label className="field">
+              <span>Their Google address</span>
+              <input
+                ref={emailRef}
+                className="input"
+                type="email"
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
+                placeholder="officer@gmail.com"
+                maxLength={254}
+              />
+              <small>
+                They do not have to have signed in yet. Until they do, this is held as pending and
+                links itself the first time that account opens the app.
+              </small>
+            </label>
+            {/* The rule that makes a correct link look like it did nothing. */}
+            <p className="notice notice--info">
+              A link decides whether this officer and their group-member row merge into one person on
+              the sheet. It applies at the next roster freeze — evaluations already open keep the
+              roster they opened with, and Run it again is how a frozen one is corrected.
+            </p>
+          </div>
+          <div className="dialog-foot dialog-foot--split">
+            {person.linkedEmail || person.linkedUid ? (
+              <button className="btn btn--danger btn--sm" type="button" disabled={busy} onClick={onUnlink}>
+                Remove link
+              </button>
+            ) : <span />}
+            <span className="page-actions">
+              <button className="btn" type="button" onClick={onCancel} disabled={busy}>Cancel</button>
+              <button className="btn btn--primary" type="submit" disabled={busy || !trimmed || !changed}>
+                {busy ? "Saving…" : "Save"}
+              </button>
+            </span>
+          </div>
+        </form>
       </div>
     </div>
   );
@@ -1632,6 +1732,7 @@ export function AdminConsole({
   onSetUserAdmin,
   onSetUserMembership,
   onLinkOfficer,
+  onLinkOfficerEmail,
   onArchiveGroup,
   onSetGroupVisibility,
   onSetGroupJoinsOpen,
@@ -1686,6 +1787,8 @@ export function AdminConsole({
   onSetUserAdmin: (uid: string, admin: boolean) => void;
   onSetUserMembership: (uid: string, groupId: string, active: boolean) => void;
   onLinkOfficer: (uid: string, targetId: string | null) => void;
+  /** Set or clear an officer's address; null removes the link entirely. */
+  onLinkOfficerEmail: (targetId: string, email: string | null) => void;
   onArchiveGroup: (groupId: string, archived: boolean) => void;
   onSetGroupVisibility: (groupId: string, visibility: "public" | "code") => void;
   onSetGroupJoinsOpen: (groupId: string, active: boolean) => void;
@@ -1713,6 +1816,7 @@ export function AdminConsole({
   const [copied, setCopied] = useState("");
   const [linkingUser, setLinkingUser] = useState<AdminUserRecord | null>(null);
   const [managingUser, setManagingUser] = useState<AdminUserRecord | null>(null);
+  const [linkingOfficer, setLinkingOfficer] = useState<GlobalTargetWithId | null>(null);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
   const [cohortPage, setCohortPage] = useState(0);
 
@@ -2252,6 +2356,7 @@ export function AdminConsole({
             <thead>
               <tr>
                 <th scope="col">Name</th><th scope="col">Position</th>
+                <th scope="col">Google account</th>
                 <th scope="col">In every group</th>
                 <th scope="col"><span className="sr-only">Order and removal</span></th>
               </tr>
@@ -2261,6 +2366,24 @@ export function AdminConsole({
                 <tr key={person.id}>
                   <th scope="row">{person.displayName}</th>
                   <td>{person.title ?? positionLabel(person.position)}</td>
+                  <td>
+                    {/* The state and the address that produced it, because
+                        "pending" without the address is untestable: an
+                        administrator cannot tell a typo from a person who has
+                        simply not signed in yet. */}
+                    <span className="user-cell">
+                      <button
+                        className="btn btn--ghost btn--sm"
+                        type="button"
+                        disabled={busy}
+                        onClick={() => setLinkingOfficer(person)}
+                        style={{ justifyContent: "flex-start", paddingInline: 0 }}
+                      >
+                        <span className={officerLinkState(person).className}>{officerLinkState(person).label}</span>
+                      </button>
+                      {person.linkedEmail ? <span>{person.linkedEmail}</span> : null}
+                    </span>
+                  </td>
                   <td>
                     <button
                       className="btn btn--sm"
@@ -2336,12 +2459,22 @@ export function AdminConsole({
             </button>
           </form>
           <p className="field" style={{ marginTop: 10 }}>
-            <small>The title is free-form. If an email is provided, that Google account must sign in once before it can be linked. Changes apply to the next event opening.</small>
+            <small>The title is free-form. An email may be given before that person has ever signed in — it is held as pending and links itself when they arrive. Changes apply to the next event opening.</small>
           </p>
         </div>
       </div>
         </>
       )}
+
+      {linkingOfficer ? (
+        <OfficerLinkDialog
+          person={globalTargets.find((person) => person.id === linkingOfficer.id) ?? linkingOfficer}
+          busy={busy}
+          onCancel={() => setLinkingOfficer(null)}
+          onSave={(email) => { onLinkOfficerEmail(linkingOfficer.id, email); setLinkingOfficer(null); }}
+          onUnlink={() => { onLinkOfficerEmail(linkingOfficer.id, null); setLinkingOfficer(null); }}
+        />
+      ) : null}
 
       {managingUser ? (
         <PersonDialog
