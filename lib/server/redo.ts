@@ -203,6 +203,11 @@ export async function supersedeGroupRun(db: Firestore, options: {
     }));
   }
   for (const member of memberSnapshot.docs) {
+    // A placeholder's roster ID belongs to no account, so a merging set here
+    // would create users/{placeholderId}/memberships for somebody who does not
+    // exist. They have no dashboard to repoint; the person who claims the row
+    // gets a real membership at that moment.
+    if (member.data()?.placeholder === true) continue;
     writes.push(writer.set(db.doc(`users/${member.id}/memberships/${groupId}`), {
       campaignId: result.campaignId,
       updatedAt: FieldValue.serverTimestamp(),

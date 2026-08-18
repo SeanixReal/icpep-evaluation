@@ -50,7 +50,14 @@ export async function PATCH(request: Request, context: RouteContext): Promise<Ne
       const group = groupSnapshot.data() ?? {};
       requireAdminOrGroupOwner(token, group.ownerUid);
 
-      const currentOwnerUid = typeof group.ownerUid === "string" ? group.ownerUid : null;
+      const currentOwnerUid = typeof group.ownerUid === "string" && group.ownerUid.length > 0
+        ? group.ownerUid
+        : null;
+      // The outgoing leader may have no membership at all, and whether one
+      // exists is the difference between demoting it and inventing it.
+      const previousMembershipSnapshot = currentOwnerUid
+        ? await transaction.get(db.doc(`users/${currentOwnerUid}/memberships/${groupId}`))
+        : null;
       if (currentOwnerUid === nextOwnerUid) {
         throw new ApiError(409, "That person already leads this group.");
       }
@@ -65,9 +72,17 @@ export async function PATCH(request: Request, context: RouteContext): Promise<Ne
       // The role on a membership is a dashboard hint; ownerUid is the server's
       // authority. Both move together so the two never disagree on screen.
       transaction.update(nextMembershipRef, { role: "leader", updatedAt: FieldValue.serverTimestamp() });
-      if (currentOwnerUid) {
-        transaction.set(db.doc(`users/${currentOwnerUid}/memberships/${groupId}`),
-          { role: "member", updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+      // Demote the outgoing leader only if they were a member to begin with.
+      //
+      // An administrator leads every group they create from the console and is
+      // deliberately not on its roster, so they have no membership to demote.
+      // A merging set would have written one for them -- `{ role: "member" }`
+      // and nothing else -- and that half-formed document is enough to put the
+      // group in their own sidebar under "Your groups". Handing a group over
+      // was making its administrator look like a member of it.
+      if (currentOwnerUid && previousMembershipSnapshot?.exists) {
+        transaction.update(previousMembershipSnapshot.ref,
+          { role: "member", updatedAt: FieldValue.serverTimestamp() });
       }
       return { previousOwnerUid: currentOwnerUid };
     });

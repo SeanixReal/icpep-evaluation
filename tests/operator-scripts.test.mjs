@@ -464,7 +464,11 @@ test("results are no longer withheld below five respondents", async () => {
 
 test("members can see which event they are scoring", async () => {
   const page = await source("app/page.tsx");
-  assert.match(page, /campaign\?\.title \? <span>Event <strong>\{campaign\.title\}<\/strong><\/span>/);
+  // Still named, and named honestly: before an event is chosen the campaign
+  // carries the group's own name, which is not an event anybody is scoring.
+  assert.match(page, /<span>Event <strong>\{campaign\.eventId \? campaign\.title : "None selected yet"\}<\/strong><\/span>/);
+  const history = await source("app/components/evaluate.tsx");
+  assert.match(history, /\{entry\.eventId \? entry\.title : "No event selected yet"\}/);
 });
 
 test("an in-app browser is warned by a failure, not by a prediction", async () => {
