@@ -331,7 +331,11 @@ export async function listMyGroups(): Promise<GroupMembershipWithId[]> {
   const snapshot = await getDocs(collection(db, firebasePaths.users, user.uid, firebasePaths.memberships));
   const memberships = snapshot.docs
     .map((item) => ({ ...item.data(), groupId: item.id }) as GroupMembershipWithId)
-    .filter((membership) => membership.active !== false);
+    // Positively active, not merely "not inactive". Every real membership is
+    // written with active: true, so requiring it keeps a half-formed document
+    // -- one a merging set created without ever joining anybody -- from
+    // showing up here as a group this person belongs to.
+    .filter((membership) => membership.active === true);
   const groupSnapshots = await Promise.all(memberships.map((membership) =>
     getDoc(doc(db, firebasePaths.committees, membership.groupId))));
   return memberships

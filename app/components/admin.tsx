@@ -736,6 +736,12 @@ function GroupManagerDialog({
   const isPublic = group.visibility === "public";
   const chosenEvent = eventChoice || group.currentEventId || "";
   const frozen = Boolean(campaign?.rosterFrozenAt);
+  const leaderOnRoster = members.find((member) => member.uid === group.ownerUid) ?? null;
+  const leaderNote = leaderOnRoster
+    ? `Led by ${leaderOnRoster.displayName}.`
+    : group.ownerUid
+      ? "Led by an administrator, who is not on this roster and is never scored by this group."
+      : "This group has no leader. Use Make leader on somebody who has joined.";
   const criterionLabel = (criterionId: string) =>
     criteria.find((item) => item.id === criterionId)?.label ?? criterionId;
   const toggleExpanded = (id: string) => setExpanded((current) => {
@@ -916,32 +922,26 @@ function GroupManagerDialog({
               ) : null}
             </div>
 
+            {/* The roster, whether or not the evaluation has opened.
+                Opening used to replace this list with the frozen target list,
+                which took the roster and the leader's name off the screen at
+                exactly the point an administrator most wants them: an open
+                evaluation is when somebody asks who is actually in this group
+                and who is running it. */}
             <div className="dialog-section">
-              <h3>{targets.length ? "People being evaluated" : "People who joined"}</h3>
-              <p>{targets.length ? "Locked in when this opened." : "This becomes the list when you open."}</p>
-              {!targets.length ? (
+              <h3>Members</h3>
+              <p>
+                {leaderNote}
+                {frozen
+                  ? " The list being evaluated was frozen when this opened, and changing the roster now does not change it."
+                  : " This becomes the list being evaluated when you open."}
+              </p>
+              {!frozen ? (
                 /* A group can be built before anybody signs in: the names go in
                    here, and each person claims their own when they do. */
                 <AddPlaceholderForm busy={busy} onAdd={onAddPlaceholder} />
               ) : null}
-              {targets.length ? (
-                <div className="dialog-scroll">
-                  <table className="table">
-                    <thead>
-                      <tr><th scope="col">Name</th><th scope="col">Position</th><th scope="col">Source</th></tr>
-                    </thead>
-                    <tbody>
-                      {targets.map((target) => (
-                        <tr key={target.id}>
-                          <th scope="row">{target.displayName}</th>
-                          <td>{targetTitle(target)}</td>
-                          <td>{target.metadata?.source === "global" ? "Club-wide" : "This group"}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              ) : members.length ? (
+              {members.length ? (
                 <div className="dialog-scroll">
                   <div className="roster">
                     {members.map((member) => {
@@ -987,6 +987,29 @@ function GroupManagerDialog({
                 <p className="notice notice--info" role="status">Nobody has joined yet. Share the code above.</p>
               )}
             </div>
+
+            {targets.length ? (
+              <div className="dialog-section">
+                <h3>People being evaluated</h3>
+                <p>Locked in when this opened. Club-wide officers are added to every group.</p>
+                <div className="dialog-scroll">
+                  <table className="table">
+                    <thead>
+                      <tr><th scope="col">Name</th><th scope="col">Position</th><th scope="col">Source</th></tr>
+                    </thead>
+                    <tbody>
+                      {targets.map((target) => (
+                        <tr key={target.id}>
+                          <th scope="row">{target.displayName}</th>
+                          <td>{targetTitle(target)}</td>
+                          <td>{target.metadata?.source === "global" ? "Club-wide" : "This group"}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            ) : null}
 
             {/* Only once the roster has been frozen: before that the roster
                 is still editable, so the fix is to correct it and open, not to

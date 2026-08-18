@@ -1236,7 +1236,10 @@ export function EvaluationHistoryPanel({
                   <Icon name={entry.participation === "submitted" ? "check" : "score"} size={15} />
                 </span>
                 <span className="history-body">
-                  <strong>{entry.title}</strong>
+                  {/* Before an event is chosen the campaign carries the
+                      group's own name, which reads in a history as an event
+                      that never happened. */}
+                  <strong>{entry.eventId ? entry.title : "No event selected yet"}</strong>
                   <span>{participationNote(entry)}</span>
                 </span>
                 {entry.current ? <span className="chip chip--accent">Current event</span> : null}

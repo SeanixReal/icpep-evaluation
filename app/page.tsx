@@ -1443,7 +1443,9 @@ export default function Home() {
                     {/* Members were told the status of something they could not
                         see the name of. The event is the thing being evaluated,
                         so it belongs next to the state of it. */}
-                    {campaign?.title ? <span>Event <strong>{campaign.title}</strong></span> : null}
+                    {campaign ? (
+                      <span>Event <strong>{campaign.eventId ? campaign.title : "None selected yet"}</strong></span>
+                    ) : null}
                     <span>Closes <strong>{formatWindow(campaign?.endsAt)}</strong></span>
                   </div>
                 </div>
