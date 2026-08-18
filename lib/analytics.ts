@@ -32,6 +32,7 @@ export type AnalyticsEvent =
   | "signed_out"
   | "group_created"
   | "group_joined"
+  | "group_left"
   | "group_renamed"
   | "group_listed"
   | "group_unlisted"

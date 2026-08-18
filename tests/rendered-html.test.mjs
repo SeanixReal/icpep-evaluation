@@ -81,6 +81,7 @@ test("groups, scoring, and admin controls exist in the client surface", async ()
   assert.doesNotMatch(source, /Publicity Committee/i);
   assert.match(source, /Copy invite link/i);
   assert.match(source, /Invite link ready/i);
+  assert.match(source, /Leave group/i);
   assert.match(source, /Use a different code/i);
   assert.match(source, /Confirm the roster/i);
   assert.match(source, /I confirm everyone in this group who should participate has joined/i);
@@ -228,7 +229,7 @@ test("draft writes coalesce, and every exit flushes them", async () => {
   // settle what is pending first.
   assert.match(page, /visibilitychange/);
   assert.match(page, /pagehide/);
-  const goToTarget = page.match(/const goToTarget = [\s\S]*?\n  \};/)?.[0] ?? "";
+  const goToTarget = page.match(/const goToTarget = [\s\S]*?\n {2}\};/)?.[0] ?? "";
   assert.match(goToTarget, /flushDraft\(\)/, "changing person must settle the last score");
   const submit = page.match(/const handleSubmit = [\s\S]*?setSubmitting\(true\)/)?.[0] ?? "";
   assert.match(submit, /flushDraft\(\)/, "a failed submit must still leave the scores saved");

@@ -9,8 +9,9 @@ export type IconName =
   | "edit"
   | "group"
   | "home"
-  | "lock"
   | "link"
+  | "lock"
+  | "log-out"
   | "menu"
   | "moon"
   | "person"
@@ -38,6 +39,7 @@ const PATHS: Record<IconName, React.ReactNode> = {
   score: <><rect x="4.5" y="4" width="15" height="17" rx="2.2" /><path d="M8.5 10h7" /><path d="M8.5 14.5h4.5" /></>,
   lock: <><rect x="4" y="10" width="16" height="10.5" rx="2" /><path d="M8 10V7a4 4 0 0 1 8 0v3" /></>,
   link: <><path d="M10.5 13.5a4 4 0 0 0 5.7.1l2-2a4 4 0 0 0-5.7-5.7l-1.1 1.1" /><path d="M13.5 10.5a4 4 0 0 0-5.7-.1l-2 2a4 4 0 0 0 5.7 5.7l1.1-1.1" /></>,
+  "log-out": <><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" /><polyline points="16 17 21 12 16 7" /><line x1="21" y1="12" x2="9" y2="12" /></>,
   menu: <><path d="M4 7h16" /><path d="M4 12h16" /><path d="M4 17h16" /></>,
   moon: <path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z" />,
   plus: <><path d="M12 5v14" /><path d="M5 12h14" /></>,

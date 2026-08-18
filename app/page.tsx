@@ -9,6 +9,7 @@ import {
   EvaluationHistoryPanel,
   GroupsDashboard,
   LeaderPanel,
+  LeaveGroupDialog,
   RosterPanel,
   ScoreSheet,
   scoreKey,
@@ -37,6 +38,7 @@ import {
   joinAnotherGroup,
   joinGroupWithCode,
   joinPublicGroup,
+  leaveGroup,
   listCommittees,
   listEvents,
   listGlobalTargets,
@@ -203,6 +205,8 @@ export default function Home() {
   const [managing, setManaging] = useState(false);
   const [claimPromptOpen, setClaimPromptOpen] = useState(false);
   const [likelyPlaceholderId, setLikelyPlaceholderId] = useState<string | null>(null);
+  const [leaveDialogOpen, setLeaveDialogOpen] = useState(false);
+  const [leaveBusy, setLeaveBusy] = useState(false);
   // A campaign can open or close purely because time passed. Re-render on a
   // slow tick so a page left open does not keep showing a stale window.
   const [, setClockTick] = useState(0);
@@ -883,6 +887,28 @@ export default function Home() {
     }
   };
 
+  const handleLeaveGroup = async () => {
+    if (!activeGroupId) return;
+    setLeaveBusy(true);
+    setGroupError("");
+    try {
+      await leaveGroup(activeGroupId);
+      captureAnalytics("group_left");
+      const updated = await listMyGroups();
+      setMemberships(updated);
+      setLeaveDialogOpen(false);
+      setView("dashboard");
+      setActiveGroupId(null);
+      setCampaign(null);
+      setTargets([]);
+      setCriteria([]);
+    } catch (error) {
+      setGroupError(friendlyError(error, "You couldn't leave this group."));
+    } finally {
+      setLeaveBusy(false);
+    }
+  };
+
   const handleTransferLeadership = async (uid: string, displayName: string) => {
     if (!activeGroupId) return;
     // Handing over is one-way for the person doing it: afterwards they are an
@@ -1449,8 +1475,8 @@ export default function Home() {
                     <span>Closes <strong>{formatWindow(campaign?.endsAt)}</strong></span>
                   </div>
                 </div>
-                {leadsActiveGroup && groupView === "score" ? (
-                  <div className="page-actions">
+                <div className="page-actions">
+                  {leadsActiveGroup && groupView === "score" ? (
                     <button
                       className="btn btn--sm"
                       type="button"
@@ -1460,8 +1486,18 @@ export default function Home() {
                       <Icon name="settings" size={14} />
                       {managing ? "Hide group controls" : "Group controls"}
                     </button>
-                  </div>
-                ) : null}
+                  ) : null}
+                  {!leadsActiveGroup ? (
+                    <button
+                      className="btn btn--danger btn--sm"
+                      type="button"
+                      onClick={() => setLeaveDialogOpen(true)}
+                    >
+                      <Icon name="log-out" size={14} />
+                      Leave group
+                    </button>
+                  ) : null}
+                </div>
               </div>
 
               {groupError ? <p className="notice notice--error" role="alert">{groupError}</p> : null}
@@ -1615,6 +1651,15 @@ export default function Home() {
           busy={leaderBusy}
           onClaim={(memberId) => void handleClaimName(memberId)}
           onDecline={() => setClaimPromptOpen(false)}
+        />
+      ) : null}
+
+      {leaveDialogOpen && activeMembership ? (
+        <LeaveGroupDialog
+          groupName={activeMembership.groupName}
+          busy={leaveBusy}
+          onConfirm={() => void handleLeaveGroup()}
+          onCancel={() => setLeaveDialogOpen(false)}
         />
       ) : null}
 
