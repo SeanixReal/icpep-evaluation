@@ -34,14 +34,20 @@ function tabbableWithin(root: HTMLElement): HTMLElement[] {
     .filter((element) => element.getClientRects().length > 0);
 }
 
-/** Dialogs never stack here, but counting means a future one that does cannot
- *  unlock the page while its parent is still open. */
-let openDialogs = 0;
+/**
+ * Every open dialog, oldest first.
+ *
+ * They do stack: confirming a roster happens on top of the group being
+ * managed. Both traps listen on the document, so without a stack the one
+ * underneath sees focus land somewhere it does not contain and drags it back
+ * out of the dialog the person is actually answering. Only the last one in
+ * handles keys; the rest wait their turn.
+ */
+const openStack: HTMLElement[] = [];
 
 function lockBackgroundScroll(): () => void {
-  openDialogs += 1;
   const body = document.body;
-  if (openDialogs === 1) {
+  if (openStack.length === 1) {
     const gutter = window.innerWidth - document.documentElement.clientWidth;
     body.dataset.scrollLockOverflow = body.style.overflow;
     body.dataset.scrollLockPadding = body.style.paddingRight;
@@ -51,8 +57,7 @@ function lockBackgroundScroll(): () => void {
     if (gutter > 0) body.style.paddingRight = `${gutter}px`;
   }
   return () => {
-    openDialogs -= 1;
-    if (openDialogs > 0) return;
+    if (openStack.length > 0) return;
     body.style.overflow = body.dataset.scrollLockOverflow ?? "";
     body.style.paddingRight = body.dataset.scrollLockPadding ?? "";
     delete body.dataset.scrollLockOverflow;
@@ -91,6 +96,7 @@ export function useModalDialog<T extends HTMLElement>({
     if (!dialog) return;
 
     const previouslyFocused = document.activeElement as HTMLElement | null;
+    openStack.push(dialog);
     const releaseScroll = lockBackgroundScroll();
 
     const focusFirst = () => {
@@ -107,6 +113,9 @@ export function useModalDialog<T extends HTMLElement>({
     const frame = requestAnimationFrame(focusFirst);
 
     const onKeyDown = (event: KeyboardEvent) => {
+      // Anything but the topmost dialog is behind another one and must keep
+      // its hands off both Escape and Tab until that one closes.
+      if (openStack[openStack.length - 1] !== dialog) return;
       if (event.key === "Escape") {
         if (busyRef.current) return;
         event.preventDefault();
@@ -145,6 +154,8 @@ export function useModalDialog<T extends HTMLElement>({
     return () => {
       cancelAnimationFrame(frame);
       document.removeEventListener("keydown", onKeyDown, true);
+      const index = openStack.lastIndexOf(dialog);
+      if (index !== -1) openStack.splice(index, 1);
       releaseScroll();
       // Back to the control that opened this, so the keyboard resumes where it
       // left off instead of at the top of the page.

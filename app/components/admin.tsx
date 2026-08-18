@@ -2,7 +2,7 @@
 
 import { Fragment, useState, type FormEvent } from "react";
 import { Icon } from "./icons";
-import { AddPlaceholderForm, InlineRename, positionLabel, RosterConfirmationDialog, statusChip, targetTitle } from "./evaluate";
+import { AddPlaceholderForm, InlineRename, positionLabel, RedoReasonDialog, RosterConfirmationDialog, statusChip, targetTitle } from "./evaluate";
 import { csvFilename, downloadCsv, toCsv, type CsvValue } from "../../lib/csv";
 import { isJoinCodeUsable } from "../../lib/evaluation";
 import { useModalDialog } from "./use-modal-dialog";
@@ -19,8 +19,22 @@ import type {
   EventResults,
   GlobalTargetWithId,
   JoinCodeRecord,
+  RedoOverview,
+  RedoRequestRecord,
   RubricCriterion,
+  SupersededRun,
 } from "../../lib/types";
+
+/** One superseded run, loaded so its numbers can be read back. */
+export interface RunView {
+  campaignId: string;
+  title: string;
+  groupName: string;
+  runVersion: number;
+  targets: readonly CampaignTarget[];
+  criteria: readonly RubricCriterion[];
+  results: AdminResults;
+}
 
 export interface AdminResults {
   eligibleCount: number | null;
@@ -180,6 +194,7 @@ function PeopleDirectory({
           <p>{users.length === 0 ? "Accounts appear here after the first Google sign-in." : "Try a different name or group."}</p>
         </div>
       ) : (
+        <div className="panel-scroll">
         <table className="table">
           <thead>
             <tr>
@@ -246,26 +261,28 @@ function PeopleDirectory({
                     {adminToggleBlocked(user) ? (
                       <span className="user-cell"><span>{adminToggleBlocked(user)}</span></span>
                     ) : null}
-                    {user.groups.filter((group) => group.active && group.role !== "leader").map((group) => (
+                    {/* The leader is removable here too. They are the one
+                        person a group cannot remove itself, which is exactly
+                        why an administrator has to be able to -- otherwise a
+                        leader who has left the chapter can only be worked
+                        around. The group is left without a leader rather than
+                        stuck with one. Putting somebody back is on the Archive
+                        screen, with everything else out of circulation. */}
+                    {user.groups.filter((group) => group.active).map((group) => (
                       <button
                         className="btn btn--danger btn--sm"
                         type="button"
                         key={group.groupId}
                         disabled={busy}
-                        onClick={() => onRemoveFromGroup(user.uid, group.groupId, false)}
+                        onClick={() => {
+                          const warning = group.role === "leader"
+                            ? `Remove ${user.displayName} from ${group.groupName}? They lead it, so it is left with no leader until you name another.`
+                            : `Remove ${user.displayName} from ${group.groupName}?`;
+                          if (!window.confirm(warning)) return;
+                          onRemoveFromGroup(user.uid, group.groupId, false);
+                        }}
                       >
                         Remove from {group.groupName}
-                      </button>
-                    ))}
-                    {user.groups.filter((group) => !group.active).map((group) => (
-                      <button
-                        className="btn btn--sm"
-                        type="button"
-                        key={group.groupId}
-                        disabled={busy}
-                        onClick={() => onRemoveFromGroup(user.uid, group.groupId, true)}
-                      >
-                        Restore to {group.groupName}
                       </button>
                     ))}
                   </span>
@@ -274,6 +291,7 @@ function PeopleDirectory({
             ))}
           </tbody>
         </table>
+        </div>
       )}
       <p className="table-note">
         Granting or revoking admin signs the person out; the change applies at their next sign-in.
@@ -438,123 +456,286 @@ function EventDeadline({
   );
 }
 
-export function AdminConsole({
-  groups,
-  joinCodes,
-  selectedGroupId,
+/**
+ * A superseded run's own numbers.
+ *
+ * This is what makes superseding safe to do: the run that was replaced is
+ * still whole, and reading it back is one click from the list of them. An
+ * accidental redo costs the time of running the event again, never the
+ * answers people already gave.
+ */
+function RunResultsDialog({
+  run,
+  busy,
+  onClose,
+}: {
+  run: RunView;
+  busy: boolean;
+  onClose: () => void;
+}) {
+  const dialogRef = useModalDialog<HTMLDivElement>({ onClose, busy });
+  const criterionLabel = (criterionId: string) =>
+    run.criteria.find((item) => item.id === criterionId)?.label ?? criterionId;
+
+  const rows = run.targets.flatMap((target) => {
+    const cells = run.results.aggregates.filter((row) => row.targetId === target.id);
+    if (cells.length === 0) return [];
+    const scored = cells.filter((row) => !row.suppressed && typeof row.mean === "number");
+    const suppressed = scored.length !== cells.length;
+    return [{
+      targetId: target.id,
+      displayName: target.displayName,
+      n: cells[0]?.n ?? null,
+      suppressed,
+      mean: suppressed ? null : scored.reduce((sum, row) => sum + (row.mean ?? 0), 0) / scored.length,
+    }];
+  });
+
+  const exportRun = () => {
+    const header = ["Person", "Responses", "Overall average", ...run.criteria.map((item) => item.label)];
+    const csvRows: CsvValue[][] = [header];
+    for (const row of rows) {
+      const byCriterion = new Map(run.results.aggregates
+        .filter((item) => item.targetId === row.targetId)
+        .map((item) => [item.criterionId, item]));
+      csvRows.push([
+        row.displayName,
+        row.suppressed ? "Hidden" : row.n,
+        row.mean == null ? "Hidden" : Number(row.mean.toFixed(2)),
+        ...run.criteria.map((item) => {
+          const cell = byCriterion.get(item.id);
+          if (!cell) return "";
+          return cell.suppressed || cell.mean == null ? "Hidden" : Number(cell.mean.toFixed(2));
+        }),
+      ]);
+    }
+    downloadCsv(csvFilename(run.groupName, run.title, `run-${run.runVersion}`), toCsv(csvRows));
+  };
+
+  return (
+    <div className="dialog-backdrop" role="presentation" onMouseDown={(event) => {
+      if (event.target === event.currentTarget && !busy) onClose();
+    }}>
+      <div ref={dialogRef} tabIndex={-1} className="dialog dialog--wide" role="dialog" aria-modal="true" aria-labelledby="run-results-title">
+        <div className="dialog-head">
+          <div>
+            <h2 id="run-results-title">{run.groupName} · run {run.runVersion}</h2>
+            <p>{run.title} — replaced, and kept exactly as it was.</p>
+          </div>
+          <span className="chip chip--warn">Superseded</span>
+        </div>
+        <div className="dialog-body">
+          <div className="dialog-scroll">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th scope="col">Can vote</th><th scope="col">Started</th>
+                  <th scope="col">Submitted</th><th scope="col">Done</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>{run.results.eligibleCount ?? "—"}</td>
+                  <td>{run.results.startedCount ?? "—"}</td>
+                  <td>{run.results.submittedCount ?? "—"}</td>
+                  <td>{run.results.completionRate == null ? "—" : `${Math.round(run.results.completionRate * 100)}%`}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          {rows.length ? (
+            <div className="dialog-scroll">
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th scope="col">Person</th><th scope="col">Responses</th>
+                    <th scope="col">Overall average</th>
+                    {run.criteria.map((item) => <th scope="col" key={item.id}>{criterionLabel(item.id)}</th>)}
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((row) => {
+                    const byCriterion = new Map(run.results.aggregates
+                      .filter((item) => item.targetId === row.targetId)
+                      .map((item) => [item.criterionId, item]));
+                    return (
+                      <tr key={row.targetId}>
+                        <th scope="row">{row.displayName}</th>
+                        <td>{row.suppressed ? "Hidden" : row.n ?? "—"}</td>
+                        <td className="num">{row.mean == null ? "—" : row.mean.toFixed(2)}</td>
+                        {run.criteria.map((item) => {
+                          const cell = byCriterion.get(item.id);
+                          return (
+                            <td className="num" key={item.id}>
+                              {!cell || cell.suppressed || cell.mean == null ? "—" : cell.mean.toFixed(2)}
+                            </td>
+                          );
+                        })}
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          ) : <p className="caption">This run was replaced before anybody scored it.</p>}
+        </div>
+        <div className="dialog-foot dialog-foot--split">
+          {rows.length ? (
+            <button className="btn btn--sm" type="button" onClick={exportRun}>
+              <Icon name="copy" size={14} />
+              Export to spreadsheet
+            </button>
+          ) : <span />}
+          <button className="btn" type="button" onClick={onClose}>Done</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Leaders waiting on an answer about running an event again.
+ *
+ * It sits at the top of the console when there is anything in it and vanishes
+ * when there is not: a group that has already opened cannot fix its own
+ * roster, so a leader who asks is blocked until somebody answers, and a panel
+ * that is always present is one nobody reads.
+ */
+function RedoRequestsPanel({
+  requests,
+  busy,
+  onDecide,
+}: {
+  requests: readonly RedoRequestRecord[];
+  busy: boolean;
+  onDecide: (requestId: string, decision: "approved" | "declined", groupName: string) => void;
+}) {
+  const pending = requests.filter((item) => item.status === "pending");
+  if (pending.length === 0) return null;
+
+  return (
+    <div className="panel">
+      <div className="panel-head">
+        <div>
+          <h2>Redo requests</h2>
+          <p>Approving starts the event again for that group with a fresh roster. The run being replaced keeps every answer it was given.</p>
+        </div>
+        <span className="chip chip--warn">{pending.length} waiting</span>
+      </div>
+      <div className="roster">
+        {pending.map((item) => (
+          <div className="roster-row" key={item.id}>
+            <span className="user-cell">
+              <strong>{item.groupName} · {item.eventTitle}</strong>
+              <span>{item.requestedByName} — “{item.reason}”</span>
+            </span>
+            <span className="user-actions">
+              <button
+                className="btn btn--sm btn--primary"
+                type="button"
+                disabled={busy}
+                onClick={() => onDecide(item.id, "approved", item.groupName)}
+              >
+                Approve and redo
+              </button>
+              <button
+                className="btn btn--danger btn--sm"
+                type="button"
+                disabled={busy}
+                onClick={() => onDecide(item.id, "declined", item.groupName)}
+              >
+                Decline
+              </button>
+            </span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Everything an administrator can do to one group, in front of the group they
+ * picked instead of on a screen below it.
+ *
+ * The controls are the leader's own — the invite code, who may join, which
+ * event, opening and closing, the roster — because an administrator holds the
+ * same authority over every group and had almost none of the same buttons.
+ * Gathering them is also what makes "Manage" mean anything: it used to select
+ * a group and leave the person to go looking for the panels that had appeared
+ * somewhere further down the page.
+ */
+function GroupManagerDialog({
+  group,
   campaign,
   campaignState,
-  targets,
+  events,
+  joinCode,
+  joinsOpen,
   members,
+  targets,
   criteria,
   results,
-  globalTargets,
-  events,
-  eventResults,
-  users,
-  usersTruncated,
-  usersDegraded,
-  usersErrorCode,
-  currentUid,
+  activeGlobals,
   busy,
-  error,
-  onSelectGroup,
-  onCreateGroup,
+  inviteCopied,
+  codeCopied,
+  onCopyInvite,
+  onCopyCode,
+  onRenameGroup,
+  onSetVisibility,
+  onSetJoinsOpen,
+  onSelectEvent,
   onStateChange,
-  onAddGlobalTarget,
-  onToggleGlobalTarget,
-  onRemoveGlobalTarget,
-  onReorderGlobalTargets,
-  onCreateEvent,
-  onRenameEvent,
-  onSetEventDeadline,
-  onArchiveEvent,
-  onCloseEvent,
   onAddPlaceholder,
   onRemovePlaceholder,
   onSetLeader,
-  onSelectEvent,
-  onLoadEventResults,
-  onRenameGroup,
-  onSetUserAdmin,
-  onSetUserMembership,
-  onLinkOfficer,
-  onArchiveGroup,
+  onRemoveMember,
+  onRedo,
+  onClose,
 }: {
-  groups: readonly CommitteeRecord[];
-  joinCodes: readonly JoinCodeRecord[];
-  selectedGroupId: string | null;
+  group: CommitteeRecord;
   campaign: CampaignRecord | null;
   campaignState: CampaignStatus;
-  targets: readonly CampaignTarget[];
+  events: readonly EventRecord[];
+  /** The group's usable code, or its newest one once joining is closed. */
+  joinCode: JoinCodeRecord | null;
+  joinsOpen: boolean;
   members: readonly CommitteeMemberWithId[];
+  targets: readonly CampaignTarget[];
   criteria: readonly RubricCriterion[];
   results: AdminResults | null;
-  globalTargets: readonly GlobalTargetWithId[];
-  events: readonly EventRecord[];
-  eventResults: EventResults | null;
-  users: readonly AdminUserRecord[];
-  usersTruncated: boolean;
-  usersDegraded: boolean;
-  usersErrorCode: string;
-  currentUid: string;
+  activeGlobals: number;
   busy: boolean;
-  error: string;
-  onSelectGroup: (groupId: string) => void;
-  onCreateGroup: (name: string, visibility: "public" | "code") => void;
+  inviteCopied: boolean;
+  codeCopied: boolean;
+  onCopyInvite: () => void;
+  onCopyCode: () => void;
+  onRenameGroup: (name: string) => void;
+  onSetVisibility: (visibility: "public" | "code") => void;
+  onSetJoinsOpen: (active: boolean) => void;
+  onSelectEvent: (eventId: string) => void;
   onStateChange: (state: "open" | "paused" | "closed", rosterMemberIds?: readonly string[]) => void;
-  onAddGlobalTarget: (input: { displayName: string; title: string; email?: string }) => void;
-  onToggleGlobalTarget: (targetId: string, active: boolean) => void;
-  onRemoveGlobalTarget: (targetId: string) => void;
-  onReorderGlobalTargets: (ids: readonly string[]) => void;
-  onCreateEvent: (title: string) => void;
-  onRenameEvent: (eventId: string, title: string) => void;
-  onSetEventDeadline: (eventId: string, endsAt: Date | null) => void;
-  onArchiveEvent: (eventId: string, archived: boolean) => void;
-  onCloseEvent: (eventId: string) => void;
   onAddPlaceholder: (displayName: string) => void;
   onRemovePlaceholder: (memberId: string, displayName: string) => void;
   onSetLeader: (uid: string, displayName: string) => void;
-  onSelectEvent: (eventId: string) => void;
-  onLoadEventResults: (eventId: string) => void;
-  onRenameGroup: (name: string) => void;
-  onSetUserAdmin: (uid: string, admin: boolean) => void;
-  onSetUserMembership: (uid: string, groupId: string, active: boolean) => void;
-  onLinkOfficer: (uid: string, targetId: string | null) => void;
-  onArchiveGroup: (groupId: string, archived: boolean) => void;
+  onRemoveMember: (uid: string, displayName: string, leader: boolean) => void;
+  onRedo: (reason: string) => void;
+  onClose: () => void;
 }) {
-  const [groupName, setGroupName] = useState("");
-  const [publicGroup, setPublicGroup] = useState(false);
-  const [personName, setPersonName] = useState("");
-  const [personTitle, setPersonTitle] = useState("");
-  const [personEmail, setPersonEmail] = useState("");
-  const [eventTitle, setEventTitle] = useState("");
-  const [eventChoice, setEventChoice] = useState<{ groupId: string; eventId: string } | null>(null);
-  const [resultsEvent, setResultsEvent] = useState("");
-  const [copied, setCopied] = useState("");
+  const [redoing, setRedoing] = useState(false);
+  const [eventChoice, setEventChoice] = useState("");
+  const [needsEvent, setNeedsEvent] = useState(false);
   const [confirmingRoster, setConfirmingRoster] = useState(false);
-  const [linkingUser, setLinkingUser] = useState<AdminUserRecord | null>(null);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
-  const [cohortPage, setCohortPage] = useState(0);
+  const dialogRef = useModalDialog<HTMLDivElement>({ onClose, busy });
 
-  const selectedGroup = groups.find((group) => group.id === selectedGroupId) ?? null;
-  const selectedEvent = selectedGroup
-    ? eventChoice?.groupId === selectedGroup.id ? eventChoice.eventId : selectedGroup.currentEventId ?? ""
-    : "";
-  const selectedCode = joinCodes.find((code) =>
-    code.committeeId === selectedGroupId && isJoinCodeUsable(code));
   const status = statusChip(campaignState);
-  const activeGlobals = globalTargets.filter((person) => person.active).length;
-
-  /** The whole list with one person shifted, which is what the route takes. */
-  const moveGlobalTarget = (index: number, delta: number) => {
-    const ids = globalTargets.map((person) => person.id);
-    const target = index + delta;
-    if (target < 0 || target >= ids.length) return ids;
-    [ids[index], ids[target]] = [ids[target], ids[index]];
-    return ids;
-  };
-
+  const control = lifecycleControl(campaignState);
+  const finished = campaignState === "closed" || campaignState === "archived";
+  const isPublic = group.visibility === "public";
+  const chosenEvent = eventChoice || group.currentEventId || "";
+  const frozen = Boolean(campaign?.rosterFrozenAt);
   const criterionLabel = (criterionId: string) =>
     criteria.find((item) => item.id === criterionId)?.label ?? criterionId;
   const toggleExpanded = (id: string) => setExpanded((current) => {
@@ -571,23 +752,6 @@ export function AdminConsole({
    * One suppressed criterion suppresses the person: a partial average is a
    * different number wearing the same label.
    */
-  /**
-   * The event's people split into the cohorts they were scored by: the
-   * club-wide officers every group rated, then one page per group. Insertion
-   * order is preserved, so officers stay first and groups stay alphabetical.
-   */
-  const cohorts = (() => {
-    const showing = eventResults && eventResults.eventId === resultsEvent ? eventResults.everyone : [];
-    const byCohort = new Map<string, typeof showing>();
-    for (const person of showing) {
-      const name = person.groupName ?? "Club-wide officers";
-      byCohort.set(name, [...(byCohort.get(name) ?? []), person]);
-    }
-    return [...byCohort.entries()].map(([name, people]) => ({ name, people }));
-  })();
-  // A shorter event, or a different one, must not leave the pager past its end.
-  const page = Math.min(cohortPage, Math.max(0, cohorts.length - 1));
-
   const overallByTarget = targets.flatMap((target) => {
     const rows = results?.aggregates.filter((row) => row.targetId === target.id) ?? [];
     if (rows.length === 0) return [];
@@ -629,17 +793,804 @@ export function AdminConsole({
         }),
       ]);
     }
-    downloadCsv(
-      csvFilename(selectedGroup?.name ?? "Group", campaign?.title ?? "", "results"),
-      toCsv(rows),
-    );
+    downloadCsv(csvFilename(group.name, campaign?.title ?? "", "results"), toCsv(rows));
   };
 
+  return (
+    <>
+      <div className="dialog-backdrop" role="presentation" onMouseDown={(event) => {
+        if (event.target === event.currentTarget && !busy) onClose();
+      }}>
+        <div ref={dialogRef} tabIndex={-1} className="dialog dialog--wide" role="dialog" aria-modal="true" aria-labelledby="manage-group-title">
+          <div className="dialog-head">
+            <div>
+              <h2 id="manage-group-title">{group.name}</h2>
+              <p>{frozen ? "The roster is locked for this event." : "Opening locks the roster as it stands."}</p>
+            </div>
+            <span className="page-actions">
+              <span className={status.className}><span className="dot" />{status.label}</span>
+              <button className="btn btn--ghost btn--sm" type="button" onClick={onClose} disabled={busy}>
+                <Icon name="close" size={16} />
+                <span className="sr-only">Close group settings</span>
+              </button>
+            </span>
+          </div>
+
+          <div className="dialog-body">
+            <div className="dialog-section">
+              <h3>Group</h3>
+              <span className="page-actions">
+                <InlineRename label="Group name" noun="group" value={group.name} busy={busy} onRename={onRenameGroup} />
+              </span>
+            </div>
+
+            {/* The same three decisions a leader makes about their door: who
+                has the code, whether the group can be found without it, and
+                whether it is still taking people. An administrator held the
+                authority for all three and could only ever copy the code. */}
+            <div className="dialog-section">
+              <h3>Who can join</h3>
+              {joinCode ? (
+                <>
+                  <div className="code-row">
+                    <code className="code">{joinCode.id}</code>
+                    <button className="btn btn--primary" type="button" onClick={onCopyInvite} disabled={!joinsOpen}>
+                      <Icon name="link" size={16} />
+                      {inviteCopied ? "Link copied" : "Copy invite link"}
+                    </button>
+                    <button className="btn" type="button" onClick={onCopyCode} disabled={!joinsOpen}>
+                      <Icon name="copy" size={14} />
+                      {codeCopied ? "Code copied" : "Copy code"}
+                    </button>
+                    <button className="btn" type="button" disabled={busy} onClick={() => onSetJoinsOpen(!joinsOpen)}>
+                      <Icon name={joinsOpen ? "lock" : "plus"} size={14} />
+                      {joinsOpen ? "Stop new joins" : "Reopen joining"}
+                    </button>
+                    {/* Both options on screen, one of them lit. A single button
+                        labelled "Public" cannot say whether that is the state
+                        it is in or the state it would move to, and the answer
+                        decides who can find the group. */}
+                    <span className="segmented" role="group" aria-label="Who can find this group">
+                      <button
+                        type="button"
+                        disabled={busy}
+                        aria-pressed={isPublic}
+                        onClick={() => onSetVisibility("public")}
+                      >
+                        <Icon name="group" size={14} />
+                        Public
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        aria-pressed={!isPublic}
+                        onClick={() => onSetVisibility("code")}
+                      >
+                        <Icon name="lock" size={14} />
+                        Private
+                      </button>
+                    </span>
+                    <span className="caption">
+                      {members.length} {members.length === 1 ? "person has" : "people have"} joined
+                      {activeGlobals ? ` · ${activeGlobals} club-wide ${activeGlobals === 1 ? "person" : "people"} will be added` : ""}
+                    </span>
+                  </div>
+                  {!joinsOpen ? (
+                    <p className="caption">Closed to new joins. People already in the group are unaffected.</p>
+                  ) : null}
+                </>
+              ) : (
+                <p className="notice notice--info" role="status">
+                  This group has no invite code, so nobody can join it.
+                </p>
+              )}
+            </div>
+
+            <div className="dialog-section">
+              <h3>Evaluation event</h3>
+              <form className="inline-form" onSubmit={(event) => {
+                event.preventDefault();
+                if (chosenEvent) onSelectEvent(chosenEvent);
+              }}>
+                <label className="field">
+                  <span className="sr-only">Evaluation event</span>
+                  <select
+                    className="select"
+                    value={chosenEvent}
+                    disabled={busy}
+                    onChange={(event) => { setEventChoice(event.target.value); setNeedsEvent(false); }}
+                    required
+                  >
+                    <option value="">Select an event</option>
+                    {events.filter((event) => event.active).map((event) => (
+                      <option key={event.id} value={event.id}>{event.title}</option>
+                    ))}
+                  </select>
+                </label>
+                <button className="btn btn--primary" type="submit" disabled={busy || !chosenEvent}>Use event</button>
+              </form>
+              {needsEvent ? (
+                <p className="notice notice--error" role="alert">
+                  Choose an evaluation event and press Use event before opening.
+                </p>
+              ) : null}
+            </div>
+
+            <div className="dialog-section">
+              <h3>{targets.length ? "People being evaluated" : "People who joined"}</h3>
+              <p>{targets.length ? "Locked in when this opened." : "This becomes the list when you open."}</p>
+              {!targets.length ? (
+                /* A group can be built before anybody signs in: the names go in
+                   here, and each person claims their own when they do. */
+                <AddPlaceholderForm busy={busy} onAdd={onAddPlaceholder} />
+              ) : null}
+              {targets.length ? (
+                <div className="dialog-scroll">
+                  <table className="table">
+                    <thead>
+                      <tr><th scope="col">Name</th><th scope="col">Position</th><th scope="col">Source</th></tr>
+                    </thead>
+                    <tbody>
+                      {targets.map((target) => (
+                        <tr key={target.id}>
+                          <th scope="row">{target.displayName}</th>
+                          <td>{targetTitle(target)}</td>
+                          <td>{target.metadata?.source === "global" ? "Club-wide" : "This group"}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : members.length ? (
+                <div className="dialog-scroll">
+                  <div className="roster">
+                    {members.map((member) => {
+                      const leads = member.uid === group.ownerUid;
+                      return (
+                        <div className="roster-row" key={member.uid}>
+                          <strong>{member.displayName}</strong>
+                          {leads ? <span className="chip chip--accent">Leader</span> : null}
+                          {member.placeholder
+                            ? <span className="chip chip--warn">Not signed in yet</span>
+                            : <span className="chip">{positionLabel(member.position)}</span>}
+                          <span className="user-actions">
+                            {/* Only an account can lead: a name waiting to be
+                                claimed has nobody behind it to open or close
+                                anything. */}
+                            {!member.placeholder && !leads ? (
+                              <button
+                                className="btn btn--sm"
+                                type="button"
+                                disabled={busy}
+                                onClick={() => onSetLeader(member.uid, member.displayName)}
+                              >
+                                Make leader
+                              </button>
+                            ) : null}
+                            <button
+                              className="btn btn--danger btn--sm"
+                              type="button"
+                              disabled={busy}
+                              onClick={() => member.placeholder
+                                ? onRemovePlaceholder(member.uid, member.displayName)
+                                : onRemoveMember(member.uid, member.displayName, leads)}
+                            >
+                              Remove
+                            </button>
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              ) : (
+                <p className="notice notice--info" role="status">Nobody has joined yet. Share the code above.</p>
+              )}
+            </div>
+
+            {/* Only once the roster has been frozen: before that the roster
+                is still editable, so the fix is to correct it and open, not to
+                supersede a run nobody has answered. */}
+            {frozen ? (
+              <div className="dialog-section">
+                <h3>Run it again</h3>
+                <p>
+                  Starts this event over for this group with a fresh roster. The run being replaced is
+                  archived rather than deleted, so every answer it was given stays readable on the
+                  Archive screen.
+                </p>
+                <span className="page-actions">
+                  <button className="btn" type="button" disabled={busy} onClick={() => setRedoing(true)}>
+                    <Icon name="arrow-left" size={14} />
+                    Run this event again
+                  </button>
+                </span>
+              </div>
+            ) : null}
+
+            <div className="dialog-section">
+              <h3>Results</h3>
+              {/* Individual responses are still never shown. With only a few
+                  respondents an average can be worked back to one of them, so
+                  this no longer claims otherwise. */}
+              <p>
+                Averages only, never individual responses. With few respondents an average can still point to one.
+                {campaign?.minRespondents && campaign.minRespondents > 1
+                  ? ` Hidden under ${campaign.minRespondents} respondents.`
+                  : ""}
+              </p>
+              {results ? (
+                <>
+                  <div className="dialog-scroll">
+                    <table className="table">
+                      <thead>
+                        <tr>
+                          <th scope="col">Can vote</th><th scope="col">Started</th>
+                          <th scope="col">Submitted</th><th scope="col">Done</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        <tr>
+                          <td>{results.eligibleCount ?? "—"}</td>
+                          <td>{results.startedCount ?? "—"}</td>
+                          <td>{results.submittedCount ?? "—"}</td>
+                          <td>{results.completionRate == null ? "—" : `${Math.round(results.completionRate * 100)}%`}</td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
+                  {overallByTarget.length ? (
+                    <>
+                      <span className="page-actions">
+                        <button className="btn btn--sm" type="button" onClick={exportGroupResults}>
+                          <Icon name="copy" size={14} />
+                          Export to spreadsheet
+                        </button>
+                      </span>
+                      <div className="dialog-scroll">
+                        <table className="table">
+                          <thead>
+                            <tr>
+                              <th scope="col">Person</th>
+                              <th scope="col">Responses</th><th scope="col">Overall average</th>
+                              <th scope="col"><span className="sr-only">Criteria</span></th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {overallByTarget.map((row) => {
+                              const open = expanded.has(row.targetId);
+                              return (
+                                <Fragment key={row.targetId}>
+                                  <tr>
+                                    <th scope="row">{row.displayName}</th>
+                                    <td>{row.suppressed ? "Hidden" : row.n ?? "—"}</td>
+                                    <td className="num">{row.mean == null ? "—" : row.mean.toFixed(2)}</td>
+                                    <td className="num">
+                                      <button
+                                        className="btn btn--ghost btn--sm"
+                                        type="button"
+                                        aria-expanded={open}
+                                        onClick={() => toggleExpanded(row.targetId)}
+                                      >
+                                        {open ? "Hide criteria" : "Criteria"}
+                                      </button>
+                                    </td>
+                                  </tr>
+                                  {open ? (
+                                    <tr className="detail-row">
+                                      <td colSpan={4}>
+                                        <table className="table table--nested">
+                                          <thead><tr><th scope="col">Criterion</th><th scope="col">Responses</th><th scope="col">Average</th></tr></thead>
+                                          <tbody>
+                                            {results.aggregates.filter((item) => item.targetId === row.targetId).map((item) => (
+                                              <tr key={item.criterionId}>
+                                                <th scope="row">{criterionLabel(item.criterionId)}</th>
+                                                <td>{item.suppressed ? "Hidden" : item.n ?? "—"}</td>
+                                                <td className="num">{item.suppressed || item.mean == null ? "—" : item.mean.toFixed(2)}</td>
+                                              </tr>
+                                            ))}
+                                          </tbody>
+                                        </table>
+                                      </td>
+                                    </tr>
+                                  ) : null}
+                                </Fragment>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    </>
+                  ) : <p className="caption">No scores yet.</p>}
+                </>
+              ) : <p className="caption">Results load once the evaluation has been opened.</p>}
+            </div>
+          </div>
+
+          {finished ? (
+            <div className="dialog-foot dialog-foot--split">
+              <p className="caption">This evaluation is closed. Pick another event above to run this group again.</p>
+              <button className="btn" type="button" onClick={onClose}>Done</button>
+            </div>
+          ) : (
+            <div className="dialog-foot dialog-foot--split">
+              {/* How many have answered, so closing is a decision rather than
+                  a guess. It carries no score and names nobody. */}
+              {results?.progress ? (
+                <p className="caption">
+                  <strong>{results.progress.submitted}</strong> of {results.progress.eligible} submitted
+                  {results.progress.started > results.progress.submitted
+                    ? ` · ${results.progress.started - results.progress.submitted} in progress`
+                    : ""}
+                  {results.progress.eligible > 0 && results.progress.submitted >= results.progress.eligible
+                    ? " · everyone has answered"
+                    : ""}
+                </p>
+              ) : <p className="caption">{control.note}</p>}
+              <span className="page-actions">
+                <button className="btn" type="button" onClick={onClose} disabled={busy}>Done</button>
+                <button
+                  className="btn btn--primary"
+                  type="button"
+                  disabled={busy}
+                  onClick={() => {
+                    // Opening without an event is refused by the server anyway.
+                    // Ask here so the answer arrives before the roster is
+                    // confirmed rather than after.
+                    if (control.next === "open" && !chosenEvent) {
+                      setNeedsEvent(true);
+                      return;
+                    }
+                    if (control.next === "closed") {
+                      if (!window.confirm("Close this evaluation? Nobody can submit afterwards, and it cannot be reopened.")) return;
+                      onStateChange("closed");
+                      return;
+                    }
+                    if (!frozen) setConfirmingRoster(true);
+                    else onStateChange("open");
+                  }}
+                >
+                  {control.label}
+                </button>
+              </span>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {confirmingRoster ? (
+        <RosterConfirmationDialog
+          memberIds={members.map((member) => member.uid)}
+          busy={busy}
+          onCancel={() => setConfirmingRoster(false)}
+          onConfirm={() => {
+            setConfirmingRoster(false);
+            onStateChange("open", members.map((member) => member.uid));
+          }}
+        />
+      ) : null}
+
+      {redoing ? (
+        <RedoReasonDialog
+          groupName={group.name}
+          eventTitle={campaign?.title ?? "This event"}
+          needsApproval={false}
+          busy={busy}
+          onCancel={() => setRedoing(false)}
+          onConfirm={(reason) => {
+            setRedoing(false);
+            onRedo(reason);
+          }}
+        />
+      ) : null}
+    </>
+  );
+}
+
+/**
+ * Everything taken out of circulation, on a screen of its own.
+ *
+ * Archiving is deactivation, never deletion, so archived groups and events go
+ * on existing and go on needing somewhere to be restored from. Leaving them
+ * inline meant a console that only ever grew: a chapter running four events a
+ * year for three years carries a dozen dead rows above the one it is actually
+ * using. They live here instead, and the console lists only what is live.
+ */
+function ArchiveView({
+  groups,
+  joinCodes,
+  events,
+  users,
+  superseded,
+  busy,
+  onArchiveGroup,
+  onArchiveEvent,
+  onRestoreMembership,
+  onOpenRun,
+}: {
+  groups: readonly CommitteeRecord[];
+  joinCodes: readonly JoinCodeRecord[];
+  events: readonly EventRecord[];
+  users: readonly AdminUserRecord[];
+  superseded: readonly SupersededRun[];
+  busy: boolean;
+  onArchiveGroup: (groupId: string, archived: boolean) => void;
+  onArchiveEvent: (eventId: string, archived: boolean) => void;
+  onRestoreMembership: (uid: string, groupId: string) => void;
+  onOpenRun: (run: SupersededRun) => void;
+}) {
+  const archivedGroups = groups.filter((group) => group.active === false);
+  const archivedEvents = events.filter((event) => event.active === false);
+  // One row per person per group they were taken out of, because that pair is
+  // what a restore acts on. An account removed from two groups is two rows.
+  const removals = users.flatMap((user) => user.groups
+    .filter((group) => !group.active)
+    .map((group) => ({ user, group })));
+
+  const runDate = (iso: string | null) => {
+    if (!iso) return "";
+    const date = new Date(iso);
+    return Number.isNaN(date.getTime())
+      ? ""
+      : date.toLocaleString("en-PH", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Manila" });
+  };
+
+  return (
+    <>
+      {/* First, because it is the only thing on this screen somebody arrives
+          looking for: a run was replaced and they want to know what was in it. */}
+      <div className="panel">
+        <div className="panel-head">
+          <div>
+            <h2>Replaced runs</h2>
+            <p>Events a group ran again. Each of these keeps every answer it was given — nothing was deleted to make room for the run that replaced it.</p>
+          </div>
+          <span className="chip">{superseded.length}</span>
+        </div>
+        {superseded.length === 0 ? (
+          <div className="empty">
+            <h2>Nothing has been replaced</h2>
+            <p>Running an event again archives the run it replaces, and it appears here.</p>
+          </div>
+        ) : (
+          <div className="panel-scroll">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th scope="col">Group</th><th scope="col">Event</th>
+                  <th scope="col">Why</th><th scope="col">Replaced</th>
+                  <th scope="col"><span className="sr-only">Results</span></th>
+                </tr>
+              </thead>
+              <tbody>
+                {superseded.map((run) => (
+                  <tr key={run.campaignId}>
+                    <th scope="row">
+                      <span className="user-cell">
+                        <strong>{run.groupName}</strong>
+                        <span>Run {run.runVersion}</span>
+                      </span>
+                    </th>
+                    <td>{run.title}</td>
+                    <td>{run.reason || "—"}</td>
+                    <td>{runDate(run.supersededAt) || "—"}</td>
+                    <td className="num">
+                      <button className="btn btn--sm" type="button" disabled={busy} onClick={() => onOpenRun(run)}>
+                        View results
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      <div className="panel">
+        <div className="panel-head">
+          <div>
+            <h2>Archived groups</h2>
+            <p>Their evaluations, rosters and results are all still here. Restoring puts the group back on its members&apos; dashboards.</p>
+          </div>
+          <span className="chip">{archivedGroups.length}</span>
+        </div>
+        {archivedGroups.length === 0 ? (
+          <div className="empty">
+            <h2>No archived groups</h2>
+            <p>Archive one from the console when a committee has finished with it.</p>
+          </div>
+        ) : (
+          <>
+            <table className="table">
+              <thead>
+                <tr>
+                  <th scope="col">Group</th><th scope="col">Code</th>
+                  <th scope="col"><span className="sr-only">Restore</span></th>
+                </tr>
+              </thead>
+              <tbody>
+                {archivedGroups.map((group) => {
+                  const code = joinCodes.find((item) => item.committeeId === group.id);
+                  return (
+                    <tr key={group.id}>
+                      <th scope="row">{group.name}</th>
+                      <td>{code ? <code className="code">{code.id}</code> : <span className="chip chip--warn">No code</span>}</td>
+                      <td className="num">
+                        <button className="btn btn--sm" type="button" disabled={busy} onClick={() => onArchiveGroup(group.id, false)}>
+                          Restore
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+            <p className="table-note">
+              Archiving closed each group&apos;s invite code, and restoring the group does not reopen it. Whether
+              the roster should grow again is a separate decision, made from Manage.
+            </p>
+          </>
+        )}
+      </div>
+
+      <div className="panel">
+        <div className="panel-head">
+          <div>
+            <h2>Archived events</h2>
+            <p>No group can select one, and the results they already produced stay readable from the console.</p>
+          </div>
+          <span className="chip">{archivedEvents.length}</span>
+        </div>
+        {archivedEvents.length === 0 ? (
+          <div className="empty">
+            <h2>No archived events</h2>
+            <p>Archive an event from the console once every group has finished running it.</p>
+          </div>
+        ) : (
+          <div className="roster">
+            {archivedEvents.map((event) => (
+              <div className="roster-row" key={event.id}>
+                <strong>{event.title}</strong>
+                <span className="user-actions">
+                  <button className="btn btn--sm" type="button" disabled={busy} onClick={() => onArchiveEvent(event.id, false)}>
+                    Restore
+                  </button>
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div className="panel">
+        <div className="panel-head">
+          <div>
+            <h2>Removed from a group</h2>
+            <p>They keep their account and every other group. Restoring does not put anybody back onto a roster that has already been frozen.</p>
+          </div>
+          <span className="chip">{removals.length}</span>
+        </div>
+        {removals.length === 0 ? (
+          <div className="empty">
+            <h2>Nobody has been removed</h2>
+            <p>People taken out of a group, from People or from Manage, appear here.</p>
+          </div>
+        ) : (
+          <table className="table">
+            <thead>
+              <tr>
+                <th scope="col">Person</th><th scope="col">Group</th>
+                <th scope="col"><span className="sr-only">Restore</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              {removals.map(({ user, group }) => (
+                <tr key={`${user.uid}-${group.groupId}`}>
+                  <th scope="row">
+                    <span className="user-cell">
+                      <strong>{user.displayName}</strong>
+                      <span>{user.email}</span>
+                    </span>
+                  </th>
+                  <td>{group.groupName}</td>
+                  <td className="num">
+                    <button
+                      className="btn btn--sm"
+                      type="button"
+                      disabled={busy}
+                      onClick={() => onRestoreMembership(user.uid, group.groupId)}
+                    >
+                      Restore to {group.groupName}
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
+    </>
+  );
+}
+
+export function AdminConsole({
+  groups,
+  joinCodes,
+  selectedGroupId,
+  campaign,
+  campaignState,
+  targets,
+  members,
+  criteria,
+  results,
+  globalTargets,
+  events,
+  eventResults,
+  users,
+  usersTruncated,
+  usersDegraded,
+  usersErrorCode,
+  currentUid,
+  busy,
+  error,
+  onSelectGroup,
+  onCreateGroup,
+  onStateChange,
+  onAddGlobalTarget,
+  onToggleGlobalTarget,
+  onRemoveGlobalTarget,
+  onReorderGlobalTargets,
+  onCreateEvent,
+  onRenameEvent,
+  onSetEventDeadline,
+  onArchiveEvent,
+  onCloseEvent,
+  onAddPlaceholder,
+  onRemovePlaceholder,
+  onSetLeader,
+  onRemoveMember,
+  onSelectEvent,
+  onLoadEventResults,
+  onRenameGroup,
+  onSetUserAdmin,
+  onSetUserMembership,
+  onLinkOfficer,
+  onArchiveGroup,
+  onSetGroupVisibility,
+  onSetGroupJoinsOpen,
+  redos,
+  onRedoGroup,
+  onDecideRedo,
+  onOpenRun,
+  runView,
+  onCloseRun,
+}: {
+  groups: readonly CommitteeRecord[];
+  joinCodes: readonly JoinCodeRecord[];
+  selectedGroupId: string | null;
+  campaign: CampaignRecord | null;
+  campaignState: CampaignStatus;
+  targets: readonly CampaignTarget[];
+  members: readonly CommitteeMemberWithId[];
+  criteria: readonly RubricCriterion[];
+  results: AdminResults | null;
+  globalTargets: readonly GlobalTargetWithId[];
+  events: readonly EventRecord[];
+  eventResults: EventResults | null;
+  users: readonly AdminUserRecord[];
+  usersTruncated: boolean;
+  usersDegraded: boolean;
+  usersErrorCode: string;
+  currentUid: string;
+  busy: boolean;
+  error: string;
+  onSelectGroup: (groupId: string) => void;
+  onCreateGroup: (name: string, visibility: "public" | "code") => void;
+  onStateChange: (state: "open" | "paused" | "closed", rosterMemberIds?: readonly string[]) => void;
+  onAddGlobalTarget: (input: { displayName: string; title: string; email?: string }) => void;
+  onToggleGlobalTarget: (targetId: string, active: boolean) => void;
+  onRemoveGlobalTarget: (targetId: string) => void;
+  onReorderGlobalTargets: (ids: readonly string[]) => void;
+  onCreateEvent: (title: string) => void;
+  onRenameEvent: (eventId: string, title: string) => void;
+  onSetEventDeadline: (eventId: string, endsAt: Date | null) => void;
+  onArchiveEvent: (eventId: string, archived: boolean) => void;
+  onCloseEvent: (eventId: string) => void;
+  onAddPlaceholder: (displayName: string) => void;
+  onRemovePlaceholder: (memberId: string, displayName: string) => void;
+  onSetLeader: (uid: string, displayName: string) => void;
+  onRemoveMember: (uid: string, displayName: string, leader: boolean) => void;
+  onSelectEvent: (eventId: string) => void;
+  onLoadEventResults: (eventId: string) => void;
+  onRenameGroup: (name: string) => void;
+  onSetUserAdmin: (uid: string, admin: boolean) => void;
+  onSetUserMembership: (uid: string, groupId: string, active: boolean) => void;
+  onLinkOfficer: (uid: string, targetId: string | null) => void;
+  onArchiveGroup: (groupId: string, archived: boolean) => void;
+  onSetGroupVisibility: (groupId: string, visibility: "public" | "code") => void;
+  onSetGroupJoinsOpen: (groupId: string, active: boolean) => void;
+  redos: RedoOverview | null;
+  onRedoGroup: (groupId: string, reason: string) => void;
+  onDecideRedo: (requestId: string, decision: "approved" | "declined", groupName: string) => void;
+  onOpenRun: (run: SupersededRun) => void;
+  /** A superseded run the administrator asked to read back. */
+  runView: RunView | null;
+  onCloseRun: () => void;
+}) {
+  /** The live console, or everything that has been put away. */
+  const [tab, setTab] = useState<"console" | "archive">("console");
+  const [managingId, setManagingId] = useState<string | null>(null);
+  const [groupName, setGroupName] = useState("");
+  const [publicGroup, setPublicGroup] = useState(false);
+  const [personName, setPersonName] = useState("");
+  const [personTitle, setPersonTitle] = useState("");
+  const [personEmail, setPersonEmail] = useState("");
+  const [eventTitle, setEventTitle] = useState("");
+  const [resultsEvent, setResultsEvent] = useState("");
+  const [copied, setCopied] = useState("");
+  const [linkingUser, setLinkingUser] = useState<AdminUserRecord | null>(null);
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
+  const [cohortPage, setCohortPage] = useState(0);
+
+  // Archiving is deactivation, so an archived group and an archived event are
+  // still in these lists. The console shows what is live; the archive screen
+  // shows the rest.
+  const activeGroups = groups.filter((group) => group.active !== false);
+  const archivedCount = groups.filter((group) => group.active === false).length
+    + events.filter((event) => !event.active).length
+    + users.reduce((total, user) => total + user.groups.filter((group) => !group.active).length, 0)
+    + (redos?.superseded.length ?? 0);
+
   /**
-   * Club-wide officers for one event. Criterion IDs can differ between the
-   * groups that scored the same officer, so the columns are the union of the
-   * labels actually reported rather than one group's rubric.
+   * The group the dialog is for, once its evaluation has actually arrived.
+   *
+   * Selecting is a round trip, so the ID being managed is checked against the
+   * one whose campaign, roster and results are loaded. Without that the dialog
+   * opens over the previous group's roster for as long as the request takes.
    */
+  const managingGroup = managingId !== null && managingId === selectedGroupId
+    ? groups.find((group) => group.id === managingId) ?? null
+    : null;
+  const managingCodes = managingGroup
+    ? joinCodes.filter((code) => code.committeeId === managingGroup.id)
+    : [];
+  const managingCode = managingCodes.find((code) => isJoinCodeUsable(code)) ?? managingCodes[0] ?? null;
+  const managingJoinsOpen = Boolean(managingCode && isJoinCodeUsable(managingCode));
+  const activeGlobals = globalTargets.filter((person) => person.active).length;
+
+  /** The whole list with one person shifted, which is what the route takes. */
+  const moveGlobalTarget = (index: number, delta: number) => {
+    const ids = globalTargets.map((person) => person.id);
+    const target = index + delta;
+    if (target < 0 || target >= ids.length) return ids;
+    [ids[index], ids[target]] = [ids[target], ids[index]];
+    return ids;
+  };
+
+  const toggleExpanded = (id: string) => setExpanded((current) => {
+    const next = new Set(current);
+    if (!next.delete(id)) next.add(id);
+    return next;
+  });
+
+  /**
+   * The event's people split into the cohorts they were scored by: the
+   * club-wide officers every group rated, then one page per group. Insertion
+   * order is preserved, so officers stay first and groups stay alphabetical.
+   */
+  const cohorts = (() => {
+    const showing = eventResults && eventResults.eventId === resultsEvent ? eventResults.everyone : [];
+    const byCohort = new Map<string, typeof showing>();
+    for (const person of showing) {
+      const name = person.groupName ?? "Club-wide officers";
+      byCohort.set(name, [...(byCohort.get(name) ?? []), person]);
+    }
+    return [...byCohort.entries()].map(([name, people]) => ({ name, people }));
+  })();
+  // A shorter event, or a different one, must not leave the pager past its end.
+  const page = Math.min(cohortPage, Math.max(0, cohorts.length - 1));
+
   /**
    * Everyone the event scored, in one file: the officers pooled across every
    * group, then each group's own people. Criterion columns come from the
@@ -718,9 +1669,42 @@ export function AdminConsole({
         <div>
           <h1>Admin console</h1>
         </div>
+        {/* Two screens, both named, one lit. The archive is not a filter that
+            has to be discovered on the console; it is the other half of it. */}
+        <span className="segmented" role="group" aria-label="Admin screens">
+          <button type="button" aria-pressed={tab === "console"} onClick={() => setTab("console")}>
+            <Icon name="settings" size={14} />
+            Console
+          </button>
+          <button type="button" aria-pressed={tab === "archive"} onClick={() => setTab("archive")}>
+            <Icon name="lock" size={14} />
+            Archive{archivedCount ? ` · ${archivedCount}` : ""}
+          </button>
+        </span>
       </div>
 
       {error ? <p className="notice notice--error" role="alert">{error}</p> : null}
+
+      {tab === "archive" ? (
+        <ArchiveView
+          groups={groups}
+          joinCodes={joinCodes}
+          events={events}
+          users={users}
+          superseded={redos?.superseded ?? []}
+          busy={busy}
+          onArchiveGroup={onArchiveGroup}
+          onArchiveEvent={onArchiveEvent}
+          onRestoreMembership={(uid, groupId) => onSetUserMembership(uid, groupId, true)}
+          onOpenRun={onOpenRun}
+        />
+      ) : (
+        <>
+      <RedoRequestsPanel
+        requests={redos?.requests ?? []}
+        busy={busy}
+        onDecide={onDecideRedo}
+      />
 
       <div className="panel">
         <div className="panel-head">
@@ -728,7 +1712,7 @@ export function AdminConsole({
             <h2>Events</h2>
             <p>Create an event once, then each reusable group selects it.</p>
           </div>
-          <span className="chip">{events.length}</span>
+          <span className="chip">{events.filter((event) => event.active).length}</span>
         </div>
         <div className="panel-body">
           <form className="inline-form" onSubmit={submitEvent}>
@@ -739,15 +1723,14 @@ export function AdminConsole({
             <button className="btn btn--primary" type="submit"><Icon name="plus" size={16} />Create event</button>
           </form>
         </div>
-        {events.length ? (
+        {events.some((event) => event.active) ? (
           <div className="roster">
-            {events.map((event) => (
+            {events.filter((event) => event.active).map((event) => (
               <div className="roster-row" key={event.id}>
                 <span className="user-cell">
                   <strong>{event.title}</strong>
                   <span>{deadlineNote(event)}</span>
                 </span>
-                {event.active ? null : <span className="chip">Archived</span>}
                 <span className="user-actions">
                   <InlineRename
                     label="Event name"
@@ -778,9 +1761,9 @@ export function AdminConsole({
                     className="btn btn--sm"
                     type="button"
                     disabled={busy}
-                    onClick={() => onArchiveEvent(event.id, event.active)}
+                    onClick={() => onArchiveEvent(event.id, true)}
                   >
-                    {event.active ? "Archive" : "Restore"}
+                    Archive
                   </button>
                 </span>
               </div>
@@ -788,12 +1771,16 @@ export function AdminConsole({
           </div>
         ) : null}
         <div className="panel-body panel-body--rule-above">
+          {/* Results are read for archived events too: an event is archived
+              once it is over, which is exactly when somebody wants them. */}
           <form className="inline-form" onSubmit={(event) => { event.preventDefault(); if (resultsEvent) onLoadEventResults(resultsEvent); }}>
             <label className="field">
               <span>Global officer results</span>
               <select className="select" value={resultsEvent} onChange={(event) => setResultsEvent(event.target.value)} required>
                 <option value="">Select an event</option>
-                {events.map((event) => <option key={event.id} value={event.id}>{event.title}</option>)}
+                {events.map((event) => (
+                  <option key={event.id} value={event.id}>{event.title}{event.active ? "" : " (archived)"}</option>
+                ))}
               </select>
             </label>
             <button className="btn" type="submit">View results</button>
@@ -944,26 +1931,28 @@ export function AdminConsole({
         <div className="panel-head">
           <div>
             <h2>Groups</h2>
+            <p>Manage opens the group&apos;s own controls: who can join, which event, the roster, and its results.</p>
           </div>
-          <span className="chip">{groups.length}</span>
+          <span className="chip">{activeGroups.length}</span>
         </div>
-        {groups.length === 0 ? (
+        {activeGroups.length === 0 ? (
           <div className="empty">
             <h2>No groups yet</h2>
             <p>Make one below, then share its code.</p>
           </div>
         ) : (
+          <div className="panel-scroll">
           <table className="table">
             <thead>
               <tr>
                 <th scope="col">Group</th>
                 <th scope="col">Code</th>
-                <th scope="col">Status</th>
-                <th scope="col"><span className="sr-only">Select</span></th>
+                <th scope="col">Who can join</th>
+                <th scope="col"><span className="sr-only">Manage</span></th>
               </tr>
             </thead>
             <tbody>
-              {groups.map((group) => {
+              {activeGroups.map((group) => {
                 const code = joinCodes.find((item) => item.committeeId === group.id && item.active)
                   ?? joinCodes.find((item) => item.committeeId === group.id);
                 return (
@@ -988,24 +1977,31 @@ export function AdminConsole({
                         </span>
                       ) : <span className="chip chip--warn">No code</span>}
                     </td>
-                    <td>{group.active ? "Active" : <span className="chip chip--warn">Archived</span>}</td>
+                    <td>
+                      {group.visibility === "public"
+                        ? <span className="chip chip--accent">Anyone</span>
+                        : <span className="chip">Code only</span>}
+                    </td>
                     <td className="num">
                       <span className="user-actions">
                         <button
-                          className="btn btn--sm"
+                          className="btn btn--sm btn--primary"
                           type="button"
-                          onClick={() => onSelectGroup(group.id)}
-                          aria-pressed={group.id === selectedGroupId}
+                          onClick={() => { onSelectGroup(group.id); setManagingId(group.id); }}
                         >
-                          {group.id === selectedGroupId ? "Selected" : "Manage"}
+                          <Icon name="settings" size={14} />
+                          Manage
                         </button>
                         <button
-                          className={group.active ? "btn btn--danger btn--sm" : "btn btn--sm"}
+                          className="btn btn--danger btn--sm"
                           type="button"
                           disabled={busy}
-                          onClick={() => onArchiveGroup(group.id, group.active !== false)}
+                          onClick={() => {
+                            if (!window.confirm(`Archive ${group.name}? It stops accepting scores and drops off its members' dashboards. Nothing is deleted, and you can restore it from the Archive.`)) return;
+                            onArchiveGroup(group.id, true);
+                          }}
                         >
-                          {group.active ? "Archive" : "Restore"}
+                          Archive
                         </button>
                       </span>
                     </td>
@@ -1014,6 +2010,7 @@ export function AdminConsole({
               })}
             </tbody>
           </table>
+          </div>
         )}
         <div className="panel-body panel-body--rule-above">
           <form className="inline-form" onSubmit={submitGroup}>
@@ -1043,285 +2040,12 @@ export function AdminConsole({
               <span>Public group. Anyone can find and join it.</span>
             </label>
           </form>
+          <p className="caption" style={{ marginTop: 10 }}>
+            You lead every group you make here without joining it, so nobody scores you in it. Hand it to a
+            member with Make leader once they have joined.
+          </p>
         </div>
       </div>
-
-      {selectedGroup ? (
-        <>
-          <div className="panel">
-            <div className="panel-head">
-              <div>
-                <h2>{selectedGroup.name}</h2>
-                <p>{campaign?.rosterFrozenAt ? "Roster is locked." : "Opening locks the roster."}</p>
-              </div>
-              <span className={status.className}><span className="dot" />{status.label}</span>
-            </div>
-            <div className="panel-body panel-body--compact">
-              <InlineRename label="Group name" noun="group" value={selectedGroup.name} busy={false} onRename={onRenameGroup} />
-            </div>
-            <div className="panel-body panel-body--rule-below">
-              <form className="inline-form" onSubmit={(event) => { event.preventDefault(); if (selectedEvent) onSelectEvent(selectedEvent); }}>
-                <label className="field">
-                  <span>Evaluation event</span>
-                  <select
-                    className="select"
-                    value={selectedEvent}
-                    onChange={(event) => setEventChoice({ groupId: selectedGroup.id, eventId: event.target.value })}
-                    required
-                  >
-                    <option value="">Select an event</option>
-                    {events.filter((event) => event.active).map((event) => <option key={event.id} value={event.id}>{event.title}</option>)}
-                  </select>
-                </label>
-                <button className="btn btn--primary" type="submit">Use event</button>
-              </form>
-              <p className="field"><small>Members and criteria are reused; ratings stay separate for each event.</small></p>
-            </div>
-            {campaignState === "closed" || campaignState === "archived" ? (
-              <div className="panel-body">
-                <p className="notice notice--info" role="status">
-                  This evaluation is closed. Select another event above to run this group again.
-                </p>
-              </div>
-            ) : (
-              <div className="panel-foot">
-                <p>{lifecycleControl(campaignState).note}</p>
-                <button
-                  className="btn btn--primary"
-                  type="button"
-                  disabled={busy}
-                  onClick={() => {
-                    const control = lifecycleControl(campaignState);
-                    if (control.next === "closed") {
-                      if (!window.confirm("Close this evaluation? Nobody can submit afterwards, and it cannot be reopened.")) return;
-                      onStateChange("closed");
-                      return;
-                    }
-                    if (!campaign?.rosterFrozenAt) setConfirmingRoster(true);
-                    else onStateChange("open");
-                  }}
-                >
-                  {lifecycleControl(campaignState).label}
-                </button>
-              </div>
-            )}
-            {/* How many have answered, so closing is a decision rather than a
-                guess. It carries no score and names nobody. */}
-            {results?.progress ? (
-              <p className="table-note">
-                <strong>{results.progress.submitted}</strong> of {results.progress.eligible} submitted
-                {results.progress.started > results.progress.submitted
-                  ? ` · ${results.progress.started - results.progress.submitted} in progress`
-                  : ""}
-                {results.progress.eligible > 0 && results.progress.submitted >= results.progress.eligible
-                  ? " · everyone has answered"
-                  : ""}
-              </p>
-            ) : null}
-            {selectedCode ? (
-              <p className="table-note">
-                Group code <strong>{selectedCode.id}</strong> · {members.length} joined
-                {activeGlobals ? ` · ${activeGlobals} club-wide ${activeGlobals === 1 ? "person" : "people"} will be added` : ""}
-              </p>
-            ) : null}
-          </div>
-
-          <div className="panel">
-            <div className="panel-head">
-              <div>
-                <h2>{targets.length ? "People being evaluated" : "People who joined"}</h2>
-                <p>{targets.length ? "Locked in when you opened." : "This becomes the list when you open."}</p>
-              </div>
-              <span className="chip">{targets.length || members.length}</span>
-            </div>
-            {!targets.length && selectedGroupId ? (
-              <div className="panel-body panel-body--rule-below">
-                {/* A group can be built before anybody signs in: the names go
-                    in here, and each person claims their own when they do. */}
-                <AddPlaceholderForm busy={busy} onAdd={onAddPlaceholder} />
-              </div>
-            ) : null}
-            {targets.length ? (
-              <table className="table">
-                <thead>
-                  <tr><th scope="col">Name</th><th scope="col">Position</th><th scope="col">Source</th></tr>
-                </thead>
-                <tbody>
-                  {targets.map((target) => (
-                    <tr key={target.id}>
-                      <th scope="row">{target.displayName}</th>
-                      <td>{targetTitle(target)}</td>
-                      <td>{target.metadata?.source === "global" ? "Club-wide" : "This group"}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            ) : members.length ? (
-              <table className="table">
-                <thead>
-                  <tr>
-                    <th scope="col">Name</th><th scope="col">Position</th>
-                    <th scope="col"><span className="sr-only">Actions</span></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {members.map((member) => (
-                    <tr key={member.uid}>
-                      <th scope="row">{member.displayName}</th>
-                      <td>
-                        {member.placeholder
-                          ? <span className="chip chip--warn">Not signed in yet</span>
-                          : positionLabel(member.position)}
-                        {member.uid === selectedGroup?.ownerUid
-                          ? <span className="chip chip--accent" style={{ marginLeft: 6 }}>Leader</span>
-                          : null}
-                      </td>
-                      <td className="num">
-                        <span className="user-actions">
-                          {/* Only an account can lead: a name waiting to be
-                              claimed has nobody behind it to open or close
-                              anything. */}
-                          {!member.placeholder && member.uid !== selectedGroup?.ownerUid ? (
-                            <button
-                              className="btn btn--sm"
-                              type="button"
-                              disabled={busy}
-                              onClick={() => onSetLeader(member.uid, member.displayName)}
-                            >
-                              Make leader
-                            </button>
-                          ) : null}
-                          {member.placeholder ? (
-                            <button
-                              className="btn btn--danger btn--sm"
-                              type="button"
-                              disabled={busy}
-                              onClick={() => onRemovePlaceholder(member.uid, member.displayName)}
-                            >
-                              Remove
-                            </button>
-                          ) : null}
-                        </span>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            ) : (
-              <div className="empty">
-                <h2>Nobody has joined</h2>
-                <p>Share the code above.</p>
-              </div>
-            )}
-          </div>
-
-          <div className="panel">
-            <div className="panel-head">
-              <div>
-                <h2>Results</h2>
-                {/* Individual responses are still never shown. With only a
-                    few respondents an average can be worked back to one of
-                    them, so this no longer claims otherwise. */}
-                <p>Averages only, never individual responses. With few respondents an average can still point to one.</p>
-              </div>
-              {/* Only worth saying when a threshold was actually configured.
-                  The chip used to announce a floor of five that no longer
-                  exists, over a table of "Hidden". */}
-              {campaign?.minRespondents && campaign.minRespondents > 1
-                ? <span className="chip chip--warn">Hidden under {campaign.minRespondents}</span>
-                : null}
-            </div>
-            {results ? (
-              <>
-                <table className="table">
-                  <thead>
-                    <tr>
-                      <th scope="col">Can vote</th><th scope="col">Started</th>
-                      <th scope="col">Submitted</th><th scope="col">Done</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <tr>
-                      <td>{results.eligibleCount ?? "—"}</td>
-                      <td>{results.startedCount ?? "—"}</td>
-                      <td>{results.submittedCount ?? "—"}</td>
-                      <td>{results.completionRate == null ? "—" : `${Math.round(results.completionRate * 100)}%`}</td>
-                    </tr>
-                  </tbody>
-                </table>
-                {overallByTarget.length ? (
-                  <>
-                    <div className="panel-body" style={{ paddingBlock: 10 }}>
-                      <button className="btn btn--sm" type="button" onClick={exportGroupResults}>
-                        <Icon name="copy" size={14} />
-                        Export to spreadsheet
-                      </button>
-                    </div>
-                    <table className="table">
-                      <thead>
-                        <tr>
-                          <th scope="col">Person</th>
-                          <th scope="col">Responses</th><th scope="col">Overall average</th>
-                          <th scope="col"><span className="sr-only">Criteria</span></th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {overallByTarget.map((row) => {
-                          const open = expanded.has(row.targetId);
-                          return (
-                            <Fragment key={row.targetId}>
-                              <tr>
-                                <th scope="row">{row.displayName}</th>
-                                <td>{row.suppressed ? "Hidden" : row.n ?? "—"}</td>
-                                <td className="num">{row.mean == null ? "—" : row.mean.toFixed(2)}</td>
-                                <td className="num">
-                                  <button
-                                    className="btn btn--ghost btn--sm"
-                                    type="button"
-                                    aria-expanded={open}
-                                    onClick={() => toggleExpanded(row.targetId)}
-                                  >
-                                    {open ? "Hide criteria" : "Criteria"}
-                                  </button>
-                                </td>
-                              </tr>
-                              {open ? (
-                                <tr className="detail-row">
-                                  <td colSpan={4}>
-                                    <table className="table table--nested">
-                                      <thead><tr><th scope="col">Criterion</th><th scope="col">Responses</th><th scope="col">Average</th></tr></thead>
-                                      <tbody>
-                                        {results.aggregates.filter((item) => item.targetId === row.targetId).map((item) => (
-                                          <tr key={item.criterionId}>
-                                            <th scope="row">{criterionLabel(item.criterionId)}</th>
-                                            <td>{item.suppressed ? "Hidden" : item.n ?? "—"}</td>
-                                            <td className="num">{item.suppressed || item.mean == null ? "—" : item.mean.toFixed(2)}</td>
-                                          </tr>
-                                        ))}
-                                      </tbody>
-                                    </table>
-                                  </td>
-                                </tr>
-                              ) : null}
-                            </Fragment>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </>
-                ) : <p className="table-note">No scores yet.</p>}
-              </>
-            ) : <p className="table-note">Results load once the evaluation has been opened.</p>}
-          </div>
-        </>
-      ) : (
-        <div className="panel">
-          <div className="empty">
-            <h2>Pick a group</h2>
-            <p>Choose Manage on a group above.</p>
-          </div>
-        </div>
-      )}
 
       <PeopleDirectory
         users={users}
@@ -1436,6 +2160,8 @@ export function AdminConsole({
           </p>
         </div>
       </div>
+        </>
+      )}
 
       {linkingUser ? (
         <LinkOfficerDialog
@@ -1450,15 +2176,38 @@ export function AdminConsole({
         />
       ) : null}
 
-      {confirmingRoster ? (
-        <RosterConfirmationDialog
-          memberIds={members.map((member) => member.uid)}
-          busy={false}
-          onCancel={() => setConfirmingRoster(false)}
-          onConfirm={() => {
-            setConfirmingRoster(false);
-            onStateChange("open", members.map((member) => member.uid));
-          }}
+      {runView ? <RunResultsDialog run={runView} busy={busy} onClose={onCloseRun} /> : null}
+
+      {managingGroup ? (
+        <GroupManagerDialog
+          key={managingGroup.id}
+          group={managingGroup}
+          campaign={campaign}
+          campaignState={campaignState}
+          events={events}
+          joinCode={managingCode}
+          joinsOpen={managingJoinsOpen}
+          members={members}
+          targets={targets}
+          criteria={criteria}
+          results={results}
+          activeGlobals={activeGlobals}
+          busy={busy}
+          inviteCopied={copied === `link:${managingCode?.id ?? ""}`}
+          codeCopied={copied === `code:${managingCode?.id ?? ""}`}
+          onCopyInvite={() => { if (managingCode) void copyInvite(managingCode.id); }}
+          onCopyCode={() => { if (managingCode) void copyValue(managingCode.id, `code:${managingCode.id}`); }}
+          onRenameGroup={onRenameGroup}
+          onSetVisibility={(visibility) => onSetGroupVisibility(managingGroup.id, visibility)}
+          onSetJoinsOpen={(active) => onSetGroupJoinsOpen(managingGroup.id, active)}
+          onSelectEvent={onSelectEvent}
+          onStateChange={onStateChange}
+          onAddPlaceholder={onAddPlaceholder}
+          onRemovePlaceholder={onRemovePlaceholder}
+          onSetLeader={onSetLeader}
+          onRemoveMember={onRemoveMember}
+          onRedo={(reason) => onRedoGroup(managingGroup.id, reason)}
+          onClose={() => setManagingId(null)}
         />
       ) : null}
     </>

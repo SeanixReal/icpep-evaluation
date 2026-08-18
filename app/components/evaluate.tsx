@@ -483,6 +483,87 @@ export function RosterConfirmationDialog({
 }
 
 /**
+ * Asks what went wrong before running an event again.
+ *
+ * A redo replaces a run people have already answered, so the reason is not
+ * paperwork: it is what an administrator reads to decide, and what tells
+ * anybody looking at the superseded run later why it was set aside. The
+ * dialog says plainly that nothing is deleted, because the fear of losing the
+ * old answers is the thing that stops people fixing an obvious mistake.
+ */
+export function RedoReasonDialog({
+  groupName,
+  eventTitle,
+  needsApproval,
+  busy,
+  onCancel,
+  onConfirm,
+}: {
+  groupName: string;
+  eventTitle: string;
+  /** A leader is asking; an administrator is deciding. */
+  needsApproval: boolean;
+  busy: boolean;
+  onCancel: () => void;
+  onConfirm: (reason: string) => void;
+}) {
+  const [reason, setReason] = useState("");
+  const reasonRef = useRef<HTMLInputElement>(null);
+  const dialogRef = useModalDialog<HTMLDivElement>({ onClose: onCancel, busy, initialFocus: reasonRef });
+  const ready = reason.trim().length >= 3;
+
+  return (
+    <div className="dialog-backdrop" role="presentation" onMouseDown={(event) => {
+      if (event.target === event.currentTarget && !busy) onCancel();
+    }}>
+      <div ref={dialogRef} tabIndex={-1} className="dialog" role="dialog" aria-modal="true" aria-labelledby="redo-title">
+        <form onSubmit={(event) => { event.preventDefault(); if (ready) onConfirm(reason); }}>
+          <div className="dialog-head">
+            <div>
+              <h2 id="redo-title">{needsApproval ? "Ask to run this again" : "Run this event again"}</h2>
+              <p>{groupName} · {eventTitle}</p>
+            </div>
+          </div>
+          <div className="dialog-body">
+            <p className="notice notice--info">
+              {needsApproval
+                ? "An administrator decides. If they agree, this group starts the event again with a fresh roster."
+                : "This group starts the event again with a fresh roster, and you open it as usual."}
+            </p>
+            <label className="field">
+              <span>What needs correcting?</span>
+              <input
+                ref={reasonRef}
+                className="input"
+                value={reason}
+                onChange={(event) => setReason(event.target.value)}
+                placeholder="Two members were missing from the roster."
+                minLength={3}
+                maxLength={300}
+                required
+              />
+              <small>Kept with the run, so anybody looking at it later knows why.</small>
+            </label>
+            {/* The one thing worth saying twice. A redo that destroyed the old
+                answers would make this a decision nobody wants to take. */}
+            <p className="notice notice--info">
+              Nothing is deleted. The run being replaced keeps every answer it was given, and an
+              administrator can still read it.
+            </p>
+          </div>
+          <div className="dialog-foot">
+            <button className="btn" type="button" onClick={onCancel} disabled={busy}>Cancel</button>
+            <button className="btn btn--primary" type="submit" disabled={busy || !ready}>
+              {busy ? "Sending…" : needsApproval ? "Send request" : "Run it again"}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+/**
  * The group leader's controls, shown inside their own group. Leaders open,
  * pause, and close their evaluation without waiting for an administrator.
  */
@@ -507,6 +588,8 @@ export function LeaderPanel({
   onSelectEvent,
   isPublic,
   onSetVisibility,
+  onRequestRedo,
+  redoPending = false,
 }: {
   groupName: string;
   events: readonly EventRecord[];
@@ -528,8 +611,12 @@ export function LeaderPanel({
   onSelectEvent: (eventId: string) => void;
   isPublic: boolean;
   onSetVisibility: (visibility: "public" | "code") => void;
+  /** Absent until the roster has been frozen; there is nothing to redo before. */
+  onRequestRedo?: (reason: string) => void;
+  redoPending?: boolean;
 }) {
   const [confirmingRoster, setConfirmingRoster] = useState(false);
+  const [askingRedo, setAskingRedo] = useState(false);
   const [needsEvent, setNeedsEvent] = useState(false);
   const [selectedEvent, setSelectedEvent] = useState("");
   const joined = memberIds.length;
@@ -633,7 +720,6 @@ export function LeaderPanel({
             Choose an evaluation event and press Use event before opening.
           </p>
         ) : null}
-        <p className="field"><small>Pick a new event after closing the current one. This group and its criteria are reused.</small></p>
       </div>
       {finished ? (
         <div className="panel-body">
@@ -679,6 +765,22 @@ export function LeaderPanel({
           {progress.started > progress.submitted ? ` · ${progress.started - progress.submitted} in progress` : ""}
         </p>
       ) : null}
+      {/* Only once the roster has been frozen. Before that the roster is still
+          editable, so the fix is to correct it rather than to start over. */}
+      {frozen && onRequestRedo ? (
+        <p className="table-note">
+          {redoPending ? (
+            <>An administrator has been asked to run this event again. Nothing changes until they answer.</>
+          ) : (
+            <>
+              Opened with the wrong roster?{" "}
+              <button className="btn btn--ghost btn--sm" type="button" disabled={busy} onClick={() => setAskingRedo(true)}>
+                Ask to run it again
+              </button>
+            </>
+          )}
+        </p>
+      ) : null}
     </div>
     {confirmingRoster ? (
       <RosterConfirmationDialog
@@ -688,6 +790,19 @@ export function LeaderPanel({
         onConfirm={() => {
           setConfirmingRoster(false);
           onStateChange("open", memberIds);
+        }}
+      />
+    ) : null}
+    {askingRedo && onRequestRedo ? (
+      <RedoReasonDialog
+        groupName={groupName}
+        eventTitle={events.find((event) => event.id === currentEventId)?.title ?? "This event"}
+        needsApproval
+        busy={busy}
+        onCancel={() => setAskingRedo(false)}
+        onConfirm={(reason) => {
+          setAskingRedo(false);
+          onRequestRedo(reason);
         }}
       />
     ) : null}

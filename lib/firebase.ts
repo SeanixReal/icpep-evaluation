@@ -60,6 +60,7 @@ import type {
   JoinCodeRecord,
   MemberEvaluationHistory,
   MemberProfile,
+  RedoOverview,
   RubricCriterion,
 } from "./types";
 
@@ -724,6 +725,50 @@ export async function setGroupArchived(groupId: string, archived: boolean): Prom
   await authenticatedJsonRequest(
     `/api/groups/${encodeURIComponent(groupId)}/archive`,
     { active: !archived },
+    { method: "PATCH" },
+  );
+}
+
+/**
+ * Run this group's event again.
+ *
+ * A leader gets a request an administrator has to answer; an administrator is
+ * the answer, so theirs happens straight away. Either way the run being
+ * replaced keeps every ballot it was given — it is archived, not reset — so a
+ * redo asked for by mistake loses nothing.
+ */
+export async function requestGroupRedo(
+  groupId: string,
+  reason: string,
+): Promise<{ redone: boolean; requestId?: string; campaignId?: string }> {
+  requireCurrentUser();
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(groupId)) throw new Error("A valid group ID is required.");
+  const text = reason.trim().replace(/\s+/g, " ");
+  if (text.length < 3 || text.length > 300) {
+    throw new Error("Say in a sentence what needs correcting.");
+  }
+  return authenticatedJsonRequest<{ redone: boolean; requestId?: string; campaignId?: string }>(
+    `/api/groups/${encodeURIComponent(groupId)}/redo`,
+    { reason: text },
+  );
+}
+
+/** Pending redo requests and every run that has already been replaced. */
+export async function listRedos(): Promise<RedoOverview> {
+  requireCurrentUser();
+  return authenticatedJsonRequest<RedoOverview>("/api/redo-requests");
+}
+
+/** Approve a leader's redo, which performs it, or decline it. Admin only. */
+export async function decideRedo(
+  requestId: string,
+  decision: "approved" | "declined",
+): Promise<void> {
+  requireCurrentUser();
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(requestId)) throw new Error("A valid request ID is required.");
+  await authenticatedJsonRequest(
+    `/api/redo-requests/${encodeURIComponent(requestId)}`,
+    { decision },
     { method: "PATCH" },
   );
 }

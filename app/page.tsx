@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { AccessView, JoinGroupDialog, NameYourselfView, RestoringView, ShareInviteDialog } from "./components/access";
-import { AdminConsole, type AdminResults } from "./components/admin";
+import { AdminConsole, type AdminResults, type RunView } from "./components/admin";
 import {
   ClaimNameDialog,
   DonePanel,
@@ -26,6 +26,7 @@ import {
   closeEventEverywhere,
   createEvent,
   createGroup,
+  decideRedo,
   getCampaignResults,
   getEventResults,
   getCurrentMemberProfile,
@@ -44,6 +45,7 @@ import {
   listMyGroupEvaluations,
   listMyGroups,
   listPublicGroups,
+  listRedos,
   listUsers,
   linkGlobalTarget,
   loadCampaignWorkspace,
@@ -52,6 +54,7 @@ import {
   removeGlobalTarget,
   removePlaceholderMember,
   reorderGlobalTargets,
+  requestGroupRedo,
   setUserAdmin,
   setUserGroupMembership,
   transferGroupLeadership,
@@ -86,6 +89,7 @@ import type {
   GroupMembershipWithId,
   JoinCodeRecord,
   MemberEvaluationHistoryEntry,
+  RedoOverview,
   RubricCriterion,
 } from "../lib/types";
 
@@ -213,6 +217,10 @@ export default function Home() {
   const [events, setEvents] = useState<EventRecord[]>([]);
   const [eventResults, setEventResults] = useState<EventResults | null>(null);
   const [adminGroupId, setAdminGroupId] = useState<string | null>(null);
+  const [redos, setRedos] = useState<RedoOverview | null>(null);
+  /** A superseded run opened for reading; loaded on demand, never listed. */
+  const [runView, setRunView] = useState<RunView | null>(null);
+  const [redoPending, setRedoPending] = useState(false);
   const [adminCampaign, setAdminCampaign] = useState<CampaignRecord | null>(null);
   const [adminTargets, setAdminTargets] = useState<CampaignTarget[]>([]);
   const [adminCriteria, setAdminCriteria] = useState<RubricCriterion[]>([]);
@@ -252,13 +260,15 @@ export default function Home() {
    * thinking their groups are gone and knowing one section needs attention.
    */
   const loadAdmin = useCallback(async () => {
-    const [groupsResult, codesResult, globalsResult, eventsResult, usersResult] = await Promise.allSettled([
+    const [groupsResult, codesResult, globalsResult, eventsResult, usersResult, redosResult] = await Promise.allSettled([
       listCommittees(),
       listJoinCodes(),
       listGlobalTargets(),
       listEvents(),
       listUsers(),
+      listRedos(),
     ]);
+    if (redosResult.status === "fulfilled") setRedos(redosResult.value);
     if (groupsResult.status === "fulfilled") setGroups(groupsResult.value);
     if (codesResult.status === "fulfilled") setJoinCodes(codesResult.value);
     if (globalsResult.status === "fulfilled") setGlobalTargets(globalsResult.value);
@@ -276,13 +286,14 @@ export default function Home() {
     if (globalsResult.status === "rejected") failures.push("club-wide people");
     if (eventsResult.status === "rejected") failures.push("events");
     if (usersResult.status === "rejected") failures.push("people");
+    if (redosResult.status === "rejected") failures.push("redo requests");
     if (failures.length === 0) {
       setAdminError("");
       return;
     }
     // Name the sections that failed and keep the underlying message, so an
     // opaque "Request failed." is at least attached to something actionable.
-    const first = [groupsResult, codesResult, globalsResult, eventsResult, usersResult]
+    const first = [groupsResult, codesResult, globalsResult, eventsResult, usersResult, redosResult]
       .find((result): result is PromiseRejectedResult => result.status === "rejected");
     setAdminError(`${failures.join(", ")} didn't load. ${friendlyError(first?.reason, "Try again.")}`);
   }, []);
@@ -920,6 +931,28 @@ export default function Home() {
     }
   };
 
+  /**
+   * A leader asking for their event to be run again.
+   *
+   * It changes nothing on its own: an administrator answers, and until they
+   * do the group's evaluation is exactly where it was. The flag is what keeps
+   * the panel from inviting a second request that the server would refuse.
+   */
+  const handleRequestRedo = async (reason: string) => {
+    if (!activeGroupId) return;
+    setLeaderBusy(true);
+    setGroupError("");
+    try {
+      await requestGroupRedo(activeGroupId, reason);
+      setRedoPending(true);
+      captureAnalytics("redo_requested");
+    } catch (error) {
+      setGroupError(friendlyError(error, "That request wasn't sent."));
+    } finally {
+      setLeaderBusy(false);
+    }
+  };
+
   const handleSelectEvent = async (eventId: string) => {
     if (!activeGroupId) return;
     setLeaderBusy(true);
@@ -1087,6 +1120,14 @@ export default function Home() {
   /* ---------- admin ---------- */
 
   const selectAdminGroup = useCallback(async (groupId: string, campaignOverride?: string) => {
+    // Moving to a different group drops what belonged to the last one, so its
+    // roster is never on screen under another group's name. Refreshing the
+    // same group keeps it, so acting on one does not blink it empty.
+    if (groupId !== adminGroupId) {
+      setAdminCampaign(null);
+      setAdminTargets([]);
+      setAdminMembers([]);
+    }
     setAdminGroupId(groupId);
     setAdminError("");
     setAdminResults(null);
@@ -1110,7 +1151,7 @@ export default function Home() {
     } catch (error) {
       setAdminError(friendlyError(error, "That group's evaluation didn't load."));
     }
-  }, [groups, joinCodes]);
+  }, [groups, joinCodes, adminGroupId]);
 
   const adminAction = async (run: () => Promise<unknown>) => {
     setAdminBusy(true);
@@ -1250,6 +1291,63 @@ export default function Home() {
                 await transferGroupLeadership(adminGroupId, uid);
                 captureAnalytics("leadership_transferred");
               })}
+              onRemoveMember={(uid, displayName, leader) => void adminAction(async () => {
+                if (!adminGroupId) throw new Error("Pick a group first.");
+                // Removing the leader is allowed and is the reason this says
+                // what it costs: the group keeps running, but nobody on its
+                // roster can open or close it until another is named.
+                const warning = leader
+                  ? `Remove ${displayName} from this group? They lead it, so it is left with no leader until you name another.`
+                  : `Remove ${displayName} from this group?`;
+                if (!window.confirm(warning)) return;
+                await setUserGroupMembership(uid, adminGroupId, false);
+                captureAnalytics("member_removed");
+              })}
+              onSetGroupVisibility={(groupId, visibility) => void adminAction(async () => {
+                await setGroupVisibility(groupId, visibility);
+                captureAnalytics(visibility === "public" ? "group_listed" : "group_unlisted");
+              })}
+              onSetGroupJoinsOpen={(groupId, active) => void adminAction(async () => {
+                await setGroupInviteActive(groupId, active);
+                captureAnalytics(active ? "join_code_resumed" : "join_code_paused");
+              })}
+              redos={redos}
+              onRedoGroup={(groupId, reason) => void adminAction(async () => {
+                await requestGroupRedo(groupId, reason);
+                captureAnalytics("evaluation_redone");
+              })}
+              onDecideRedo={(requestId, decision, groupName) => void adminAction(async () => {
+                // Approving supersedes a run people have already answered, so
+                // it asks; declining only closes the request.
+                if (decision === "approved" &&
+                    !window.confirm(`Run this event again for ${groupName}? Their current run is archived and they start over with a fresh roster. Nothing is deleted.`)) return;
+                await decideRedo(requestId, decision);
+                captureAnalytics(decision === "approved" ? "evaluation_redone" : "redo_declined");
+              })}
+              onOpenRun={(run) => void (async () => {
+                try {
+                  // The workspace carries the names the aggregates are keyed
+                  // by; Rules let an administrator read an archived campaign,
+                  // which is what a superseded run is.
+                  const [workspace, results] = await Promise.all([
+                    loadCampaignWorkspace(run.campaignId),
+                    getCampaignResults(run.campaignId),
+                  ]);
+                  setRunView({
+                    campaignId: run.campaignId,
+                    title: run.title,
+                    groupName: run.groupName,
+                    runVersion: run.runVersion,
+                    targets: workspace.targets,
+                    criteria: workspace.criteria,
+                    results: results as AdminResults,
+                  });
+                } catch (error) {
+                  setAdminError(friendlyError(error, "That run's results didn't load."));
+                }
+              })()}
+              runView={runView}
+              onCloseRun={() => setRunView(null)}
               onStateChange={(next, rosterMemberIds) => void adminAction(async () => {
                 const campaignId = adminCampaign?.id;
                 if (!campaignId) throw new Error("Pick a group first.");
@@ -1404,6 +1502,8 @@ export default function Home() {
                   onSelectEvent={(eventId) => void handleSelectEvent(eventId)}
                   isPublic={groupIsPublic}
                   onSetVisibility={(visibility) => void handleSetVisibility(visibility)}
+                  onRequestRedo={(reason) => void handleRequestRedo(reason)}
+                  redoPending={redoPending}
                 />
               ) : null}
 

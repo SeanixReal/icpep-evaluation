@@ -168,6 +168,7 @@ export function DemoWorkbench() {
               onAddPlaceholder={() => undefined}
               onRemovePlaceholder={() => undefined}
               onSetLeader={() => undefined}
+              onRemoveMember={() => undefined}
               onSelectEvent={() => undefined}
               onLoadEventResults={() => undefined}
               onRenameGroup={() => undefined}
@@ -175,6 +176,14 @@ export function DemoWorkbench() {
               onSetUserMembership={() => undefined}
               onLinkOfficer={() => undefined}
               onArchiveGroup={() => undefined}
+              onSetGroupVisibility={() => undefined}
+              onSetGroupJoinsOpen={() => undefined}
+              redos={null}
+              onRedoGroup={() => undefined}
+              onDecideRedo={() => undefined}
+              onOpenRun={() => undefined}
+              runView={null}
+              onCloseRun={() => undefined}
             />
           ) : (
             <>

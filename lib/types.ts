@@ -269,6 +269,58 @@ export interface AdminUserList {
   accessErrorCode?: string;
 }
 
+/**
+ * A leader asking to run an event again.
+ *
+ * A redo supersedes a run that has already been scored, so it is not a
+ * leader's alone to make: the request is recorded and an administrator
+ * decides. An administrator redoing a group needs no request, and none is
+ * written for them.
+ */
+export interface RedoRequestRecord {
+  id: string;
+  groupId: string;
+  groupName: string;
+  /** The run being replaced, so a stale request cannot supersede a newer one. */
+  campaignId: string;
+  eventId: string;
+  eventTitle: string;
+  requestedByUid: string;
+  requestedByName: string;
+  reason: string;
+  status: "pending" | "approved" | "declined";
+  /** ISO strings; decided fields are set once an administrator answers. */
+  createdAt: string | null;
+  decidedAt: string | null;
+  decidedByUid: string | null;
+  /** The run the approval produced. */
+  replacementCampaignId: string | null;
+}
+
+/**
+ * A run that another run replaced. Its ballots and results are untouched and
+ * still readable by an administrator, which is the point of superseding
+ * rather than deleting.
+ */
+export interface SupersededRun {
+  campaignId: string;
+  groupId: string;
+  groupName: string;
+  eventId: string | null;
+  title: string;
+  runVersion: number;
+  supersededBy: string;
+  /** ISO strings. */
+  supersededAt: string | null;
+  openedAt: string | null;
+  reason: string;
+}
+
+export interface RedoOverview {
+  requests: RedoRequestRecord[];
+  superseded: SupersededRun[];
+}
+
 export interface AdminProfile {
   displayName: string;
   email: string;
@@ -340,6 +392,19 @@ export interface CampaignRecord extends CampaignWindow {
   /** Privacy-safe audit record for the first roster-freezing open action. */
   rosterConfirmedByRole?: "leader" | "admin";
   rosterConfirmedAt?: TimestampLike;
+  /**
+   * Which run of this event for this group. Absent means the first, because
+   * every campaign that predates redos is one.
+   */
+  runVersion?: number;
+  /** The run this one replaces, and the run that replaced this one. */
+  supersedes?: string;
+  supersededBy?: string;
+  supersededAt?: TimestampLike;
+  /** Why the redo was asked for, kept with the run it produced. */
+  redoReason?: string;
+  /** Who set it going. A leader's redo was approved by an administrator. */
+  redoStartedByRole?: "leader" | "admin";
   createdAt?: TimestampLike;
   updatedAt?: TimestampLike;
 }
