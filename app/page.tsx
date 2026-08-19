@@ -28,6 +28,7 @@ import {
   createEvent,
   createGroup,
   decideRedo,
+  getCampaignParticipation,
   getCampaignResults,
   getEventResults,
   getCurrentMemberProfile,
@@ -80,6 +81,7 @@ import {
 import type {
   AdminUserRecord,
   BallotAnswers,
+  CampaignParticipant,
   CampaignRecord,
   CampaignStatus,
   CampaignTarget,
@@ -221,6 +223,19 @@ export default function Home() {
   const [events, setEvents] = useState<EventRecord[]>([]);
   const [eventResults, setEventResults] = useState<EventResults | null>(null);
   const [adminGroupId, setAdminGroupId] = useState<string | null>(null);
+  /**
+   * Who has answered, for the two people entitled to know: this group's leader
+   * and an administrator. Participation only -- the route returns no score,
+   * and a member looking at the same roster is given none of it.
+   */
+  const [adminParticipation, setAdminParticipation] = useState<CampaignParticipant[]>([]);
+  /**
+   * Every event the selected group has run. The history route gives an
+   * administrator the group's whole run rather than their own slice of it,
+   * because they were never enrolled to have a slice.
+   */
+  const [adminGroupHistory, setAdminGroupHistory] = useState<MemberEvaluationHistoryEntry[]>([]);
+  const [groupParticipation, setGroupParticipation] = useState<CampaignParticipant[]>([]);
   const [redos, setRedos] = useState<RedoOverview | null>(null);
   /** A superseded run opened for reading; loaded on demand, never listed. */
   const [runView, setRunView] = useState<RunView | null>(null);
@@ -612,6 +627,7 @@ export default function Home() {
       // Leaders also see how far the group has got. This fails harmlessly
       // before the roster is frozen, when there is nothing to count yet.
       setLeaderProgress(null);
+      setGroupParticipation([]);
       if (group?.ownerUid && group.ownerUid === uid) {
         try {
           const invite = await getGroupInviteCode(groupId);
@@ -624,6 +640,15 @@ export default function Home() {
           if (current()) setLeaderProgress(results.progress ?? null);
         } catch {
           if (current()) setLeaderProgress(null);
+        }
+        // Who is still to answer, by name. A leader is given this and never
+        // an average, so it tells them who to chase and nothing about what
+        // anybody said.
+        try {
+          const answered = await getCampaignParticipation(membership.campaignId);
+          if (current()) setGroupParticipation(answered.people);
+        } catch {
+          if (current()) setGroupParticipation([]);
         }
       }
     } catch (error) {
@@ -1153,6 +1178,8 @@ export default function Home() {
       setAdminCampaign(null);
       setAdminTargets([]);
       setAdminMembers([]);
+      setAdminParticipation([]);
+      setAdminGroupHistory([]);
     }
     setAdminGroupId(groupId);
     setAdminError("");
@@ -1173,6 +1200,19 @@ export default function Home() {
         setAdminResults(await getCampaignResults(campaignId) as AdminResults);
       } catch {
         setAdminResults(null);
+      }
+      // Its own request and its own failure: a roster that loads without the
+      // chips is worth more than a dialog that refuses to open because one
+      // extra read was denied.
+      try {
+        setAdminParticipation((await getCampaignParticipation(campaignId)).people);
+      } catch {
+        setAdminParticipation([]);
+      }
+      try {
+        setAdminGroupHistory((await listMyGroupEvaluations(groupId)).entries);
+      } catch {
+        setAdminGroupHistory([]);
       }
     } catch (error) {
       setAdminError(friendlyError(error, "That group's evaluation didn't load."));
@@ -1285,6 +1325,7 @@ export default function Home() {
               targets={adminTargets}
               criteria={adminCriteria}
               members={adminMembers}
+              participation={adminParticipation}
               results={adminResults}
               globalTargets={globalTargets}
               events={events}
@@ -1337,6 +1378,26 @@ export default function Home() {
                 await setGroupInviteActive(groupId, active);
                 captureAnalytics(active ? "join_code_resumed" : "join_code_paused");
               })}
+              groupHistory={adminGroupHistory}
+              onViewRun={(campaignId, title) => void (async () => {
+                try {
+                  const [workspace, results] = await Promise.all([
+                    loadCampaignWorkspace(campaignId),
+                    getCampaignResults(campaignId),
+                  ]);
+                  setRunView({
+                    campaignId,
+                    title,
+                    groupName: groups.find((group) => group.id === adminGroupId)?.name ?? "Group",
+                    runVersion: workspace.campaign.runVersion ?? 1,
+                    targets: workspace.targets,
+                    criteria: workspace.criteria,
+                    results: results as AdminResults,
+                  });
+                } catch (error) {
+                  setAdminError(friendlyError(error, "Those results didn't load."));
+                }
+              })()}
               redos={redos}
               onRedoGroup={(groupId, reason) => void adminAction(async () => {
                 await requestGroupRedo(groupId, reason);
@@ -1445,6 +1506,12 @@ export default function Home() {
                 setUserGroupMembership(uid, groupId, active))}
               onArchiveGroup={(groupId, archived) => void adminAction(() =>
                 setGroupArchived(groupId, archived))}
+              onLinkOfficerEmail={(targetId, email) => void adminAction(async () => {
+                // The route holds an address that has not signed in yet as a
+                // pending link, so this is the same call either way.
+                await linkGlobalTarget(targetId, email ? { email } : null);
+                captureAnalytics(email ? "officer_linked" : "officer_unlinked");
+              })}
               onLinkOfficer={(uid, targetId) => void adminAction(async () => {
                 // Moving a link is two writes: one account may only back one
                 // officer record, so the old seat is cleared before the new one
@@ -1555,6 +1622,7 @@ export default function Home() {
                     members={members}
                     frozen={Boolean(campaign?.rosterFrozenAt)}
                     ownerUid={groupOwnerUid}
+                    participation={groupParticipation}
                     manageable={leadsActiveGroup}
                     busy={leaderBusy}
                     onRemove={(uid, name) => void handleRemoveMember(uid, name)}
@@ -1588,15 +1656,18 @@ export default function Home() {
               ) : (
                 <>
                   <p className="notice notice--info" role="status">
-                    {campaignState === "paused" ? "Paused. Your saved scores are safe."
-                      : campaignState === "closed" ? "This evaluation is closed."
+                    {campaignState === "paused" ? "Paused by your leader. Your saved scores are safe, and you can carry on when they resume it."
+                      : campaignState === "closed" ? "This evaluation is closed. Nothing more can be submitted."
                       : campaignState === "archived" ? "This evaluation is no longer available."
-                      : "Scoring hasn't started yet."}
+                      : leadsActiveGroup
+                        ? "You haven't opened this evaluation yet. Pick an event and press Open evaluation, and everybody here can start scoring."
+                        : "Your group leader hasn't opened this evaluation yet. There is nothing to do until they do — you'll be able to score as soon as it opens."}
                   </p>
                   <RosterPanel
                     members={members}
                     frozen={Boolean(campaign?.rosterFrozenAt)}
                     ownerUid={groupOwnerUid}
+                    participation={groupParticipation}
                     manageable={leadsActiveGroup}
                     busy={leaderBusy}
                     onRemove={(uid, name) => void handleRemoveMember(uid, name)}

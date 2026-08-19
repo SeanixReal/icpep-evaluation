@@ -3,6 +3,11 @@ import { NextResponse } from "next/server";
 import { getAdminAuth, getAdminDb } from "../../../../lib/server/admin";
 import { safeId } from "../../../../lib/server/domain";
 import {
+  assertLinkAvailable,
+  normaliseLinkEmail,
+  resolveLinkUid,
+} from "../../../../lib/server/officer-links";
+import {
   ApiError,
   badRequest,
   notFound,
@@ -58,36 +63,46 @@ export async function PATCH(request: Request, context: RouteContext): Promise<Ne
       return NextResponse.json({ id: targetId, linkedUid: null, linkedEmail: null });
     }
 
-    // The same identity requirement as creation: a club-wide person is matched
-    // to a real, verified Google account or to nothing at all.
     const auth = getAdminAuth();
-    const user = await (hasUid && typeof body.linkedUid === "string"
-      ? auth.getUser(body.linkedUid)
-      : auth.getUserByEmail(String(body.linkedEmail).trim().toLowerCase())).catch(() => null);
-    const googleIdentity = user?.providerData.some((provider) => provider.providerId === "google.com") ?? false;
-    if (!user || !googleIdentity || !user.emailVerified) {
-      throw new ApiError(409, "That Google account must sign in once before it can be linked.");
+
+    /**
+     * Linking by UID is picking a person out of the directory, so that account
+     * must exist. Linking by email may be done in advance, before its person
+     * has ever signed in, and stays pending until they do.
+     */
+    if (hasUid && typeof body.linkedUid === "string") {
+      const user = await auth.getUser(body.linkedUid).catch(() => null);
+      const google = user?.providerData.some((provider) => provider.providerId === "google.com") ?? false;
+      if (!user || !google || !user.emailVerified) {
+        throw new ApiError(409, "That Google account must sign in once before it can be linked.");
+      }
+      const email = user.email?.toLowerCase() ?? null;
+      await assertLinkAvailable(db, {
+        email: email ?? `uid:${user.uid}`,
+        uid: user.uid,
+        exceptTargetId: targetId,
+      });
+      await targetRef.update({
+        linkedUid: user.uid,
+        ...(email ? { linkedEmail: email } : {}),
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+      return NextResponse.json({ id: targetId, linkedUid: user.uid, linkedEmail: email });
     }
 
-    // One account backs at most one officer record. Two records pointing at the
-    // same person would both try to claim their roster row when a group opens.
-    const clashes = await db.collection("globalTargets").where("linkedUid", "==", user.uid).get();
-    const otherRecord = clashes.docs.find((snapshot) => snapshot.id !== targetId);
-    if (otherRecord) {
-      const name = otherRecord.data()?.displayName;
-      throw new ApiError(409, `That account is already linked to ${typeof name === "string" ? name : "another club-wide person"}.`);
-    }
+    const linkedEmail = normaliseLinkEmail(body.linkedEmail);
+    if (!linkedEmail) badRequest();
+    const linkedUid = await resolveLinkUid(auth, linkedEmail);
+    await assertLinkAvailable(db, { email: linkedEmail, uid: linkedUid, exceptTargetId: targetId });
 
     await targetRef.update({
-      linkedUid: user.uid,
-      ...(user.email ? { linkedEmail: user.email.toLowerCase() } : {}),
+      linkedEmail,
+      // Cleared rather than left behind: changing the address is changing who
+      // this seat belongs to, and the old account must not keep the seat.
+      ...(linkedUid ? { linkedUid } : { linkedUid: FieldValue.delete() }),
       updatedAt: FieldValue.serverTimestamp(),
     });
-    return NextResponse.json({
-      id: targetId,
-      linkedUid: user.uid,
-      linkedEmail: user.email?.toLowerCase() ?? null,
-    });
+    return NextResponse.json({ id: targetId, linkedUid, linkedEmail });
   } catch (error) {
     return sendError(error, "global target link route");
   }

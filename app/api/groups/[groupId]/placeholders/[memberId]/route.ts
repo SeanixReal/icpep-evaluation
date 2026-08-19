@@ -83,6 +83,13 @@ export async function PATCH(request: Request, context: RouteContext): Promise<Ne
           active: false,
           updatedAt: FieldValue.serverTimestamp(),
         }, { merge: true });
+        // Releasing hands the seat back, so the vote goes with it.
+        if (safeId(group.campaignId)) {
+          transaction.set(db.doc(`campaigns/${group.campaignId}`), {
+            frozenVoterIds: FieldValue.arrayRemove(claimedBy),
+            updatedAt: FieldValue.serverTimestamp(),
+          }, { merge: true });
+        }
         return { released: true as const, uid: claimedBy };
       }
 
@@ -139,6 +146,16 @@ export async function PATCH(request: Request, context: RouteContext): Promise<Ne
         joinedAt: FieldValue.serverTimestamp(),
         ...(typeof placeholder.joinedByCodeId === "string" ? { joinedByCodeId: placeholder.joinedByCodeId } : {}),
       }, { merge: true });
+      // The seat was frozen into the open run as a target when it opened;
+      // claiming it is stepping into that seat, so the claimant inherits the
+      // vote that belongs to it. This is the only thing that adds to a frozen
+      // voter list, and it is why joining without a placeholder does not.
+      if (safeId(group.campaignId)) {
+        transaction.set(db.doc(`campaigns/${group.campaignId}`), {
+          frozenVoterIds: FieldValue.arrayUnion(uid),
+          updatedAt: FieldValue.serverTimestamp(),
+        }, { merge: true });
+      }
       transaction.set(db.doc(`users/${uid}/memberships/${groupId}`), {
         groupId,
         groupName: typeof group.name === "string" ? group.name : groupId,

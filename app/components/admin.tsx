@@ -1,14 +1,15 @@
 "use client";
 
-import { Fragment, useState, type FormEvent } from "react";
+import { Fragment, useRef, useState, type FormEvent } from "react";
 import { Icon } from "./icons";
-import { AddPlaceholderForm, InlineRename, positionLabel, RedoReasonDialog, RosterConfirmationDialog, statusChip, targetTitle } from "./evaluate";
+import { AddPlaceholderForm, InlineRename, ParticipationSummary, positionLabel, RedoReasonDialog, RosterConfirmationDialog, rosterParticipationChip, statusChip, targetTitle } from "./evaluate";
 import { csvFilename, downloadCsv, toCsv, type CsvValue } from "../../lib/csv";
 import { isJoinCodeUsable } from "../../lib/evaluation";
 import { useModalDialog } from "./use-modal-dialog";
 import { buildGroupInviteUrl } from "../../lib/invites";
 import type {
   AdminUserRecord,
+  CampaignParticipant,
   CampaignRecord,
   CampaignStatus,
   CampaignTarget,
@@ -19,6 +20,7 @@ import type {
   EventResults,
   GlobalTargetWithId,
   JoinCodeRecord,
+  MemberEvaluationHistoryEntry,
   RedoOverview,
   RedoRequestRecord,
   RubricCriterion,
@@ -45,6 +47,20 @@ export interface AdminResults {
   aggregates: CriterionAggregate[];
   /** Participation only: how many have answered, never who or what. */
   progress?: { eligible: number; started: number; submitted: number };
+}
+
+/**
+ * Which of the three states an officer's account link is in.
+ *
+ * Separating "pending" from "not linked" is the whole point: the two look
+ * identical on a roster -- the officer appears as their own row rather than
+ * merged with their member row -- but one is waiting for a person and the
+ * other is waiting for an administrator.
+ */
+function officerLinkState(person: GlobalTargetWithId): { label: string; className: string } {
+  if (person.linkedUid) return { label: "Linked", className: "chip chip--ok" };
+  if (person.linkedEmail) return { label: "Pending sign-in", className: "chip chip--warn" };
+  return { label: "Not linked", className: "chip" };
 }
 
 /**
@@ -117,6 +133,244 @@ function LinkOfficerDialog({
 }
 
 /**
+ * The Google account behind a club-wide officer, in whichever of its three
+ * states it is in.
+ *
+ * The address is accepted before that person has ever opened the app, which is
+ * the point: officers are configured ahead of an evaluation, and waiting for
+ * each of them to sign in first was the thing that made this look broken. An
+ * address with no account yet is held as pending and resolves itself the first
+ * time that Google account arrives.
+ */
+function OfficerLinkDialog({
+  person,
+  busy,
+  onCancel,
+  onSave,
+  onUnlink,
+}: {
+  person: GlobalTargetWithId;
+  busy: boolean;
+  onCancel: () => void;
+  onSave: (email: string) => void;
+  onUnlink: () => void;
+}) {
+  const [email, setEmail] = useState(person.linkedEmail ?? "");
+  const emailRef = useRef<HTMLInputElement>(null);
+  const dialogRef = useModalDialog<HTMLDivElement>({ onClose: onCancel, busy, initialFocus: emailRef });
+  const state = officerLinkState(person);
+  const trimmed = email.trim().toLowerCase();
+  const changed = trimmed !== (person.linkedEmail ?? "").toLowerCase();
+
+  return (
+    <div className="dialog-backdrop" role="presentation" onMouseDown={(event) => {
+      if (event.target === event.currentTarget && !busy) onCancel();
+    }}>
+      <div ref={dialogRef} tabIndex={-1} className="dialog" role="dialog" aria-modal="true" aria-labelledby="officer-link-title">
+        <form onSubmit={(event) => { event.preventDefault(); if (trimmed && changed) onSave(trimmed); }}>
+          <div className="dialog-head">
+            <div>
+              <h2 id="officer-link-title">Google account</h2>
+              <p>{person.displayName}{person.title ? ` · ${person.title}` : ""}</p>
+            </div>
+            <span className={state.className}>{state.label}</span>
+          </div>
+          <div className="dialog-body">
+            <label className="field">
+              <span>Their Google address</span>
+              <input
+                ref={emailRef}
+                className="input"
+                type="email"
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
+                placeholder="officer@gmail.com"
+                maxLength={254}
+              />
+              <small>
+                They do not have to have signed in yet. Until they do, this is held as pending and
+                links itself the first time that account opens the app.
+              </small>
+            </label>
+            {/* The rule that makes a correct link look like it did nothing. */}
+            <p className="notice notice--info">
+              A link decides whether this officer and their group-member row merge into one person on
+              the sheet. It applies at the next roster freeze — evaluations already open keep the
+              roster they opened with, and Run it again is how a frozen one is corrected.
+            </p>
+          </div>
+          <div className="dialog-foot dialog-foot--split">
+            {person.linkedEmail || person.linkedUid ? (
+              <button className="btn btn--danger btn--sm" type="button" disabled={busy} onClick={onUnlink}>
+                Remove link
+              </button>
+            ) : <span />}
+            <span className="page-actions">
+              <button className="btn" type="button" onClick={onCancel} disabled={busy}>Cancel</button>
+              <button className="btn btn--primary" type="submit" disabled={busy || !trimmed || !changed}>
+                {busy ? "Saving…" : "Save"}
+              </button>
+            </span>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * One person, and everything an administrator can do about them.
+ *
+ * The directory row used to carry the actions itself, which meant one button
+ * per group they belonged to. Somebody in seven groups got four full-width
+ * red "Remove from ..." buttons wrapping over three lines, and the row for a
+ * person in one group looked nothing like the row for a person in seven. The
+ * row is now a row -- who they are, where they are, what they hold -- and the
+ * acting happens here, where a long list of groups is a list rather than a
+ * pile of buttons.
+ *
+ * Removing is grouped with restoring on purpose. They are the same decision
+ * seen from two sides, and splitting them across two screens meant undoing
+ * something you had just done was a navigation problem.
+ */
+function PersonDialog({
+  user,
+  degraded,
+  isSelf,
+  busy,
+  onClose,
+  onSetAdmin,
+  onSetMembership,
+  onLinkOfficer,
+}: {
+  user: AdminUserRecord;
+  degraded: boolean;
+  isSelf: boolean;
+  busy: boolean;
+  onClose: () => void;
+  onSetAdmin: (admin: boolean) => void;
+  onSetMembership: (groupId: string, groupName: string, active: boolean, leader: boolean) => void;
+  onLinkOfficer: () => void;
+}) {
+  const dialogRef = useModalDialog<HTMLDivElement>({ onClose, busy });
+  /** Why this account's access cannot be changed, or null when it can. */
+  const accessBlocked = isSelf
+    ? "You cannot change your own access."
+    : degraded
+      ? "Sign-in details are unavailable."
+      : !user.signedInEver
+        ? "They have not signed in yet."
+        : null;
+
+  return (
+    <div className="dialog-backdrop" role="presentation" onMouseDown={(event) => {
+      if (event.target === event.currentTarget && !busy) onClose();
+    }}>
+      <div ref={dialogRef} tabIndex={-1} className="dialog dialog--wide" role="dialog" aria-modal="true" aria-labelledby="person-title">
+        <div className="dialog-head">
+          <div>
+            <h2 id="person-title">{user.displayName}</h2>
+            <p>{user.email}</p>
+          </div>
+          <button className="btn btn--ghost btn--sm" type="button" onClick={onClose} disabled={busy}>
+            <Icon name="close" size={16} />
+            <span className="sr-only">Close</span>
+          </button>
+        </div>
+
+        <div className="dialog-body">
+          <div className="dialog-section">
+            <h3>Access</h3>
+            <span className="user-groups">
+              {user.admin ? <span className="chip chip--accent">Administrator</span> : null}
+              {user.globalTargetId ? <span className="chip chip--ok">{user.globalTargetTitle ?? "Club-wide"}</span> : null}
+              {!user.signedInEver && !degraded ? <span className="chip chip--warn">No account</span> : null}
+              {user.signedInEver && !user.onboarded ? <span className="chip chip--warn">Signed in, never joined</span> : null}
+              {!user.admin && !user.globalTargetId ? <span className="chip">Member</span> : null}
+            </span>
+            <span className="page-actions">
+              {/* A disabled control that does not say why is a dead end. Each
+                  reason is a different thing to do about it: wait, ask
+                  somebody else, get them to sign in, or fix the service
+                  account. */}
+              <button
+                className="btn btn--sm"
+                type="button"
+                disabled={busy || Boolean(accessBlocked)}
+                title={accessBlocked ?? undefined}
+                onClick={() => onSetAdmin(!user.admin)}
+              >
+                {user.admin ? "Revoke admin" : "Make admin"}
+              </button>
+              <button className="btn btn--sm" type="button" disabled={busy} onClick={onLinkOfficer}>
+                <Icon name="link" size={14} />
+                {user.globalTargetId ? "Change club-wide link" : "Link a club-wide person"}
+              </button>
+            </span>
+            {accessBlocked ? <p className="caption">{accessBlocked}</p> : null}
+            <p className="caption">
+              Granting or revoking admin signs the person out; the change applies at their next sign-in.
+            </p>
+          </div>
+
+          <div className="dialog-section">
+            <h3>Groups</h3>
+            {user.groups.length === 0 ? (
+              <p className="notice notice--info" role="status">
+                They do not belong to any group yet.
+              </p>
+            ) : (
+              <div className="dialog-scroll">
+                <div className="roster">
+                  {user.groups.map((group) => (
+                    <div className="roster-row" key={group.groupId}>
+                      <strong>{group.groupName}</strong>
+                      {group.role === "leader" ? <span className="chip chip--accent">Leads</span> : null}
+                      {group.active
+                        ? <span className="chip">{positionLabel(group.position)}</span>
+                        : <span className="chip chip--warn">Removed</span>}
+                      <span className="user-actions">
+                        {group.active ? (
+                          <button
+                            className="btn btn--danger btn--sm"
+                            type="button"
+                            disabled={busy}
+                            onClick={() => onSetMembership(group.groupId, group.groupName, false, group.role === "leader")}
+                          >
+                            Remove
+                          </button>
+                        ) : (
+                          <button
+                            className="btn btn--sm"
+                            type="button"
+                            disabled={busy}
+                            onClick={() => onSetMembership(group.groupId, group.groupName, true, false)}
+                          >
+                            Restore
+                          </button>
+                        )}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+            <p className="caption">
+              Removing somebody mid-evaluation stops them submitting, but leaves them on the list that was
+              frozen when it opened, because that is what everybody else is already scoring.
+            </p>
+          </div>
+        </div>
+
+        <div className="dialog-foot">
+          <button className="btn" type="button" onClick={onClose} disabled={busy}>Done</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/**
  * Every account that has signed in, with the groups it belongs to.
  *
  * There is no participation column here on purpose: this screen answers "who
@@ -128,32 +382,19 @@ function PeopleDirectory({
   truncated,
   degraded,
   errorCode,
-  currentUid,
   busy,
-  onSetAdmin,
-  onRemoveFromGroup,
-  onLinkOfficer,
+  onManage,
 }: {
   users: readonly AdminUserRecord[];
   truncated: boolean;
   degraded: boolean;
   errorCode: string;
-  currentUid: string;
   busy: boolean;
-  onSetAdmin: (uid: string, admin: boolean) => void;
-  onRemoveFromGroup: (uid: string, groupId: string, active: boolean) => void;
-  onLinkOfficer: (user: AdminUserRecord) => void;
+  onManage: (user: AdminUserRecord) => void;
 }) {
   const [search, setSearch] = useState("");
   const needle = search.trim().toLowerCase();
 
-  /** Why this account's access cannot be changed, or null when it can. */
-  const adminToggleBlocked = (user: AdminUserRecord): string | null => {
-    if (user.uid === currentUid) return "You cannot change your own access.";
-    if (degraded) return "Sign-in details are unavailable.";
-    if (!user.signedInEver) return "They have not signed in yet.";
-    return null;
-  };
   const shown = needle
     ? users.filter((user) => user.displayName.toLowerCase().includes(needle) ||
         user.email.toLowerCase().includes(needle) ||
@@ -239,52 +480,12 @@ function PeopleDirectory({
                     {!user.admin && !user.globalTargetId && user.signedInEver && !degraded ? <span className="chip">Member</span> : null}
                   </span>
                 </td>
-                <td>
+                <td className="num">
                   <span className="user-actions">
-                    <button className="btn btn--sm" type="button" disabled={busy} onClick={() => onLinkOfficer(user)}>
-                      <Icon name="link" size={14} />
-                      {user.globalTargetId ? "Change link" : "Link"}
+                    <button className="btn btn--sm" type="button" disabled={busy} onClick={() => onManage(user)}>
+                      <Icon name="settings" size={14} />
+                      Manage
                     </button>
-                    {/* A disabled control that does not say why is a dead end.
-                        Each reason is a different thing to do about it: wait,
-                        ask somebody else, get them to sign in, or fix the
-                        service account. */}
-                    <button
-                      className="btn btn--sm"
-                      type="button"
-                      disabled={busy || Boolean(adminToggleBlocked(user))}
-                      title={adminToggleBlocked(user) ?? undefined}
-                      onClick={() => onSetAdmin(user.uid, !user.admin)}
-                    >
-                      {user.admin ? "Revoke admin" : "Make admin"}
-                    </button>
-                    {adminToggleBlocked(user) ? (
-                      <span className="user-cell"><span>{adminToggleBlocked(user)}</span></span>
-                    ) : null}
-                    {/* The leader is removable here too. They are the one
-                        person a group cannot remove itself, which is exactly
-                        why an administrator has to be able to -- otherwise a
-                        leader who has left the chapter can only be worked
-                        around. The group is left without a leader rather than
-                        stuck with one. Putting somebody back is on the Archive
-                        screen, with everything else out of circulation. */}
-                    {user.groups.filter((group) => group.active).map((group) => (
-                      <button
-                        className="btn btn--danger btn--sm"
-                        type="button"
-                        key={group.groupId}
-                        disabled={busy}
-                        onClick={() => {
-                          const warning = group.role === "leader"
-                            ? `Remove ${user.displayName} from ${group.groupName}? They lead it, so it is left with no leader until you name another.`
-                            : `Remove ${user.displayName} from ${group.groupName}?`;
-                          if (!window.confirm(warning)) return;
-                          onRemoveFromGroup(user.uid, group.groupId, false);
-                        }}
-                      >
-                        Remove from {group.groupName}
-                      </button>
-                    ))}
                   </span>
                 </td>
               </tr>
@@ -670,9 +871,12 @@ function GroupManagerDialog({
   campaign,
   campaignState,
   events,
+  history,
+  onViewRun,
   joinCode,
   joinsOpen,
   members,
+  participation,
   targets,
   criteria,
   results,
@@ -698,10 +902,16 @@ function GroupManagerDialog({
   campaign: CampaignRecord | null;
   campaignState: CampaignStatus;
   events: readonly EventRecord[];
+  /** Every event this group has run, newest first. */
+  history: readonly MemberEvaluationHistoryEntry[];
+  onViewRun: (campaignId: string, title: string) => void;
   /** The group's usable code, or its newest one once joining is closed. */
   joinCode: JoinCodeRecord | null;
   joinsOpen: boolean;
   members: readonly CommitteeMemberWithId[];
+  /** Who has answered. Participation only -- never a score, never per person
+   *  anywhere outside this one group's roster. */
+  participation: readonly CampaignParticipant[];
   targets: readonly CampaignTarget[];
   criteria: readonly RubricCriterion[];
   results: AdminResults | null;
@@ -724,6 +934,7 @@ function GroupManagerDialog({
   onClose: () => void;
 }) {
   const [redoing, setRedoing] = useState(false);
+  const [resultsRun, setResultsRun] = useState("");
   const [eventChoice, setEventChoice] = useState("");
   const [needsEvent, setNeedsEvent] = useState(false);
   const [confirmingRoster, setConfirmingRoster] = useState(false);
@@ -941,6 +1152,7 @@ function GroupManagerDialog({
                    here, and each person claims their own when they do. */
                 <AddPlaceholderForm busy={busy} onAdd={onAddPlaceholder} />
               ) : null}
+              {participation.length ? <ParticipationSummary people={participation} /> : null}
               {members.length ? (
                 <div className="dialog-scroll">
                   <div className="roster">
@@ -953,6 +1165,16 @@ function GroupManagerDialog({
                           {member.placeholder
                             ? <span className="chip chip--warn">Not signed in yet</span>
                             : <span className="chip">{positionLabel(member.position)}</span>}
+                          {/* Whether they have answered, never what they
+                              answered. "Nobody linked" is a different problem
+                              from "has not answered yet": no reminder produces
+                              a ballot from a row with no account behind it. */}
+                          {(() => {
+                            const state = participation.find((person) => person.uid === member.uid);
+                            if (!state) return null;
+                            const chip = rosterParticipationChip(state.participation);
+                            return <span className={chip.className} title={chip.note}>{chip.label}</span>;
+                          })()}
                           <span className="user-actions">
                             {/* Only an account can lead: a name waiting to be
                                 claimed has nobody behind it to open or close
@@ -1042,6 +1264,36 @@ function GroupManagerDialog({
                   ? ` Hidden under ${campaign.minRespondents} respondents.`
                   : ""}
               </p>
+              {/* Reading an old event's results is not the same act as
+                  changing which event the group is running, so it does not
+                  share that control. Picking here opens the numbers; picking
+                  above moves the group. */}
+              {history.length > 1 ? (
+                <form className="inline-form" onSubmit={(submitted) => {
+                  submitted.preventDefault();
+                  const run = history.find((entry) => entry.campaignId === resultsRun);
+                  if (run) onViewRun(run.campaignId, run.eventId ? run.title : "No event selected yet");
+                }}>
+                  <label className="field">
+                    <span>Results from an earlier event</span>
+                    <select
+                      className="select"
+                      value={resultsRun}
+                      onChange={(changed) => setResultsRun(changed.target.value)}
+                      required
+                    >
+                      <option value="">Select an event this group has run</option>
+                      {history.map((entry) => (
+                        <option key={entry.campaignId} value={entry.campaignId}>
+                          {entry.eventId ? entry.title : "No event selected yet"}
+                          {entry.current ? " (current)" : ""}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <button className="btn" type="submit" disabled={busy || !resultsRun}>View results</button>
+                </form>
+              ) : null}
               {results ? (
                 <>
                   <div className="dialog-scroll">
@@ -1445,6 +1697,7 @@ export function AdminConsole({
   campaignState,
   targets,
   members,
+  participation,
   criteria,
   results,
   globalTargets,
@@ -1479,9 +1732,12 @@ export function AdminConsole({
   onSetUserAdmin,
   onSetUserMembership,
   onLinkOfficer,
+  onLinkOfficerEmail,
   onArchiveGroup,
   onSetGroupVisibility,
   onSetGroupJoinsOpen,
+  groupHistory,
+  onViewRun,
   redos,
   onRedoGroup,
   onDecideRedo,
@@ -1496,6 +1752,7 @@ export function AdminConsole({
   campaignState: CampaignStatus;
   targets: readonly CampaignTarget[];
   members: readonly CommitteeMemberWithId[];
+  participation: readonly CampaignParticipant[];
   criteria: readonly RubricCriterion[];
   results: AdminResults | null;
   globalTargets: readonly GlobalTargetWithId[];
@@ -1530,9 +1787,14 @@ export function AdminConsole({
   onSetUserAdmin: (uid: string, admin: boolean) => void;
   onSetUserMembership: (uid: string, groupId: string, active: boolean) => void;
   onLinkOfficer: (uid: string, targetId: string | null) => void;
+  /** Set or clear an officer's address; null removes the link entirely. */
+  onLinkOfficerEmail: (targetId: string, email: string | null) => void;
   onArchiveGroup: (groupId: string, archived: boolean) => void;
   onSetGroupVisibility: (groupId: string, visibility: "public" | "code") => void;
   onSetGroupJoinsOpen: (groupId: string, active: boolean) => void;
+  /** Every event the selected group has run, for reading past results. */
+  groupHistory: readonly MemberEvaluationHistoryEntry[];
+  onViewRun: (campaignId: string, title: string) => void;
   redos: RedoOverview | null;
   onRedoGroup: (groupId: string, reason: string) => void;
   onDecideRedo: (requestId: string, decision: "approved" | "declined", groupName: string) => void;
@@ -1553,6 +1815,8 @@ export function AdminConsole({
   const [resultsEvent, setResultsEvent] = useState("");
   const [copied, setCopied] = useState("");
   const [linkingUser, setLinkingUser] = useState<AdminUserRecord | null>(null);
+  const [managingUser, setManagingUser] = useState<AdminUserRecord | null>(null);
+  const [linkingOfficer, setLinkingOfficer] = useState<GlobalTargetWithId | null>(null);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
   const [cohortPage, setCohortPage] = useState(0);
 
@@ -1560,6 +1824,20 @@ export function AdminConsole({
   // still in these lists. The console shows what is live; the archive screen
   // shows the rest.
   const activeGroups = groups.filter((group) => group.active !== false);
+  const createdMillis = (event: EventRecord) => {
+    const value = event.createdAt;
+    if (value == null) return 0;
+    if (typeof value === "number") return value;
+    if (value instanceof Date) return value.getTime();
+    if (typeof value === "object" && "toMillis" in value && typeof value.toMillis === "function") {
+      return (value as { toMillis: () => number }).toMillis();
+    }
+    if (typeof value === "object" && "seconds" in value) return Number((value as { seconds: number }).seconds) * 1000;
+    const parsed = Date.parse(String(value));
+    return Number.isFinite(parsed) ? parsed : 0;
+  };
+  const eventsByNewest = [...events].sort((left, right) =>
+    createdMillis(right) - createdMillis(left) || left.title.localeCompare(right.title));
   const archivedCount = groups.filter((group) => group.active === false).length
     + events.filter((event) => !event.active).length
     + users.reduce((total, user) => total + user.groups.filter((group) => !group.active).length, 0)
@@ -1801,7 +2079,10 @@ export function AdminConsole({
               <span>Global officer results</span>
               <select className="select" value={resultsEvent} onChange={(event) => setResultsEvent(event.target.value)} required>
                 <option value="">Select an event</option>
-                {events.map((event) => (
+                {/* Newest first: the event somebody wants results for is almost
+                    always the one that just finished, and listing by title put
+                    it wherever the alphabet happened to leave it. */}
+                {eventsByNewest.map((event) => (
                   <option key={event.id} value={event.id}>{event.title}{event.active ? "" : " (archived)"}</option>
                 ))}
               </select>
@@ -1888,11 +2169,16 @@ export function AdminConsole({
                       the club-wide officers, then each group -- because that
                       is the unit somebody actually compares within. The export
                       still carries all of them. */}
-                  <div className="page-actions" style={{ padding: "12px 0 4px" }}>
-                    <strong style={{ fontSize: "0.875rem" }}>{cohorts[page]?.name}</strong>
+                  {/* The name is as long as the group is called, so anything
+                      after it moved every time the page changed -- the arrow
+                      you just pressed was somewhere else before you could
+                      press it again. The name takes the slack and the pager
+                      keeps the right edge. */}
+                  <div className="cohort-head">
+                    <strong>{cohorts[page]?.name}</strong>
                     <span className="chip">{cohorts[page]?.people.length} {cohorts[page]?.people.length === 1 ? "person" : "people"}</span>
                     {cohorts.length > 1 ? (
-                      <span className="user-actions">
+                      <span className="cohort-pager">
                         <button
                           className="btn btn--sm"
                           type="button"
@@ -1922,10 +2208,15 @@ export function AdminConsole({
                       <tr>
                         <th scope="col">Person</th><th scope="col">Group</th>
                         <th scope="col">Responses</th><th scope="col">Overall average</th>
+                        <th scope="col"><span className="sr-only">Criteria</span></th>
                       </tr>
                     </thead>
-                    <tbody>{(cohorts[page]?.people ?? []).map((person) => (
-                      <tr key={`${person.kind}-${person.id}`}>
+                    <tbody>{(cohorts[page]?.people ?? []).map((person) => {
+                      const rowKey = `${person.kind}-${person.id}`;
+                      const open = expanded.has(rowKey);
+                      return (
+                      <Fragment key={rowKey}>
+                      <tr>
                         <th scope="row">
                           <span className="user-cell">
                             <strong>{person.displayName}</strong>
@@ -1939,8 +2230,38 @@ export function AdminConsole({
                         </td>
                         <td>{person.respondentCount ?? "Hidden"}</td>
                         <td className="num">{person.overallMean == null ? "—" : person.overallMean.toFixed(2)}</td>
+                        <td className="num">
+                          {person.criteria.length ? (
+                            <button
+                              className="btn btn--ghost btn--sm"
+                              type="button"
+                              aria-expanded={open}
+                              onClick={() => toggleExpanded(rowKey)}
+                            >
+                              {open ? "Hide criteria" : "Criteria"}
+                            </button>
+                          ) : null}
+                        </td>
                       </tr>
-                    ))}</tbody>
+                      {open ? (
+                        <tr className="detail-row">
+                          <td colSpan={5}>
+                            <table className="table table--nested">
+                              <thead><tr><th scope="col">Criterion</th><th scope="col">Responses</th><th scope="col">Average</th></tr></thead>
+                              <tbody>{person.criteria.map((criterion) => (
+                                <tr key={criterion.criterionId}>
+                                  <th scope="row">{criterion.label}</th>
+                                  <td>{criterion.respondentCount ?? "Hidden"}</td>
+                                  <td className="num">{criterion.mean == null ? "—" : criterion.mean.toFixed(2)}</td>
+                                </tr>
+                              ))}</tbody>
+                            </table>
+                          </td>
+                        </tr>
+                      ) : null}
+                      </Fragment>
+                      );
+                    })}</tbody>
                   </table>
                 </>
               ) : null}
@@ -2075,11 +2396,8 @@ export function AdminConsole({
         truncated={usersTruncated}
         degraded={usersDegraded}
         errorCode={usersErrorCode}
-        currentUid={currentUid}
         busy={busy}
-        onSetAdmin={onSetUserAdmin}
-        onRemoveFromGroup={onSetUserMembership}
-        onLinkOfficer={setLinkingUser}
+        onManage={setManagingUser}
       />
 
       <div className="panel">
@@ -2095,6 +2413,7 @@ export function AdminConsole({
             <thead>
               <tr>
                 <th scope="col">Name</th><th scope="col">Position</th>
+                <th scope="col">Google account</th>
                 <th scope="col">In every group</th>
                 <th scope="col"><span className="sr-only">Order and removal</span></th>
               </tr>
@@ -2104,6 +2423,24 @@ export function AdminConsole({
                 <tr key={person.id}>
                   <th scope="row">{person.displayName}</th>
                   <td>{person.title ?? positionLabel(person.position)}</td>
+                  <td>
+                    {/* The state and the address that produced it, because
+                        "pending" without the address is untestable: an
+                        administrator cannot tell a typo from a person who has
+                        simply not signed in yet. */}
+                    <span className="user-cell">
+                      <button
+                        className="btn btn--ghost btn--sm"
+                        type="button"
+                        disabled={busy}
+                        onClick={() => setLinkingOfficer(person)}
+                        style={{ justifyContent: "flex-start", paddingInline: 0 }}
+                      >
+                        <span className={officerLinkState(person).className}>{officerLinkState(person).label}</span>
+                      </button>
+                      {person.linkedEmail ? <span>{person.linkedEmail}</span> : null}
+                    </span>
+                  </td>
                   <td>
                     <button
                       className="btn btn--sm"
@@ -2179,12 +2516,43 @@ export function AdminConsole({
             </button>
           </form>
           <p className="field" style={{ marginTop: 10 }}>
-            <small>The title is free-form. If an email is provided, that Google account must sign in once before it can be linked. Changes apply to the next event opening.</small>
+            <small>The title is free-form. An email may be given before that person has ever signed in — it is held as pending and links itself when they arrive. Changes apply to the next event opening.</small>
           </p>
         </div>
       </div>
         </>
       )}
+
+      {linkingOfficer ? (
+        <OfficerLinkDialog
+          person={globalTargets.find((person) => person.id === linkingOfficer.id) ?? linkingOfficer}
+          busy={busy}
+          onCancel={() => setLinkingOfficer(null)}
+          onSave={(email) => { onLinkOfficerEmail(linkingOfficer.id, email); setLinkingOfficer(null); }}
+          onUnlink={() => { onLinkOfficerEmail(linkingOfficer.id, null); setLinkingOfficer(null); }}
+        />
+      ) : null}
+
+      {managingUser ? (
+        <PersonDialog
+          user={users.find((person) => person.uid === managingUser.uid) ?? managingUser}
+          degraded={usersDegraded}
+          isSelf={managingUser.uid === currentUid}
+          busy={busy}
+          onClose={() => setManagingUser(null)}
+          onSetAdmin={(admin) => onSetUserAdmin(managingUser.uid, admin)}
+          onSetMembership={(groupId, groupName, active, leader) => {
+            if (!active) {
+              const warning = leader
+                ? `Remove ${managingUser.displayName} from ${groupName}? They lead it, so it is left with no leader until you name another.`
+                : `Remove ${managingUser.displayName} from ${groupName}?`;
+              if (!window.confirm(warning)) return;
+            }
+            onSetUserMembership(managingUser.uid, groupId, active);
+          }}
+          onLinkOfficer={() => setLinkingUser(managingUser)}
+        />
+      ) : null}
 
       {linkingUser ? (
         <LinkOfficerDialog
@@ -2208,9 +2576,12 @@ export function AdminConsole({
           campaign={campaign}
           campaignState={campaignState}
           events={events}
+          history={groupHistory}
+          onViewRun={onViewRun}
           joinCode={managingCode}
           joinsOpen={managingJoinsOpen}
           members={members}
+          participation={participation}
           targets={targets}
           criteria={criteria}
           results={results}

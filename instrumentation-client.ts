@@ -1,5 +1,5 @@
 import { adoptAnalyticsClient } from "./lib/analytics";
-import { stripLocationProperties } from "./lib/analytics-privacy";
+import { maskReplayText, stripLocationProperties } from "./lib/analytics-privacy";
 
 const token = process.env.NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN;
 
@@ -29,8 +29,10 @@ function startAnalytics(): void {
       capture_exceptions: false,
       // Session replay is on by the project owner's decision, so recordings can
       // be watched to see where people get stuck. What it may show is still
-      // constrained: masking stays on, so a replay carries layout, navigation,
-      // and timing rather than the names and scores on screen. Inputs are never
+      // constrained: every text node is a candidate for masking and maskReplayText
+      // decides, so a replay carries this app's own words -- the error that
+      // stopped somebody, the state they were in -- and none of the names,
+      // addresses, invite codes or scores on the same screen. Inputs are never
       // recorded, which keeps the score a member typed out of the recording.
       disable_session_recording: false,
       mask_all_text: true,
@@ -38,6 +40,7 @@ function startAnalytics(): void {
       session_recording: {
         maskAllInputs: true,
         maskTextSelector: "*",
+        maskTextFn: maskReplayText,
       },
       person_profiles: "identified_only",
       // PostHog adds browser context even when automatic pageviews are off.

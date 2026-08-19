@@ -2,6 +2,7 @@ import { FieldValue } from "firebase-admin/firestore";
 import { NextResponse } from "next/server";
 import { validateOnboarding } from "../../../lib/evaluation";
 import { getAdminDb } from "../../../lib/server/admin";
+import { reconcilePendingOfficerLink } from "../../../lib/server/officer-links";
 import { safeId } from "../../../lib/server/domain";
 import {
   badRequest,
@@ -39,6 +40,10 @@ export async function POST(request: Request): Promise<NextResponse> {
     const displayName = validation.value.fullName;
 
     const db = getAdminDb();
+    // An administrator may have recorded this address against a club-wide
+    // officer before its person ever signed in. This is the moment that
+    // becomes a real link. Best-effort: it must never block onboarding.
+    await reconcilePendingOfficerLink(db, { uid: token.uid, email });
     const profileRef = db.doc(`users/${token.uid}`);
     let created = false;
     await db.runTransaction(async (transaction) => {

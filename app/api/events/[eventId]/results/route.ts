@@ -164,7 +164,30 @@ export async function GET(request: Request, context: RouteContext): Promise<Next
           };
         }).sort((left, right) => left.label.localeCompare(right.label)),
       };
-    }).sort((left, right) => left.displayName.localeCompare(right.displayName));
+    });
+
+    /**
+     * The order an administrator arranged the officers in, not the alphabet.
+     *
+     * That order is a deliberate act -- president first, then the ExeCom as the
+     * chapter lists them -- and it is the order every group scored them in. A
+     * results table that re-sorts by name is reporting the same people in an
+     * order nobody chose. Anything without a stored order sorts after the ones
+     * that have one, by name.
+     */
+    const officerOrder = new Map<string, number>();
+    const officerSnapshot = await db.collection("globalTargets").get();
+    officerSnapshot.docs.forEach((snapshot) => {
+      const order = snapshot.data()?.order;
+      officerOrder.set(snapshot.id, Number.isFinite(order) ? Number(order) : Number.MAX_SAFE_INTEGER);
+    });
+    const byClubOrder = (left: { globalTargetId: string; displayName: string },
+      right: { globalTargetId: string; displayName: string }) => {
+      const leftOrder = officerOrder.get(left.globalTargetId) ?? Number.MAX_SAFE_INTEGER;
+      const rightOrder = officerOrder.get(right.globalTargetId) ?? Number.MAX_SAFE_INTEGER;
+      return leftOrder - rightOrder || left.displayName.localeCompare(right.displayName);
+    };
+    resultPeople.sort(byClubOrder);
 
     /**
      * Everyone the event scored, not only the club-wide officers.
@@ -188,10 +211,17 @@ export async function GET(request: Request, context: RouteContext): Promise<Next
     }
 
     const memberResults = (await Promise.all(campaignSnapshot.docs.map(async (campaign): Promise<EventPersonResult[]> => {
-      const [targetSnapshot, ballotSnapshot] = await Promise.all([
+      const [targetSnapshot, ballotSnapshot, memberCriterionSnapshot] = await Promise.all([
         campaign.ref.collection("targets").get(),
         campaign.ref.collection("ballots").get(),
+        campaign.ref.collection("criteria").get(),
       ]);
+      // A member's rubric is their own group's, so the labels come from the
+      // campaign they were scored in rather than from the officers' rubric.
+      const memberCriteria = new Map(memberCriterionSnapshot.docs.map((criterion) => {
+        const label = criterion.data()?.label;
+        return [criterion.id, typeof label === "string" ? label : criterion.id];
+      }));
       const ballots = ballotSnapshot.docs
         .map((ballot) => ballot.data() ?? {})
         .filter((data) => data.state === "submitted" && data.answers && typeof data.answers === "object");
@@ -205,14 +235,16 @@ export async function GET(request: Request, context: RouteContext): Promise<Next
         if (metadata.source === "global") return [];
         const scores: number[] = [];
         const voters = new Set<string>();
+        const perCriterion = new Map<string, number[]>();
         ballotSnapshot.docs.forEach((ballot) => {
           const answers = (ballot.data()?.answers ?? {}) as Record<string, Record<string, number>>;
           const cells = answers[target.id];
           if (!cells || typeof cells !== "object") return;
           let contributed = false;
-          Object.values(cells).forEach((score) => {
+          Object.entries(cells).forEach(([criterionId, score]) => {
             if (!Number.isInteger(score) || score < 1 || score > 10) return;
             scores.push(score);
+            perCriterion.set(criterionId, [...(perCriterion.get(criterionId) ?? []), score]);
             contributed = true;
           });
           if (contributed) voters.add(ballot.id);
@@ -229,6 +261,21 @@ export async function GET(request: Request, context: RouteContext): Promise<Next
             ? null
             : scores.reduce((sum, score) => sum + score, 0) / scores.length,
           suppressed,
+          // Suppressed by its own respondents, exactly as an officer's is: a
+          // criterion answered by fewer people than the threshold must not be
+          // readable because the person's total cleared it.
+          criteria: [...perCriterion.entries()].map(([criterionId, values]) => {
+            const criterionSuppressed = values.length < minimumRespondents;
+            return {
+              criterionId,
+              label: memberCriteria.get(criterionId) ?? criterionId,
+              respondentCount: criterionSuppressed ? null : values.length,
+              mean: criterionSuppressed
+                ? null
+                : values.reduce((sum, score) => sum + score, 0) / values.length,
+              suppressed: criterionSuppressed,
+            };
+          }).sort((left, right) => left.label.localeCompare(right.label)),
         }];
       }).filter(() => ballots.length > 0);
     }))).flat();
@@ -243,6 +290,7 @@ export async function GET(request: Request, context: RouteContext): Promise<Next
         respondentCount: officer.respondentCount,
         overallMean: officer.overallMean,
         suppressed: officer.suppressed,
+        criteria: officer.criteria,
       })),
       ...memberResults.sort((left, right) =>
         (left.groupName ?? "").localeCompare(right.groupName ?? "") ||

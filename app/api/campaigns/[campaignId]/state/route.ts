@@ -281,6 +281,23 @@ export async function POST(request: Request, context: RouteContext): Promise<Nex
           // for. Otherwise progress never reaches its total and a leader
           // cannot tell when the group has finished.
           eligibleVoterCount: members.filter((member) => !member.placeholder).length,
+          /**
+           * Who may answer this run, by name rather than by count.
+           *
+           * Freezing the roster used to freeze only its size, so eligibility
+           * went on being "is an active member right now" -- and somebody who
+           * joined after the freeze could vote in an evaluation whose roster
+           * had closed before they arrived, while being scored by nobody,
+           * since the target list they were absent from is the one everybody
+           * else is marking.
+           *
+           * The list is not rewritten when somebody leaves or is removed:
+           * their roster row going inactive is what stops them, and that is
+           * reversible, so being restored gives back the vote they had. The
+           * one thing that adds to it is claiming a placeholder, which is a
+           * seat that was frozen into this run all along.
+           */
+          frozenVoterIds: members.filter((member) => !member.placeholder).map((member) => member.uid),
           rosterFrozenAt: FieldValue.serverTimestamp(),
           rosterConfirmedByRole: isAdmin(token) ? "admin" : "leader",
           rosterConfirmedAt: FieldValue.serverTimestamp(),

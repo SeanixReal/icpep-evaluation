@@ -109,6 +109,17 @@ export async function POST(request: Request): Promise<NextResponse> {
           membership.groupId !== committeeId) {
         throw new ApiError(403, "Only eligible members can submit.");
       }
+      // And on the roster this run actually froze. Being a member today is not
+      // the same as having been one when the evaluation opened: somebody who
+      // joined afterwards is scored by nobody, so a ballot from them is a
+      // voice in a room they are not in. Campaigns frozen before this field
+      // existed carry no list and keep their old behaviour.
+      const frozenVoterIds = Array.isArray(campaign.frozenVoterIds)
+        ? campaign.frozenVoterIds.filter((uid: unknown): uid is string => typeof uid === "string")
+        : null;
+      if (frozenVoterIds && !frozenVoterIds.includes(token.uid)) {
+        throw new ApiError(403, "This evaluation opened before you joined, so it is not yours to answer. You will be included in the next one.");
+      }
 
       if (!draftSnapshot.exists) conflict();
       const draft = draftSnapshot.data() ?? {};

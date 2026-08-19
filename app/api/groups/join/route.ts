@@ -2,6 +2,7 @@ import { FieldValue } from "firebase-admin/firestore";
 import { NextResponse } from "next/server";
 import type { MemberPosition } from "../../../../lib/types";
 import { getAdminDb } from "../../../../lib/server/admin";
+import { reconcilePendingOfficerLink } from "../../../../lib/server/officer-links";
 import {
   activeCommittee,
   isActiveJoinCode,
@@ -41,6 +42,10 @@ export async function POST(request: Request): Promise<NextResponse> {
     if (typeof token.uid !== "string" || !safeId(token.uid)) {
       throw new ApiError(401, "Authentication required.");
     }
+
+    // The other place a verified Google address first reaches the server, for
+    // somebody who followed an invite instead of landing on the profile screen.
+    await reconcilePendingOfficerLink(getAdminDb(), { uid: token.uid, email });
 
     const body = await readJsonObject(request);
     /**

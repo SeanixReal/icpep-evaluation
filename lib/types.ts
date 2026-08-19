@@ -104,6 +104,8 @@ export interface EventPersonResult {
   respondentCount: number | null;
   overallMean: number | null;
   suppressed: boolean;
+  /** The same breakdown the officer table opens, for everybody on the list. */
+  criteria: EventOfficerCriterionResult[];
 }
 
 export interface EventResults {
@@ -139,6 +141,36 @@ export interface MemberEvaluationHistoryEntry {
 export interface MemberEvaluationHistory {
   groupId: string;
   entries: MemberEvaluationHistoryEntry[];
+}
+
+/**
+ * One person on a group's roster and whether they have answered yet.
+ *
+ * Participation only. There is no score here and no draft content: this
+ * answers "who still has to do it", which is what a leader chases, and
+ * nothing about what anybody said.
+ */
+export interface CampaignParticipant {
+  uid: string;
+  displayName: string;
+  /** A name added before its person signed in. */
+  placeholder: boolean;
+  /** True once somebody claimed that placeholder row as themselves. */
+  claimed: boolean;
+  /**
+   * Two of these are not lateness and must not be chased as if they were.
+   * `cannot-vote` is a placeholder -- a ballot is keyed by an Auth UID and
+   * that row has none. `joined-late` arrived after the roster froze, so this
+   * run is not theirs to answer and nobody is scoring them in it either.
+   */
+  participation: "submitted" | "in-progress" | "not-started" | "cannot-vote" | "joined-late";
+}
+
+export interface CampaignParticipation {
+  campaignId: string;
+  /** False before the evaluation opens, when nobody can have submitted. */
+  frozen: boolean;
+  people: CampaignParticipant[];
 }
 
 export interface JoinCodeRecord {

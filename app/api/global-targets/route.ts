@@ -3,7 +3,11 @@ import { NextResponse } from "next/server";
 import { getAdminAuth, getAdminDb } from "../../../lib/server/admin";
 import { normaliseDisplayName } from "../../../lib/server/domain";
 import {
-  ApiError,
+  assertLinkAvailable,
+  normaliseLinkEmail,
+  resolveLinkUid,
+} from "../../../lib/server/officer-links";
+import {
   badRequest,
   readJsonObject,
   requireAdminClaim,
@@ -23,18 +27,18 @@ export async function POST(request: Request): Promise<NextResponse> {
     const title = normaliseDisplayName(body.title);
     if (!displayName || !title) badRequest();
 
-    const linkedEmail = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
-    if (linkedEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(linkedEmail)) badRequest();
-    let linkedUid: string | undefined;
+    /**
+     * An officer is configured before an evaluation opens, which is often
+     * before that officer has opened the app at all. So an address that has
+     * never signed in is recorded as a pending link rather than refused: it
+     * resolves to a UID by itself the first time that Google account arrives.
+     */
+    const linkedEmail = body.email === undefined || body.email === "" ? null : normaliseLinkEmail(body.email);
+    if (body.email !== undefined && body.email !== "" && !linkedEmail) badRequest();
+    let linkedUid: string | null = null;
     if (linkedEmail) {
-      try {
-        const user = await getAdminAuth().getUserByEmail(linkedEmail);
-        const googleIdentity = user.providerData.some((provider) => provider.providerId === "google.com");
-        if (!googleIdentity || !user.emailVerified) throw new Error("not-google");
-        linkedUid = user.uid;
-      } catch {
-        throw new ApiError(409, "That Google account must sign in once before it can be linked.");
-      }
+      linkedUid = await resolveLinkUid(getAdminAuth(), linkedEmail);
+      await assertLinkAvailable(getAdminDb(), { email: linkedEmail, uid: linkedUid });
     }
 
     // Only the singleton President role is grouped as president. Vice,
@@ -49,7 +53,10 @@ export async function POST(request: Request): Promise<NextResponse> {
       position,
       active: true,
       order: 0,
-      ...(linkedEmail && linkedUid ? { linkedEmail, linkedUid } : {}),
+      // The address is kept whether or not it resolved; the UID only once
+      // there is an account behind it.
+      ...(linkedEmail ? { linkedEmail } : {}),
+      ...(linkedUid ? { linkedUid } : {}),
       createdBy: token.uid,
       createdAt: FieldValue.serverTimestamp(),
       updatedAt: FieldValue.serverTimestamp(),
