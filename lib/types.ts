@@ -104,6 +104,8 @@ export interface EventPersonResult {
   respondentCount: number | null;
   overallMean: number | null;
   suppressed: boolean;
+  /** The same breakdown the officer table opens, for everybody on the list. */
+  criteria: EventOfficerCriterionResult[];
 }
 
 export interface EventResults {

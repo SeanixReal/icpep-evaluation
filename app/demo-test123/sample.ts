@@ -225,6 +225,13 @@ export const sampleEventResults: EventResults = {
       respondentCount: 26 - index * 3,
       overallMean: Number((9.1 - index * 0.45).toFixed(2)),
       suppressed: false,
+      criteria: sampleCriteria.map((criterion, cell) => ({
+        criterionId: criterion.id,
+        label: criterion.label,
+        respondentCount: 26 - index * 3,
+        mean: Number((9.3 - index * 0.4 - cell * 0.15).toFixed(2)),
+        suppressed: false,
+      })),
     })),
     ...sampleMembers.slice(1).map((member, index) => ({
       id: `demo:${member.uid}`,
@@ -235,6 +242,13 @@ export const sampleEventResults: EventResults = {
       respondentCount: 4,
       overallMean: Number((8.9 - index * 0.6).toFixed(2)),
       suppressed: false,
+      criteria: sampleCriteria.map((criterion, cell) => ({
+        criterionId: criterion.id,
+        label: criterion.label,
+        respondentCount: 4,
+        mean: Number((9 - index * 0.55 - cell * 0.2).toFixed(2)),
+        suppressed: false,
+      })),
     })),
   ],
   people: sampleGlobalTargets.map((officer, index) => ({

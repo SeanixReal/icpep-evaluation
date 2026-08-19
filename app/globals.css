@@ -351,7 +351,27 @@ p { margin: 0; }
    also hid the last column of the widest admin tables -- the column with the
    buttons in it, reachable by nothing. A table that cannot fit scrolls inside
    its panel instead of being cropped by it. */
-.panel-scroll { overflow-x: auto; }
+/* A scroller has to be told how wide it is allowed to be, or it simply grows
+   to whatever it contains and scrolls nothing. The table inside carries a
+   min-width so its columns stay readable; this is what makes that min-width
+   scroll instead of widening the page. */
+.panel-scroll { overflow-x: auto; max-width: 100%; }
+
+/* The cohort pager. The group name is as long as the group is called, so
+   letting it push its neighbours moved the arrows every time the page turned:
+   the control you just pressed was somewhere else before you could press it
+   again. The name takes all the slack and the pager holds the right edge. */
+.cohort-head {
+  display: flex; align-items: center; gap: 10px;
+  padding: 12px 0 4px; min-width: 0;
+}
+.cohort-head > strong {
+  flex: 1 1 auto; min-width: 0; font-size: 0.875rem;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.cohort-head > .chip { flex: 0 0 auto; }
+.cohort-pager { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; margin-left: auto; }
+.cohort-pager .caption { min-width: 5.5ch; text-align: center; font-variant-numeric: tabular-nums; }
 /* The scroller alone is not enough: a table at width: 100% squeezes itself
    into whatever it is given and spills its cell contents instead of growing,
    so there is nothing for the wrapper to scroll. The floor makes the table
@@ -715,6 +735,13 @@ p { margin: 0; }
     left: max(12px, env(safe-area-inset-left));
     right: max(12px, env(safe-area-inset-right));
     bottom: calc(10px + env(safe-area-inset-bottom));
+    /* Held to the viewport rather than to the document.
+       A fixed element resolves left/right against the initial containing
+       block, which grows with the document -- so one wide table pushed the bar
+       out past the screen, and the wider bar then kept the document wide. The
+       loop settled at a bar whose right end nobody could see. This caps it at
+       what is actually on screen, so the bar cannot be a cause. */
+    max-width: calc(100vw - 24px);
     /* A capsule, the way the iPhone's floating bar is shaped -- and the extra
        side padding is the reason it works: at a full pill the ends curve away,
        so items squared up against them would sit outside the glass. */
@@ -845,6 +872,56 @@ p { margin: 0; }
   .person { flex: 0 0 150px; padding: 7px 10px; }
   .sheet-head { padding: 10px 12px; }
   .sheet-foot { padding: 10px 12px; }
+
+  /* ---------- the admin console on a phone ----------
+
+     Every one of these is a table or a toolbar that was built for a desktop
+     column and then met a 375px screen. The tables keep their shape and scroll
+     inside their own panel rather than being cropped by it; the toolbars stop
+     trying to fit a label, a select and a button on one line. */
+  /* Nothing at this width may scroll the page sideways.
+
+     Every wide thing in the console now scrolls inside its own panel, so a
+     document wider than the screen is not reachable content -- it is the
+     floating bar stretching to a width nobody can see the end of, and a page
+     that drifts under the thumb while somebody is reading a table.
+
+     clip rather than hidden: hidden would make this a scroll container and
+     take the sticky top bar with it. */
+  .main { overflow-x: clip; }
+  .page { padding: 20px 14px 84px; max-width: 100%; }
+  .page-head { flex-wrap: wrap; gap: 12px; }
+  .page-head .segmented { width: 100%; }
+  .page-head .segmented button { flex: 1; }
+
+  /* A table narrower than its content is a table with a hidden last column,
+     and the last column is where the buttons are. */
+  .panel > .table, .panel-scroll { display: block; overflow-x: auto; }
+  .panel > .table { white-space: nowrap; }
+  .table th, .table td { padding: 9px 12px; }
+  .table th:first-child, .table td:first-child { white-space: normal; min-width: 12ch; }
+
+  /* An inline form is a label above its control, not beside it. */
+  .inline-form { gap: 12px; }
+  .inline-form .field { flex: 1 1 100%; }
+  .inline-form > .btn { width: 100%; }
+
+  /* Actions wrap to their own full-width line under what they act on. */
+  .user-actions { justify-content: flex-start; }
+  .user-actions .btn { flex: 1 1 auto; }
+  .cohort-head { flex-wrap: wrap; }
+  .cohort-head > strong { flex: 1 1 100%; white-space: normal; }
+  .cohort-pager { margin-left: 0; }
+
+  /* A dialog is the screen at this width, so it uses it. */
+  .dialog-backdrop { padding: 0; }
+  .dialog, .dialog--wide {
+    width: 100%; max-height: 100dvh; margin: auto 0 0;
+    border-radius: 14px 14px 0 0; border-bottom: 0;
+  }
+  .dialog-foot { flex-wrap: wrap; }
+  .dialog-foot .btn { flex: 1 1 auto; }
+  .dialog-foot--split > p, .dialog-foot--split > .caption { flex: 1 1 100%; }
 }
 
 /* How big a control needs to be is a question about the hand on the device,

@@ -1824,6 +1824,20 @@ export function AdminConsole({
   // still in these lists. The console shows what is live; the archive screen
   // shows the rest.
   const activeGroups = groups.filter((group) => group.active !== false);
+  const createdMillis = (event: EventRecord) => {
+    const value = event.createdAt;
+    if (value == null) return 0;
+    if (typeof value === "number") return value;
+    if (value instanceof Date) return value.getTime();
+    if (typeof value === "object" && "toMillis" in value && typeof value.toMillis === "function") {
+      return (value as { toMillis: () => number }).toMillis();
+    }
+    if (typeof value === "object" && "seconds" in value) return Number((value as { seconds: number }).seconds) * 1000;
+    const parsed = Date.parse(String(value));
+    return Number.isFinite(parsed) ? parsed : 0;
+  };
+  const eventsByNewest = [...events].sort((left, right) =>
+    createdMillis(right) - createdMillis(left) || left.title.localeCompare(right.title));
   const archivedCount = groups.filter((group) => group.active === false).length
     + events.filter((event) => !event.active).length
     + users.reduce((total, user) => total + user.groups.filter((group) => !group.active).length, 0)
@@ -2065,7 +2079,10 @@ export function AdminConsole({
               <span>Global officer results</span>
               <select className="select" value={resultsEvent} onChange={(event) => setResultsEvent(event.target.value)} required>
                 <option value="">Select an event</option>
-                {events.map((event) => (
+                {/* Newest first: the event somebody wants results for is almost
+                    always the one that just finished, and listing by title put
+                    it wherever the alphabet happened to leave it. */}
+                {eventsByNewest.map((event) => (
                   <option key={event.id} value={event.id}>{event.title}{event.active ? "" : " (archived)"}</option>
                 ))}
               </select>
@@ -2152,11 +2169,16 @@ export function AdminConsole({
                       the club-wide officers, then each group -- because that
                       is the unit somebody actually compares within. The export
                       still carries all of them. */}
-                  <div className="page-actions" style={{ padding: "12px 0 4px" }}>
-                    <strong style={{ fontSize: "0.875rem" }}>{cohorts[page]?.name}</strong>
+                  {/* The name is as long as the group is called, so anything
+                      after it moved every time the page changed -- the arrow
+                      you just pressed was somewhere else before you could
+                      press it again. The name takes the slack and the pager
+                      keeps the right edge. */}
+                  <div className="cohort-head">
+                    <strong>{cohorts[page]?.name}</strong>
                     <span className="chip">{cohorts[page]?.people.length} {cohorts[page]?.people.length === 1 ? "person" : "people"}</span>
                     {cohorts.length > 1 ? (
-                      <span className="user-actions">
+                      <span className="cohort-pager">
                         <button
                           className="btn btn--sm"
                           type="button"
@@ -2186,10 +2208,15 @@ export function AdminConsole({
                       <tr>
                         <th scope="col">Person</th><th scope="col">Group</th>
                         <th scope="col">Responses</th><th scope="col">Overall average</th>
+                        <th scope="col"><span className="sr-only">Criteria</span></th>
                       </tr>
                     </thead>
-                    <tbody>{(cohorts[page]?.people ?? []).map((person) => (
-                      <tr key={`${person.kind}-${person.id}`}>
+                    <tbody>{(cohorts[page]?.people ?? []).map((person) => {
+                      const rowKey = `${person.kind}-${person.id}`;
+                      const open = expanded.has(rowKey);
+                      return (
+                      <Fragment key={rowKey}>
+                      <tr>
                         <th scope="row">
                           <span className="user-cell">
                             <strong>{person.displayName}</strong>
@@ -2203,8 +2230,38 @@ export function AdminConsole({
                         </td>
                         <td>{person.respondentCount ?? "Hidden"}</td>
                         <td className="num">{person.overallMean == null ? "—" : person.overallMean.toFixed(2)}</td>
+                        <td className="num">
+                          {person.criteria.length ? (
+                            <button
+                              className="btn btn--ghost btn--sm"
+                              type="button"
+                              aria-expanded={open}
+                              onClick={() => toggleExpanded(rowKey)}
+                            >
+                              {open ? "Hide criteria" : "Criteria"}
+                            </button>
+                          ) : null}
+                        </td>
                       </tr>
-                    ))}</tbody>
+                      {open ? (
+                        <tr className="detail-row">
+                          <td colSpan={5}>
+                            <table className="table table--nested">
+                              <thead><tr><th scope="col">Criterion</th><th scope="col">Responses</th><th scope="col">Average</th></tr></thead>
+                              <tbody>{person.criteria.map((criterion) => (
+                                <tr key={criterion.criterionId}>
+                                  <th scope="row">{criterion.label}</th>
+                                  <td>{criterion.respondentCount ?? "Hidden"}</td>
+                                  <td className="num">{criterion.mean == null ? "—" : criterion.mean.toFixed(2)}</td>
+                                </tr>
+                              ))}</tbody>
+                            </table>
+                          </td>
+                        </tr>
+                      ) : null}
+                      </Fragment>
+                      );
+                    })}</tbody>
                   </table>
                 </>
               ) : null}
