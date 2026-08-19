@@ -25,6 +25,20 @@ export interface OfficerLink {
   linkedUid?: string;
 }
 
+/** Firebase says this precisely; anything else is our problem, not theirs. */
+export function isMissingAccount(error: unknown): boolean {
+  const code = typeof (error as { code?: unknown })?.code === "string" ? (error as { code: string }).code : "";
+  return code === "auth/user-not-found" || code === "auth/email-already-exists";
+}
+
+/** Names the deployment fault, and what fixes it, without leaking anything. */
+export function authUnavailable(error: unknown): ApiError {
+  const code = typeof (error as { code?: unknown })?.code === "string" ? (error as { code: string }).code : "unknown";
+  return new ApiError(503,
+    "This deployment cannot read Firebase Authentication, so accounts cannot be looked up or linked. "
+    + `Grant its service account the Firebase Authentication Admin role. (${code})`);
+}
+
 export function normaliseLinkEmail(value: unknown): string | null {
   if (typeof value !== "string") return null;
   const email = value.trim().toLowerCase();
@@ -41,7 +55,14 @@ export function normaliseLinkEmail(value: unknown): string | null {
  * never authenticates.
  */
 export async function resolveLinkUid(auth: Auth, email: string): Promise<string | null> {
-  const user = await auth.getUserByEmail(email).catch(() => null);
+  const user = await auth.getUserByEmail(email).catch((error: unknown) => {
+    // "No such account" is the answer that means pending. Anything else --
+    // above all a service account that cannot read Auth -- is a fault at this
+    // end, and saying "they must sign in first" about somebody who already has
+    // sends an administrator looking in the wrong place.
+    if (isMissingAccount(error)) return null;
+    throw authUnavailable(error);
+  });
   if (!user) return null;
   const google = user.providerData.some((provider) => provider.providerId === "google.com");
   if (!google || !user.emailVerified) {

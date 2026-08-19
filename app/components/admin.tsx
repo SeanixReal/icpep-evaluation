@@ -142,25 +142,46 @@ function LinkOfficerDialog({
  * address with no account yet is held as pending and resolves itself the first
  * time that Google account arrives.
  */
+/** Chosen in the select when the account has not signed in yet. */
+const LINK_BY_ADDRESS = "__address__";
+
 function OfficerLinkDialog({
   person,
+  users,
+  taken,
   busy,
   onCancel,
   onSave,
   onUnlink,
 }: {
   person: GlobalTargetWithId;
+  /** Accounts the directory knows about, to pick from. */
+  users: readonly AdminUserRecord[];
+  /** Addresses already spoken for by another officer record. */
+  taken: ReadonlySet<string>;
   busy: boolean;
   onCancel: () => void;
   onSave: (email: string) => void;
   onUnlink: () => void;
 }) {
-  const [email, setEmail] = useState(person.linkedEmail ?? "");
+  const current = (person.linkedEmail ?? "").toLowerCase();
+  // Somebody pre-linked to an address that has not signed in is not in the
+  // directory, so the select opens on the manual field holding their address
+  // rather than on a list that cannot contain them.
+  const known = users.some((user) => user.email.toLowerCase() === current);
+  const [choice, setChoice] = useState(current && !known ? LINK_BY_ADDRESS : current);
+  const [email, setEmail] = useState(current && !known ? person.linkedEmail ?? "" : "");
   const emailRef = useRef<HTMLInputElement>(null);
-  const dialogRef = useModalDialog<HTMLDivElement>({ onClose: onCancel, busy, initialFocus: emailRef });
+  const dialogRef = useModalDialog<HTMLDivElement>({
+    onClose: onCancel,
+    busy,
+    // Only when the manual field is the thing being asked for; otherwise the
+    // select is the first control and keeps focus itself.
+    ...(choice === LINK_BY_ADDRESS ? { initialFocus: emailRef } : {}),
+  });
   const state = officerLinkState(person);
-  const trimmed = email.trim().toLowerCase();
-  const changed = trimmed !== (person.linkedEmail ?? "").toLowerCase();
+  const trimmed = (choice === LINK_BY_ADDRESS ? email : choice).trim().toLowerCase();
+  const changed = trimmed !== current;
 
   return (
     <div className="dialog-backdrop" role="presentation" onMouseDown={(event) => {
@@ -176,22 +197,50 @@ function OfficerLinkDialog({
             <span className={state.className}>{state.label}</span>
           </div>
           <div className="dialog-body">
+            {/* Typing an address somebody has already given you is a spelling
+                test with a silent failure: a typo is indistinguishable from an
+                account that simply has not signed in, and both sit as
+                "pending" until somebody works out which. Pick from the
+                accounts the app already knows; type only for the person who
+                genuinely is not here yet. */}
             <label className="field">
-              <span>Their Google address</span>
-              <input
-                ref={emailRef}
-                className="input"
-                type="email"
-                value={email}
-                onChange={(event) => setEmail(event.target.value)}
-                placeholder="officer@gmail.com"
-                maxLength={254}
-              />
-              <small>
-                They do not have to have signed in yet. Until they do, this is held as pending and
-                links itself the first time that account opens the app.
-              </small>
+              <span>Who is this?</span>
+              <select
+                className="select"
+                value={choice}
+                disabled={busy}
+                onChange={(event) => setChoice(event.target.value)}
+              >
+                <option value="">Nobody yet</option>
+                {users.map((user) => {
+                  const address = user.email.toLowerCase();
+                  const spoken = taken.has(address) && address !== current;
+                  return (
+                    <option key={user.uid} value={address} disabled={spoken}>
+                      {user.displayName} · {user.email}{spoken ? " (already linked)" : ""}
+                    </option>
+                  );
+                })}
+                <option value={LINK_BY_ADDRESS}>Someone who hasn&apos;t signed in yet…</option>
+              </select>
             </label>
+            {choice === LINK_BY_ADDRESS ? (
+              <label className="field">
+                <span>Their Google address</span>
+                <input
+                  ref={emailRef}
+                  className="input"
+                  type="email"
+                  value={email}
+                  onChange={(event) => setEmail(event.target.value)}
+                  placeholder="officer@gmail.com"
+                  maxLength={254}
+                />
+                <small>
+                  Held as pending, and links itself the first time that account opens the app.
+                </small>
+              </label>
+            ) : null}
             {/* The rule that makes a correct link look like it did nothing. */}
             <p className="notice notice--info">
               A link decides whether this officer and their group-member row merge into one person on
@@ -384,6 +433,7 @@ function PeopleDirectory({
   errorCode,
   busy,
   onManage,
+  onLink,
 }: {
   users: readonly AdminUserRecord[];
   truncated: boolean;
@@ -391,6 +441,7 @@ function PeopleDirectory({
   errorCode: string;
   busy: boolean;
   onManage: (user: AdminUserRecord) => void;
+  onLink: (user: AdminUserRecord) => void;
 }) {
   const [search, setSearch] = useState("");
   const needle = search.trim().toLowerCase();
@@ -436,7 +487,7 @@ function PeopleDirectory({
         </div>
       ) : (
         <div className="panel-scroll">
-        <table className="table">
+        <table className="table table--stack">
           <thead>
             <tr>
               <th scope="col">Person</th>
@@ -482,6 +533,12 @@ function PeopleDirectory({
                 </td>
                 <td className="num">
                   <span className="user-actions">
+                    {/* Linking is the one thing done often enough to earn a
+                        place on the row rather than a dialog to open first. */}
+                    <button className="btn btn--sm" type="button" disabled={busy} onClick={() => onLink(user)}>
+                      <Icon name="link" size={14} />
+                      {user.globalTargetId ? "Change link" : "Link"}
+                    </button>
                     <button className="btn btn--sm" type="button" disabled={busy} onClick={() => onManage(user)}>
                       <Icon name="settings" size={14} />
                       Manage
@@ -2286,7 +2343,7 @@ export function AdminConsole({
           </div>
         ) : (
           <div className="panel-scroll">
-          <table className="table">
+          <table className="table table--stack">
             <thead>
               <tr>
                 <th scope="col">Group</th>
@@ -2391,15 +2448,6 @@ export function AdminConsole({
         </div>
       </div>
 
-      <PeopleDirectory
-        users={users}
-        truncated={usersTruncated}
-        degraded={usersDegraded}
-        errorCode={usersErrorCode}
-        busy={busy}
-        onManage={setManagingUser}
-      />
-
       <div className="panel">
         <div className="panel-head">
           <div>
@@ -2409,7 +2457,7 @@ export function AdminConsole({
           <span className="chip">{activeGlobals} active</span>
         </div>
         {globalTargets.length ? (
-          <table className="table">
+          <table className="table table--stack">
             <thead>
               <tr>
                 <th scope="col">Name</th><th scope="col">Position</th>
@@ -2520,12 +2568,26 @@ export function AdminConsole({
           </p>
         </div>
       </div>
+
+      <PeopleDirectory
+        users={users}
+        truncated={usersTruncated}
+        degraded={usersDegraded}
+        errorCode={usersErrorCode}
+        busy={busy}
+        onManage={setManagingUser}
+        onLink={setLinkingUser}
+      />
         </>
       )}
 
       {linkingOfficer ? (
         <OfficerLinkDialog
           person={globalTargets.find((person) => person.id === linkingOfficer.id) ?? linkingOfficer}
+          users={users}
+          taken={new Set(globalTargets
+            .filter((person) => person.linkedEmail && person.id !== linkingOfficer.id)
+            .map((person) => (person.linkedEmail ?? "").toLowerCase()))}
           busy={busy}
           onCancel={() => setLinkingOfficer(null)}
           onSave={(email) => { onLinkOfficerEmail(linkingOfficer.id, email); setLinkingOfficer(null); }}

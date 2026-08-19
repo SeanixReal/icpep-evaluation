@@ -4,6 +4,8 @@ import { getAdminAuth, getAdminDb } from "../../../../lib/server/admin";
 import { safeId } from "../../../../lib/server/domain";
 import {
   assertLinkAvailable,
+  authUnavailable,
+  isMissingAccount,
   normaliseLinkEmail,
   resolveLinkUid,
 } from "../../../../lib/server/officer-links";
@@ -71,10 +73,16 @@ export async function PATCH(request: Request, context: RouteContext): Promise<Ne
      * has ever signed in, and stays pending until they do.
      */
     if (hasUid && typeof body.linkedUid === "string") {
-      const user = await auth.getUser(body.linkedUid).catch(() => null);
-      const google = user?.providerData.some((provider) => provider.providerId === "google.com") ?? false;
-      if (!user || !google || !user.emailVerified) {
-        throw new ApiError(409, "That Google account must sign in once before it can be linked.");
+      const user = await auth.getUser(body.linkedUid).catch((error: unknown) => {
+        if (isMissingAccount(error)) return null;
+        throw authUnavailable(error);
+      });
+      if (!user) {
+        throw new ApiError(409, "That account no longer exists.");
+      }
+      const google = user.providerData.some((provider) => provider.providerId === "google.com");
+      if (!google || !user.emailVerified) {
+        throw new ApiError(409, "That account is not a verified Google sign-in, so it cannot be linked.");
       }
       const email = user.email?.toLowerCase() ?? null;
       await assertLinkAvailable(db, {

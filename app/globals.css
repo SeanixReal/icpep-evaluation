@@ -205,9 +205,17 @@ p { margin: 0; }
   box-shadow: 0 1px 2px rgba(16, 24, 40, 0.06);
 }
 .rail-item[aria-current="page"]::before {
-  content: ""; position: absolute; left: -14px; top: 50%; translate: 0 -50%;
-  width: 3px; height: 18px; border-radius: 0 3px 3px 0; background: var(--accent);
+  content: ""; position: absolute; left: 0; top: 50%; translate: 0 -50%;
+  width: 3px; height: 20px; border-radius: 0 3px 3px 0; background: var(--accent);
 }
+/* A group's initial, so the column is scannable by shape rather than only by
+   reading three identical icons. */
+.rail-tile {
+  display: grid; place-items: center; flex: 0 0 auto; width: 22px; height: 22px;
+  border-radius: 6px; background: var(--raised); color: var(--muted);
+  font-size: 0.625rem; font-weight: 700; letter-spacing: 0.02em;
+}
+.rail-item[aria-current="page"] .rail-tile { background: var(--accent-soft); color: var(--accent); }
 .rail-item svg { flex: 0 0 auto; color: currentColor; opacity: 0.75; }
 .rail-item[aria-current="page"] svg { color: var(--accent); opacity: 1; }
 .rail-item-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -233,7 +241,17 @@ p { margin: 0; }
    and at one class plus one element it outranked `.avatar`, forcing it to
    display:block — which silently disabled its centring. */
 .rail-user div span { display: block; color: var(--muted); font-size: 0.75rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rail-user-actions { padding: 0 6px 6px; }
+.rail-user-actions { display: grid; }
+/* InlineRename renders a .btn, which brings its own box. Stripped back to the
+   shape of a rail item so the pencil lands in the same icon column as every
+   glyph above it rather than one indent to the right. */
+.rail-user-actions .btn {
+  justify-content: flex-start; gap: 11px; width: 100%; min-height: 42px;
+  padding: 8px 11px; border: 0; border-radius: 9px; background: none;
+  color: var(--muted); font-size: 0.875rem; font-weight: 550;
+}
+.rail-user-actions .btn:hover:not(:disabled) { background: var(--raised); color: var(--text); }
+.rail-user-actions .btn svg { opacity: 0.75; }
 
 .topbar { display: none; }
 
@@ -936,12 +954,37 @@ p { margin: 0; }
   .page-head .segmented { width: 100%; }
   .page-head .segmented button { flex: 1; }
 
-  /* A table narrower than its content is a table with a hidden last column,
-     and the last column is where the buttons are. */
-  .panel > .table, .panel-scroll { display: block; overflow-x: auto; }
-  .panel > .table { white-space: nowrap; }
+  /* Two kinds of table, and only one of them should drag.
+
+     A table you act on -- people, groups, officers -- is a list of things with
+     controls attached, and its cells describe themselves: a name, a chip, a
+     button. Those become cards, because dragging a row sideways to reach the
+     button on it is not reading a table, it is fighting one.
+
+     A table you read numbers from keeps its grid, because a figure without the
+     heading above it means nothing, and scrolling is the honest cost of eight
+     columns on a phone. */
+  .table--stack, .table--stack tbody, .table--stack tr, .table--stack th, .table--stack td { display: block; }
+  .table--stack thead { display: none; }
+  .table--stack tr { padding: 12px 14px; border-bottom: 1px solid var(--line); }
+  .table--stack tbody tr:last-child { border-bottom: 0; }
+  .table--stack th, .table--stack td { padding: 3px 0; border: 0; white-space: normal; }
+  .table--stack th[scope="row"] { font-size: 0.9375rem; font-weight: 650; }
+  .table--stack .num { text-align: left; }
+  .table--stack .user-actions { justify-content: flex-start; margin-top: 8px; }
+  .table--stack .user-actions .btn { flex: 0 1 auto; }
+  /* Stacked rows fit by definition, so the scroller around them has nothing to
+     scroll and must not impose a width on them. */
+  .panel-scroll:has(> .table--stack) { overflow-x: visible; }
+  .panel-scroll > .table--stack { min-width: 0; }
+
+  /* Everything else: a table narrower than its content is a table with a
+     hidden last column, and the last column is where the buttons are. */
+  .panel > .table:not(.table--stack), .panel-scroll { display: block; overflow-x: auto; }
+  .panel > .table:not(.table--stack) { white-space: nowrap; }
   .table th, .table td { padding: 9px 12px; }
-  .table th:first-child, .table td:first-child { white-space: normal; min-width: 12ch; }
+  .table:not(.table--stack) th:first-child,
+  .table:not(.table--stack) td:first-child { white-space: normal; min-width: 12ch; }
 
   /* An inline form is a label above its control, not beside it. */
   .inline-form { gap: 12px; }

@@ -183,7 +183,7 @@ export function Sidebar({
               aria-current={view === "group" && group.groupId === activeGroupId ? "page" : undefined}
               onClick={() => onSelectGroup(group.groupId)}
             >
-              <Icon name="group" size={15} />
+              <span className="rail-tile" aria-hidden="true">{initials(group.groupName)}</span>
               <span className="rail-item-label">{group.groupName}</span>
             </button>
           ))}
