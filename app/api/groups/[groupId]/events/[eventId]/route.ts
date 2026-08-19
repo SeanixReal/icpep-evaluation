@@ -16,7 +16,7 @@ import {
   badRequest,
   conflict,
   notFound,
-  requireAdminClaim,
+  requireAdminOrGroupOwner,
   sendError,
   verifyBearerToken,
 } from "../../../../../../lib/server/http";
@@ -28,7 +28,7 @@ type RouteContext = {
 };
 
 /**
- * Point a group at an event. An administrator's decision, not a leader's.
+ * Point a group at an event. The leader's decision, once the group is real.
  *
  * Anybody signed in may create a group, which is deliberate -- a committee
  * should not wait on an administrator to organise itself. But an event is
@@ -39,11 +39,13 @@ type RouteContext = {
  *
  * Officer averages were never at risk -- those deduplicate to one ballot per
  * account per event, so no number of groups multiplies one person's vote --
- * but the guest list was, and that is the half a leader should not hold.
+ * but the guest list was.
  *
- * So creating stays open and joining an event does not. A leader builds their
- * roster, an administrator says which event it is running, and the leader
- * opens and closes it from there as before.
+ * The check is on the group rather than on the caller. An administrator marks
+ * a committee verified once, and from then on its leader picks events freely;
+ * an unverified group can do everything else -- roster, code, placeholders --
+ * and simply cannot join a chapter event. That is one decision per committee
+ * rather than one per event, and it keeps the leader's own work theirs.
  */
 export async function POST(request: Request, context: RouteContext): Promise<NextResponse> {
   try {
@@ -67,7 +69,12 @@ export async function POST(request: Request, context: RouteContext): Promise<Nex
       const group = groupSnapshot.data() ?? {};
       const event = eventSnapshot.data() ?? {};
       if (group.active !== true || event.active !== true || typeof event.title !== "string") conflict();
-      requireAdminClaim(token);
+      requireAdminOrGroupOwner(token, group.ownerUid);
+      if (group.verified !== true) {
+        throw new ApiError(403,
+          "This group has not been verified yet, so it cannot run a chapter event. "
+          + "Ask an administrator to verify it.");
+      }
       if (selectedCampaignSnapshot.exists && selectedCampaignSnapshot.data()?.status === "archived") {
         throw new ApiError(409, "This event evaluation is archived and cannot be selected.");
       }

@@ -71,6 +71,7 @@ import {
   setGlobalTargetActive,
   setGroupArchived,
   setGroupInviteActive,
+  setGroupVerified,
   setGroupVisibility,
   type GroupInvite,
   signInWithGoogle,
@@ -204,6 +205,8 @@ export default function Home() {
   const [leaderInvite, setLeaderInvite] = useState<GroupInvite | null>(null);
   const [groupOwnerUid, setGroupOwnerUid] = useState<string | null>(null);
   const [groupIsPublic, setGroupIsPublic] = useState(false);
+  /** Whether this group may run a chapter event; the server checks the same field. */
+  const [groupIsVerified, setGroupIsVerified] = useState(false);
   const [managing, setManaging] = useState(false);
   const [claimPromptOpen, setClaimPromptOpen] = useState(false);
   const [likelyPlaceholderId, setLikelyPlaceholderId] = useState<string | null>(null);
@@ -623,6 +626,7 @@ export default function Home() {
       // membership hint can be stale after a migration or a re-join.
       setGroupOwnerUid(group?.ownerUid ?? null);
       setGroupIsPublic(group?.visibility === "public");
+      setGroupIsVerified(group?.verified === true);
 
       // Leaders also see how far the group has got. This fails harmlessly
       // before the roster is frozen, when there is nothing to count yet.
@@ -1374,6 +1378,10 @@ export default function Home() {
                 await setGroupVisibility(groupId, visibility);
                 captureAnalytics(visibility === "public" ? "group_listed" : "group_unlisted");
               })}
+              onSetGroupVerified={(groupId, verified) => void adminAction(async () => {
+                await setGroupVerified(groupId, verified);
+                captureAnalytics(verified ? "group_verified" : "group_unverified");
+              })}
               onSetGroupJoinsOpen={(groupId, active) => void adminAction(async () => {
                 await setGroupInviteActive(groupId, active);
                 captureAnalytics(active ? "join_code_resumed" : "join_code_paused");
@@ -1607,7 +1615,7 @@ export default function Home() {
                   onSelectEvent={(eventId) => void handleSelectEvent(eventId)}
                   isPublic={groupIsPublic}
                   onSetVisibility={(visibility) => void handleSetVisibility(visibility)}
-                  canSelectEvent={adminClaim}
+                  verified={groupIsVerified}
                   onRequestRedo={(reason) => void handleRequestRedo(reason)}
                   redoPending={redoPending}
                 />

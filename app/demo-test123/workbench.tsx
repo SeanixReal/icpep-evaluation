@@ -181,6 +181,7 @@ export function DemoWorkbench() {
               onArchiveGroup={() => undefined}
               onSetGroupVisibility={() => undefined}
               onSetGroupJoinsOpen={() => undefined}
+              onSetGroupVerified={() => undefined}
               groupHistory={sampleHistory}
               onViewRun={() => undefined}
               redos={null}

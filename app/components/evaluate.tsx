@@ -729,7 +729,7 @@ export function LeaderPanel({
   onSetVisibility,
   onRequestRedo,
   redoPending = false,
-  canSelectEvent = false,
+  verified = false,
 }: {
   groupName: string;
   events: readonly EventRecord[];
@@ -754,8 +754,8 @@ export function LeaderPanel({
   /** Absent until the roster has been frozen; there is nothing to redo before. */
   onRequestRedo?: (reason: string) => void;
   redoPending?: boolean;
-  /** An administrator leading their own group keeps the event selector. */
-  canSelectEvent?: boolean;
+  /** False until an administrator has confirmed this is a real committee. */
+  verified?: boolean;
 }) {
   const [confirmingRoster, setConfirmingRoster] = useState(false);
   const [askingRedo, setAskingRedo] = useState(false);
@@ -843,16 +843,17 @@ export function LeaderPanel({
         </div>
       ) : null}
       <div className="panel-body panel-body--rule-below">
-        {/* Which event this group runs is chapter-wide, so an administrator
-            decides it. Saying so is better than a control that fails: a
-            selector that 403s teaches somebody the app is broken. */}
-        {!canSelectEvent ? (
+        {/* An event is chapter-wide, so a group joins one only once somebody
+            has confirmed it is a real committee. Saying so is better than a
+            control that fails: a selector that 403s teaches somebody the app
+            is broken, while this teaches them who to ask. */}
+        {!verified ? (
           <div className="field">
             <span>Evaluation event</span>
             <p className="notice notice--info" role="status">
-              {currentEventId
-                ? `${events.find((event) => event.id === currentEventId)?.title ?? "An event"} is set for this group. Open it below when your roster is complete.`
-                : "An administrator sets which event this group runs. Ask them to assign one, then open it here."}
+              This group hasn&apos;t been verified yet, so it can&apos;t run a chapter event.
+              Ask an administrator to verify it. Everything else works meanwhile — share the code,
+              build the roster, add people who haven&apos;t signed in.
             </p>
           </div>
         ) : (
@@ -873,9 +874,9 @@ export function LeaderPanel({
         )}
         {needsEvent ? (
           <p className="notice notice--error" role="alert" style={{ marginTop: 10 }}>
-            {canSelectEvent
+            {verified
               ? "Choose an evaluation event and press Use event before opening."
-              : "This group has no event yet. An administrator assigns one before it can open."}
+              : "This group must be verified by an administrator before it can open an event."}
           </p>
         ) : null}
       </div>

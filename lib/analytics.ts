@@ -58,6 +58,8 @@ export type AnalyticsEvent =
   | "officer_unlinked"
   | "admin_granted"
   | "admin_revoked"
+  | "group_verified"
+  | "group_unverified"
   | "join_code_paused"
   | "join_code_resumed"
   | "redo_requested"

@@ -113,20 +113,30 @@ test("a self-made group cannot walk into a chapter event", async () => {
   assert.match(create, /const MAX_GROUPS_PER_LEADER = \d+/);
   assert.doesNotMatch(create, /requireAdminClaim\(token\)/);
 
-  // Joining an event does not. An event is chapter-wide and its results pool
+  // Joining an event does. An event is chapter-wide and its results pool
   // every group attached to it, so a group that could attach itself could put
   // an invented roster into the real event's results.
-  assert.match(selection, /requireAdminClaim\(token\)/);
-  assert.doesNotMatch(selection, /requireAdminOrGroupOwner/);
+  //
+  // The check is on the group, not the caller: a leader still picks the event,
+  // once somebody has said the committee is real. One judgement per group
+  // rather than one per event.
+  assert.match(selection, /requireAdminOrGroupOwner\(token, group\.ownerUid\)/);
+  assert.match(selection, /group\.verified !== true/);
+
+  // Verifying is an administrator's, and a group made from the console is
+  // verified by the making of it.
+  const verify = await source("app/api/groups/[groupId]/verify/route.ts");
+  assert.match(verify, /requireAdminClaim\(token\)/);
+  assert.match(create, /verified: admin/);
 
   // Officer averages were never the exposure: one account contributes one
   // ballot per event however many groups it belongs to.
   assert.match(results, /if \(!unique\.has\(candidate\.uid\)\) unique\.set\(candidate\.uid, candidate\)/);
 
-  // And a leader is told who assigns the event rather than handed a control
-  // that fails: a selector that 403s teaches somebody the app is broken.
-  assert.match(evaluate, /canSelectEvent/);
-  assert.match(evaluate, /An administrator sets which event this group runs/);
+  // And a leader is told what is missing rather than handed a control that
+  // fails: a selector that 403s teaches somebody the app is broken.
+  assert.match(evaluate, /verified = false/);
+  assert.match(evaluate, /hasn&apos;t been verified yet/);
 });
 
 test("the event deadline is admin-set and reaches every group running it", async () => {

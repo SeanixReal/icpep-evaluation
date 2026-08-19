@@ -778,6 +778,22 @@ export async function decideRedo(
   );
 }
 
+/**
+ * Say whether a group is a real committee. Admin only.
+ *
+ * Verified groups may run chapter events; unverified ones may do everything
+ * else and simply cannot join one.
+ */
+export async function setGroupVerified(groupId: string, verified: boolean): Promise<void> {
+  requireCurrentUser();
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(groupId)) throw new Error("A valid group ID is required.");
+  await authenticatedJsonRequest(
+    `/api/groups/${encodeURIComponent(groupId)}/verify`,
+    { verified },
+    { method: "PATCH" },
+  );
+}
+
 /** Hand a group to another of its members. Leader or admin only. */
 export async function transferGroupLeadership(groupId: string, uid: string): Promise<void> {
   requireCurrentUser();
