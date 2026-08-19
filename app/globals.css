@@ -188,7 +188,10 @@ p { margin: 0; }
   padding: 16px 10px 6px; color: var(--muted);
   font-size: 0.625rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase;
 }
-.rail-scroll { flex: 1; min-height: 0; overflow-y: auto; margin: 0 -4px; padding: 0 4px; }
+.rail-scroll {
+  display: grid; align-content: start; gap: 3px;
+  flex: 1; min-height: 0; overflow-y: auto; margin: 0 -4px; padding: 0 4px;
+}
 .rail-item {
   position: relative;
   display: flex; align-items: center; gap: 11px; width: 100%; min-height: 42px;
@@ -205,8 +208,8 @@ p { margin: 0; }
   box-shadow: 0 1px 2px rgba(16, 24, 40, 0.06);
 }
 .rail-item[aria-current="page"]::before {
-  content: ""; position: absolute; left: 0; top: 50%; translate: 0 -50%;
-  width: 3px; height: 20px; border-radius: 0 3px 3px 0; background: var(--accent);
+  content: ""; position: absolute; left: 3px; top: 50%; translate: 0 -50%;
+  width: 3px; height: 18px; border-radius: 999px; background: var(--accent);
 }
 /* A group's initial, so the column is scannable by shape rather than only by
    reading three identical icons. */
@@ -964,15 +967,53 @@ p { margin: 0; }
      A table you read numbers from keeps its grid, because a figure without the
      heading above it means nothing, and scrolling is the honest cost of eight
      columns on a phone. */
-  .table--stack, .table--stack tbody, .table--stack tr, .table--stack th, .table--stack td { display: block; }
+  .table--stack, .table--stack tbody { display: block; }
   .table--stack thead { display: none; }
-  .table--stack tr { padding: 12px 14px; border-bottom: 1px solid var(--line); }
+  /* A card, not a column of fragments.
+
+     Turning every cell into a block gave each one a full-width line of its
+     own, so a person with a title, a link state and three controls filled half
+     a phone. The row is a wrapping line instead: the name takes the top, the
+     short cells -- a title, a chip, a toggle -- flow together underneath, and
+     only the controls get a line to themselves. */
+  .table--stack tr {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px;
+    padding: 10px 14px; border-bottom: 1px solid var(--line);
+  }
   .table--stack tbody tr:last-child { border-bottom: 0; }
-  .table--stack th, .table--stack td { padding: 3px 0; border: 0; white-space: normal; }
-  .table--stack th[scope="row"] { font-size: 0.9375rem; font-weight: 650; }
+  .table--stack th, .table--stack td {
+    display: block; padding: 0; border: 0; white-space: normal;
+  }
+  /* Three lines, not five.
+
+     Read in DOM order a person is name, groups, access, controls -- four
+     stacked bands and a card half a screen tall, which is unreadable at forty
+     of them. The controls are pulled up beside the name with order, since a
+     row of buttons does not need a line of its own next to a name that leaves
+     half the width empty, and everything describing the person flows together
+     underneath and wraps only when it must. */
+  /* Basis zero, not auto. On auto the cell asks for its content first, and
+     an address like adrian.tabotabo225@gmail.com is wider than the room left
+     for the buttons, so they wrapped to a line of their own and the card grew
+     by a whole row of 44px controls. At zero the name shares the line and
+     gives back what the controls need. */
+  .table--stack th[scope="row"] { order: 1; flex: 1 1 0; min-width: 9ch; font-size: 0.9375rem; font-weight: 650; }
+  /* The address is the part that can afford to be cut; the name is not. */
+  .table--stack th[scope="row"] .user-cell span {
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .table--stack td:last-child { order: 2; flex: 0 0 auto; margin-left: auto; }
+  .table--stack td:not(:last-child) { order: 3; flex: 0 1 auto; }
   .table--stack .num { text-align: left; }
-  .table--stack .user-actions { justify-content: flex-start; margin-top: 8px; }
+  .table--stack .user-actions { justify-content: flex-start; }
   .table--stack .user-actions .btn { flex: 0 1 auto; }
+  .table--stack .user-cell span { font-size: 0.75rem; }
+  /* A group's code and the two ways to copy it were three 44px controls on
+     their own lines, which made a group card twice the height of a person's.
+     The code is the content; copying it is a pair of buttons beside it. */
+  .table--stack .code-row { gap: 6px; width: 100%; }
+  .table--stack .code-row .code { flex: 0 1 auto; }
+  .table--stack .code-row .btn { flex: 0 0 auto; }
   /* Stacked rows fit by definition, so the scroller around them has nothing to
      scroll and must not impose a width on them. */
   .panel-scroll:has(> .table--stack) { overflow-x: visible; }
