@@ -32,7 +32,10 @@ export function statusChip(status: CampaignStatus): { label: string; className: 
   if (status === "closed") return { label: "Closed", className: "chip" };
   if (status === "archived") return { label: "Archived", className: "chip" };
   if (status === "scheduled") return { label: "Scheduled", className: "chip chip--accent" };
-  return { label: "Not started", className: "chip" };
+  // Draft is the state a group sits in between being made and being opened,
+  // which is most of its life. "Not open yet" says it is waiting on somebody
+  // rather than that it went wrong.
+  return { label: "Not open yet", className: "chip" };
 }
 
 export function GroupsDashboard({

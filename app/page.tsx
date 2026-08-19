@@ -1656,10 +1656,12 @@ export default function Home() {
               ) : (
                 <>
                   <p className="notice notice--info" role="status">
-                    {campaignState === "paused" ? "Paused. Your saved scores are safe."
-                      : campaignState === "closed" ? "This evaluation is closed."
+                    {campaignState === "paused" ? "Paused by your leader. Your saved scores are safe, and you can carry on when they resume it."
+                      : campaignState === "closed" ? "This evaluation is closed. Nothing more can be submitted."
                       : campaignState === "archived" ? "This evaluation is no longer available."
-                      : "Scoring hasn't started yet."}
+                      : leadsActiveGroup
+                        ? "You haven't opened this evaluation yet. Pick an event and press Open evaluation, and everybody here can start scoring."
+                        : "Your group leader hasn't opened this evaluation yet. There is nothing to do until they do — you'll be able to score as soon as it opens."}
                   </p>
                   <RosterPanel
                     members={members}
