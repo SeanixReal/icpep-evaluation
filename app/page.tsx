@@ -1607,6 +1607,7 @@ export default function Home() {
                   onSelectEvent={(eventId) => void handleSelectEvent(eventId)}
                   isPublic={groupIsPublic}
                   onSetVisibility={(visibility) => void handleSetVisibility(visibility)}
+                  canSelectEvent={adminClaim}
                   onRequestRedo={(reason) => void handleRequestRedo(reason)}
                   redoPending={redoPending}
                 />

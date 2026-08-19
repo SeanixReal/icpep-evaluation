@@ -16,7 +16,7 @@ import {
   badRequest,
   conflict,
   notFound,
-  requireAdminOrGroupOwner,
+  requireAdminClaim,
   sendError,
   verifyBearerToken,
 } from "../../../../../../lib/server/http";
@@ -27,7 +27,24 @@ type RouteContext = {
   params: Promise<{ groupId: string; eventId: string }> | { groupId: string; eventId: string };
 };
 
-/** Select/create this reusable group's one campaign for an admin event. */
+/**
+ * Point a group at an event. An administrator's decision, not a leader's.
+ *
+ * Anybody signed in may create a group, which is deliberate -- a committee
+ * should not wait on an administrator to organise itself. But an event is
+ * chapter-wide, and its results pool every group attached to it, so a group
+ * that could attach itself could walk into the General Assembly uninvited:
+ * invent a roster of placeholders, open, and land its own cohort in the real
+ * event's results beside the genuine committees.
+ *
+ * Officer averages were never at risk -- those deduplicate to one ballot per
+ * account per event, so no number of groups multiplies one person's vote --
+ * but the guest list was, and that is the half a leader should not hold.
+ *
+ * So creating stays open and joining an event does not. A leader builds their
+ * roster, an administrator says which event it is running, and the leader
+ * opens and closes it from there as before.
+ */
 export async function POST(request: Request, context: RouteContext): Promise<NextResponse> {
   try {
     const token = await verifyBearerToken(request);
@@ -50,7 +67,7 @@ export async function POST(request: Request, context: RouteContext): Promise<Nex
       const group = groupSnapshot.data() ?? {};
       const event = eventSnapshot.data() ?? {};
       if (group.active !== true || event.active !== true || typeof event.title !== "string") conflict();
-      requireAdminOrGroupOwner(token, group.ownerUid);
+      requireAdminClaim(token);
       if (selectedCampaignSnapshot.exists && selectedCampaignSnapshot.data()?.status === "archived") {
         throw new ApiError(409, "This event evaluation is archived and cannot be selected.");
       }
