@@ -779,6 +779,25 @@ export async function decideRedo(
 }
 
 /**
+ * Arrange the order a group's people are scored in. Leader or admin.
+ *
+ * Refused while the evaluation is open, because the order that matters is
+ * already frozen into its targets by then.
+ */
+export async function reorderGroupRoster(
+  groupId: string,
+  memberIds: readonly string[],
+): Promise<void> {
+  requireCurrentUser();
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(groupId)) throw new Error("A valid group ID is required.");
+  await authenticatedJsonRequest(
+    `/api/groups/${encodeURIComponent(groupId)}/roster-order`,
+    { memberIds: [...memberIds] },
+    { method: "PATCH" },
+  );
+}
+
+/**
  * Say whether a group is a real committee. Admin only.
  *
  * Verified groups may run chapter events; unverified ones may do everything

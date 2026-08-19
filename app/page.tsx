@@ -62,6 +62,7 @@ import {
   setUserGroupMembership,
   transferGroupLeadership,
   renameCurrentProfile,
+  reorderGroupRoster,
   renameEvent,
   renameGroup,
   saveCampaignDraft,
@@ -1008,6 +1009,20 @@ export default function Home() {
     }
   };
 
+  const handleReorderRoster = async (memberIds: readonly string[]) => {
+    if (!activeGroupId) return;
+    setLeaderBusy(true);
+    setGroupError("");
+    try {
+      await reorderGroupRoster(activeGroupId, memberIds);
+      await openGroup(activeGroupId);
+    } catch (error) {
+      setGroupError(friendlyError(error, "That order wasn't saved."));
+    } finally {
+      setLeaderBusy(false);
+    }
+  };
+
   const handleSelectEvent = async (eventId: string) => {
     if (!activeGroupId) return;
     setLeaderBusy(true);
@@ -1632,12 +1647,15 @@ export default function Home() {
                     frozen={Boolean(campaign?.rosterFrozenAt)}
                     ownerUid={groupOwnerUid}
                     participation={groupParticipation}
+                    groupName={activeMembership?.groupName ?? "Group"}
+                    eventTitle={campaign?.eventId ? campaign.title : ""}
                     manageable={leadsActiveGroup}
                     busy={leaderBusy}
                     onRemove={(uid, name) => void handleRemoveMember(uid, name)}
                     onTransfer={(uid, name) => void handleTransferLeadership(uid, name)}
                     onRemovePlaceholder={(memberId, name) => void handleRemovePlaceholder(memberId, name)}
                     onAddPlaceholder={(name) => void handleAddPlaceholder(name)}
+                    onReorder={(ids) => void handleReorderRoster(ids)}
                   />
                 </>
               ) : groupView === "score" && activeTarget ? (
@@ -1664,25 +1682,33 @@ export default function Home() {
                 />
               ) : (
                 <>
-                  <p className="notice notice--info" role="status">
-                    {campaignState === "paused" ? "Paused by your leader. Your saved scores are safe, and you can carry on when they resume it."
-                      : campaignState === "closed" ? "This evaluation is closed. Nothing more can be submitted."
-                      : campaignState === "archived" ? "This evaluation is no longer available."
-                      : leadsActiveGroup
-                        ? "You haven't opened this evaluation yet. Pick an event and press Open evaluation, and everybody here can start scoring."
-                        : "Your group leader hasn't opened this evaluation yet. There is nothing to do until they do — you'll be able to score as soon as it opens."}
-                  </p>
+                  {/* A leader has the Open evaluation button and the sentence
+                      explaining it a few centimetres above this, so repeating
+                      it here was a second copy of their own panel colliding
+                      with the first. They are told nothing; everybody else is
+                      told what is happening and who can change it. */}
+                  {campaignState !== "draft" || !leadsActiveGroup ? (
+                    <p className="notice notice--info" role="status">
+                      {campaignState === "paused" ? "Paused by your leader. Your saved scores are safe, and you can carry on when they resume it."
+                        : campaignState === "closed" ? "This evaluation is closed. Nothing more can be submitted."
+                        : campaignState === "archived" ? "This evaluation is no longer available."
+                        : "Scoring hasn't started. Your group leader opens it, so ask them, or an administrator, if you think it should be open by now. Nothing is needed from you until then."}
+                    </p>
+                  ) : null}
                   <RosterPanel
                     members={members}
                     frozen={Boolean(campaign?.rosterFrozenAt)}
                     ownerUid={groupOwnerUid}
                     participation={groupParticipation}
+                    groupName={activeMembership?.groupName ?? "Group"}
+                    eventTitle={campaign?.eventId ? campaign.title : ""}
                     manageable={leadsActiveGroup}
                     busy={leaderBusy}
                     onRemove={(uid, name) => void handleRemoveMember(uid, name)}
                     onTransfer={(uid, name) => void handleTransferLeadership(uid, name)}
                     onRemovePlaceholder={(memberId, name) => void handleRemovePlaceholder(memberId, name)}
                     onAddPlaceholder={(name) => void handleAddPlaceholder(name)}
+                    onReorder={(ids) => void handleReorderRoster(ids)}
                   />
                 </>
               )}
