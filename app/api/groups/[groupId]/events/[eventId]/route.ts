@@ -27,7 +27,26 @@ type RouteContext = {
   params: Promise<{ groupId: string; eventId: string }> | { groupId: string; eventId: string };
 };
 
-/** Select/create this reusable group's one campaign for an admin event. */
+/**
+ * Point a group at an event. The leader's decision, once the group is real.
+ *
+ * Anybody signed in may create a group, which is deliberate -- a committee
+ * should not wait on an administrator to organise itself. But an event is
+ * chapter-wide, and its results pool every group attached to it, so a group
+ * that could attach itself could walk into the General Assembly uninvited:
+ * invent a roster of placeholders, open, and land its own cohort in the real
+ * event's results beside the genuine committees.
+ *
+ * Officer averages were never at risk -- those deduplicate to one ballot per
+ * account per event, so no number of groups multiplies one person's vote --
+ * but the guest list was.
+ *
+ * The check is on the group rather than on the caller. An administrator marks
+ * a committee verified once, and from then on its leader picks events freely;
+ * an unverified group can do everything else -- roster, code, placeholders --
+ * and simply cannot join a chapter event. That is one decision per committee
+ * rather than one per event, and it keeps the leader's own work theirs.
+ */
 export async function POST(request: Request, context: RouteContext): Promise<NextResponse> {
   try {
     const token = await verifyBearerToken(request);
@@ -51,6 +70,11 @@ export async function POST(request: Request, context: RouteContext): Promise<Nex
       const event = eventSnapshot.data() ?? {};
       if (group.active !== true || event.active !== true || typeof event.title !== "string") conflict();
       requireAdminOrGroupOwner(token, group.ownerUid);
+      if (group.verified !== true) {
+        throw new ApiError(403,
+          "This group has not been verified yet, so it cannot run a chapter event. "
+          + "Ask an administrator to verify it.");
+      }
       if (selectedCampaignSnapshot.exists && selectedCampaignSnapshot.data()?.status === "archived") {
         throw new ApiError(409, "This event evaluation is archived and cannot be selected.");
       }

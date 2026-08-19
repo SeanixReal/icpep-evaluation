@@ -1162,6 +1162,12 @@ function GroupManagerDialog({
 
             <div className="dialog-section">
               <h3>Evaluation event</h3>
+              {group.verified !== true ? (
+                <p className="notice notice--info" role="status">
+                  This group is not verified, so its leader cannot pick an event. You can still set one
+                  here. Verify it from the Groups table to hand that back to them.
+                </p>
+              ) : null}
               <form className="inline-form" onSubmit={(event) => {
                 event.preventDefault();
                 if (chosenEvent) onSelectEvent(chosenEvent);
@@ -1793,6 +1799,7 @@ export function AdminConsole({
   onArchiveGroup,
   onSetGroupVisibility,
   onSetGroupJoinsOpen,
+  onSetGroupVerified,
   groupHistory,
   onViewRun,
   redos,
@@ -1849,6 +1856,7 @@ export function AdminConsole({
   onArchiveGroup: (groupId: string, archived: boolean) => void;
   onSetGroupVisibility: (groupId: string, visibility: "public" | "code") => void;
   onSetGroupJoinsOpen: (groupId: string, active: boolean) => void;
+  onSetGroupVerified: (groupId: string, verified: boolean) => void;
   /** Every event the selected group has run, for reading past results. */
   groupHistory: readonly MemberEvaluationHistoryEntry[];
   onViewRun: (campaignId: string, title: string) => void;
@@ -2349,6 +2357,7 @@ export function AdminConsole({
                 <th scope="col">Group</th>
                 <th scope="col">Code</th>
                 <th scope="col">Who can join</th>
+                <th scope="col">Verified</th>
                 <th scope="col"><span className="sr-only">Manage</span></th>
               </tr>
             </thead>
@@ -2382,6 +2391,27 @@ export function AdminConsole({
                       {group.visibility === "public"
                         ? <span className="chip chip--accent">Anyone</span>
                         : <span className="chip">Code only</span>}
+                    </td>
+                    <td>
+                      {/* Anybody signed in can make a group, so this is the
+                          line between the collection and the chapter: a
+                          verified group may run an event, and an unverified one
+                          may do everything else. One judgement per committee
+                          rather than one per event. */}
+                      <button
+                        className="btn btn--sm"
+                        type="button"
+                        disabled={busy}
+                        aria-pressed={group.verified === true}
+                        title={group.verified === true
+                          ? "A real committee. Its leader can pick chapter events."
+                          : "Not verified. It cannot run a chapter event until you say it is real."}
+                        onClick={() => onSetGroupVerified(group.id, group.verified !== true)}
+                      >
+                        {group.verified === true
+                          ? <><Icon name="check" size={14} />Verified</>
+                          : "Verify"}
+                      </button>
                     </td>
                     <td className="num">
                       <span className="user-actions">

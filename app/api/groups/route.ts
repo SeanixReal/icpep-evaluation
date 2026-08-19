@@ -125,6 +125,10 @@ export async function POST(request: Request): Promise<NextResponse> {
       transaction.create(groupRef, {
         name,
         active: true,
+        // Made from the console by the person who would otherwise verify it.
+        // A member's own group starts unverified and stays out of chapter
+        // events until somebody says it is a real committee.
+        verified: admin,
         visibility,
         campaignId: groupId,
         ownerUid: token.uid,

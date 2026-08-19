@@ -38,6 +38,17 @@ export interface CommitteeRecord {
    * invite code as the only way in.
    */
   visibility?: "public" | "code";
+  /**
+   * An administrator has confirmed this is a real committee.
+   *
+   * Anybody signed in may create a group, so the collection contains whatever
+   * anybody made. Verification is what lets one run a chapter event: an event
+   * pools the results of every group attached to it, so an unverified group
+   * joining one would put its own cohort into the chapter's results. Absent
+   * means not verified, which is the safe reading for every group made before
+   * this existed.
+   */
+  verified?: boolean;
   /** The currently selected event campaign for this reusable group. */
   campaignId?: string;
   currentEventId?: string;

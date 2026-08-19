@@ -189,8 +189,14 @@ p { margin: 0; }
   font-size: 0.625rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase;
 }
 .rail-scroll {
-  display: grid; align-content: start; gap: 3px;
-  flex: 1; min-height: 0; overflow-y: auto; margin: 0 -4px; padding: 0 4px;
+  /* An implicit grid column is auto-sized, which means max-content: the column
+     grew to the longest group name and the whole list gained a sideways
+     scrollbar. minmax(0, 1fr) is what lets the labels ellipsize instead. */
+  display: grid; grid-template-columns: minmax(0, 1fr);
+  align-content: start; gap: 3px;
+  /* And overflow-y alone is not one axis. Setting it to auto forces the other
+     axis out of visible too, so the bar appeared even once the column fit. */
+  flex: 1; min-height: 0; overflow: hidden auto; margin: 0 -4px; padding: 0 4px;
 }
 .rail-item {
   position: relative;
