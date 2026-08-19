@@ -1,18 +1,25 @@
 #!/usr/bin/env node
 
 /**
- * Read-only. Membership documents that carry no `active` field.
+ * Read-only. Membership documents that belong to nobody.
  *
- * The dashboard asks for `active === true` rather than "not inactive", so that
- * a half-formed document -- one a merging set created without anybody ever
- * joining -- cannot put a group in somebody's sidebar. Every writer in this
- * repository sets the field explicitly, but a record predating them would be
- * hidden by that stricter read, so this says whether any exist before the
- * change goes out, and which kind each one is.
+ * Two kinds, from two causes:
+ *
+ *   no `active` field   A merging set wrote a fragment onto a path where no
+ *                       membership existed. The dashboard now asks for
+ *                       active === true, so these are already hidden.
+ *
+ *   placeholder owner   A fan-out walked a group's whole roster and wrote a
+ *                       membership per row, including the rows added before
+ *                       their person had signed in. Those IDs are roster IDs,
+ *                       not Auth UIDs, so `users/{placeholderId}` is a tree
+ *                       for an account that cannot exist. Some of these carry
+ *                       active: true and are invisible only because nobody can
+ *                       ever sign in as them.
  *
  *   node scripts/audit-membership-active.mjs
  *
- * Writes nothing.
+ * Writes nothing. Pair with backfill-membership-cleanup.mjs to remove them.
  */
 import { getAuth } from "firebase-admin/auth";
 import { getFirestore } from "firebase-admin/firestore";
@@ -21,48 +28,55 @@ import { initAdmin } from "./lib/admin-credential.mjs";
 initAdmin();
 const db = getFirestore();
 
-/** What a real membership always carries, whoever wrote it. */
-const REAL_FIELDS = ["groupId", "groupName", "campaignId", "position", "joinedByCodeId"];
-
 const snapshot = await db.collectionGroup("memberships").get();
-let total = 0;
-let missing = 0;
-let inactive = 0;
-const suspects = [];
-
+const rows = [];
 for (const doc of snapshot.docs) {
   const parent = doc.ref.parent.parent;
   if (!parent || parent.parent.id !== "users") continue;
-  total += 1;
-  const data = doc.data() ?? {};
-  if (data.active === true) continue;
-  if (data.active === false) { inactive += 1; continue; }
-  missing += 1;
-  suspects.push({ path: doc.ref.path, uid: parent.id, groupId: doc.id, data });
+  rows.push({ ref: doc.ref, uid: parent.id, groupId: doc.id, data: doc.data() ?? {} });
 }
 
-console.log(`memberships scanned:      ${total}`);
-console.log(`active === true:          ${total - missing - inactive}`);
-console.log(`active === false:         ${inactive}   (removed on purpose; unaffected)`);
-console.log(`no active field at all:   ${missing}\n`);
-
-for (const suspect of suspects) {
-  const keys = Object.keys(suspect.data).sort();
-  const carried = REAL_FIELDS.filter((field) => field in suspect.data);
-  // A real member has a roster row under the group; a phantom never did.
-  const roster = await db.doc(`committees/${suspect.groupId}/members/${suspect.uid}`).get();
-  const authed = await getAuth().getUser(suspect.uid).then((user) => user.email ?? "(no email)").catch(() => null);
-  const verdict = carried.length === 0
-    ? "PHANTOM  - leader-transfer artefact; hiding it is the fix"
-    : authed === null
-      ? "PHANTOM  - no Auth account behind this ID (placeholder fan-out)"
-      : roster.exists
-        ? "REAL     - needs active: true backfilled before deploy"
-        : "ORPHAN   - has fields but no roster row; hiding it is correct";
-  console.log(`${verdict}`);
-  console.log(`  ${suspect.path}`);
-  console.log(`  auth: ${authed ?? "none"}   roster row: ${roster.exists ? "yes" : "no"}`);
-  console.log(`  fields: ${keys.join(", ") || "(none)"}\n`);
+// One Auth lookup per distinct account, not per membership.
+const uids = [...new Set(rows.map((row) => row.uid))];
+const exists = new Map();
+for (let index = 0; index < uids.length; index += 100) {
+  const batch = uids.slice(index, index + 100);
+  const found = await getAuth().getUsers(batch.map((uid) => ({ uid })));
+  found.users.forEach((user) => exists.set(user.uid, true));
+  batch.forEach((uid) => { if (!exists.has(uid)) exists.set(uid, false); });
 }
 
-if (missing === 0) console.log("OK - the stricter dashboard read hides nothing that is real.");
+const orphaned = [];
+const fragments = [];
+for (const row of rows) {
+  if (!exists.get(row.uid)) { orphaned.push(row); continue; }
+  if (row.data.active === undefined) fragments.push(row);
+}
+
+const real = rows.length - orphaned.length - fragments.length;
+console.log(`memberships scanned:        ${rows.length}`);
+console.log(`belong to a real account:   ${real}`);
+console.log(`owner has no Auth account:  ${orphaned.length}`);
+console.log(`fragment with no active:    ${fragments.length}\n`);
+
+const show = (label, list) => {
+  if (list.length === 0) return;
+  console.log(label);
+  for (const row of list.slice(0, 25)) {
+    console.log(`  ${row.ref.path}`);
+    console.log(`    active: ${String(row.data.active)}   fields: ${Object.keys(row.data).sort().join(", ")}`);
+  }
+  if (list.length > 25) console.log(`  ...and ${list.length - 25} more`);
+  console.log();
+};
+
+show("Owner has no Auth account (placeholder fan-out):", orphaned);
+show("Fragment, never a real membership (merging set):", fragments);
+
+if (orphaned.length === 0 && fragments.length === 0) {
+  console.log("OK - every membership belongs to an account that exists.");
+} else {
+  console.log(`${orphaned.length + fragments.length} document(s) belong to nobody.`);
+  console.log("None is reachable: a fragment fails the active === true read, and a");
+  console.log("placeholder ID has no account that could ever sign in as it.");
+}

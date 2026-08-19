@@ -181,6 +181,10 @@ export async function POST(request: Request, context: RouteContext): Promise<Nex
     for (const member of memberSnapshot.docs) {
       const data = member.data() ?? {};
       if (!validPosition(data.position)) continue;
+      // Somebody added before they signed in has a roster ID, not an Auth UID.
+      // Writing them a membership invents an account; the person who claims
+      // the row gets a real one at that moment.
+      if (data.placeholder === true) continue;
       const joinedByCodeId = typeof data.joinedByCodeId === "string" ? data.joinedByCodeId : activeCode;
       fanoutWrites.push(writer.set(db.doc(`users/${member.id}/memberships/${groupId}`), {
         groupId,

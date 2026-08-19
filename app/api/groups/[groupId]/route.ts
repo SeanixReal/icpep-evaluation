@@ -45,6 +45,9 @@ export async function POST(request: Request, context: RouteContext): Promise<Nex
     const writer = db.bulkWriter();
     const fanoutWrites: Promise<unknown>[] = [];
     memberSnapshot.docs.forEach((member) => {
+      // A placeholder has no account to carry the new name to, and a merging
+      // set would create the membership rather than update one.
+      if (member.data()?.placeholder === true) return;
       fanoutWrites.push(writer.set(db.doc(`users/${member.id}/memberships/${groupId}`), {
         groupName: name,
         updatedAt: FieldValue.serverTimestamp(),
