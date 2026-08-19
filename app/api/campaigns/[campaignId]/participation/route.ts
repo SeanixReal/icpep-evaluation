@@ -83,13 +83,18 @@ export async function GET(request: Request, context: RouteContext): Promise<Next
       return {
         uid: snapshot.id,
         displayName: typeof data.displayName === "string" ? data.displayName : snapshot.id,
+        // So the chase list reads in the same order as the sheet.
+        order: data.order,
         placeholder: data.placeholder === true,
         claimed: typeof data.claimedByUid === "string" && data.claimedByUid.length > 0,
       };
     });
 
     const people: CampaignParticipant[] = sortRoster(rows).map((row) => ({
-      ...row,
+      uid: row.uid,
+      displayName: row.displayName,
+      placeholder: row.placeholder,
+      claimed: row.claimed,
       // A placeholder is a name waiting for its person. A ballot is keyed by
       // an Auth UID and this row has none, so it is not that they have not
       // answered yet -- they cannot, until somebody claims the row.

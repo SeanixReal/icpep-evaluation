@@ -147,12 +147,15 @@ export async function POST(request: Request, context: RouteContext): Promise<Nex
           .map((snapshot) => ({
             uid: snapshot.id,
             displayName: normaliseDisplayName(snapshot.data()?.displayName),
+            // What the leader arranged, frozen with everything else. Changing
+            // the roster order afterwards cannot reach this list.
+            order: snapshot.data()?.order,
             position: snapshot.data()?.position,
             // Somebody added before they signed in. They are scored like
             // anybody else; they simply have no account to score with.
             placeholder: snapshot.data()?.placeholder === true,
           }))
-          .filter((member): member is { uid: string; displayName: string; position: unknown; placeholder: boolean } =>
+          .filter((member): member is { uid: string; displayName: string; order: unknown; position: unknown; placeholder: boolean } =>
             typeof member.displayName === "string" && validPosition(member.position)));
         // Every active member in the authenticated group is part of the
         // frozen snapshot. The route does not impose a separate roster-size

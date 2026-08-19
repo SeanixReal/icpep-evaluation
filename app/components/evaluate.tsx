@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { csvFilename, downloadCsv, toCsv, type CsvValue } from "../../lib/csv";
 import { Icon } from "./icons";
 import { initials, prefersReducedMotion } from "./shell";
 import { useModalDialog } from "./use-modal-dialog";
@@ -169,6 +170,44 @@ export function rosterParticipationChip(
   return { label: "Not started", className: "chip", note: "They have not opened it." };
 }
 
+/**
+ * Everyone who has not answered, as a spreadsheet.
+ *
+ * Participation, never a score. This says who to remind and nothing about what
+ * anybody said, which is the same line the roster chips already draw.
+ *
+ * It separates the two reasons somebody is missing, because they are not the
+ * same fact and only one is a person's own doing: an account that has not
+ * opened it, and a name on the roster with no account behind it that could not
+ * answer if it wanted to. A list that mixed them would ask somebody to chase a
+ * placeholder.
+ */
+export function exportNonParticipants(
+  groupName: string,
+  eventTitle: string,
+  people: readonly CampaignParticipant[],
+): void {
+  const label: Record<CampaignParticipant["participation"], string> = {
+    submitted: "Submitted",
+    "in-progress": "Started, not sent",
+    "not-started": "Not started",
+    "joined-late": "Joined after it opened",
+    "cannot-vote": "Nobody linked to this name",
+  };
+  const outstanding = people.filter((person) => person.participation !== "submitted");
+  const rows: CsvValue[][] = [["Person", "Status", "Can they still answer?"]];
+  for (const person of outstanding) {
+    rows.push([
+      person.displayName,
+      label[person.participation],
+      person.participation === "cannot-vote" ? "No, nobody has claimed this name"
+        : person.participation === "joined-late" ? "No, this opened before they joined"
+        : "Yes",
+    ]);
+  }
+  downloadCsv(csvFilename(groupName, eventTitle, "not-answered"), toCsv(rows));
+}
+
 /** The one-line summary above a roster: how many are in, how many are left. */
 export function ParticipationSummary({ people }: { people: readonly CampaignParticipant[] }) {
   const voters = people.filter((person) =>
@@ -199,6 +238,9 @@ export function RosterPanel({
   onTransfer,
   onRemovePlaceholder,
   onAddPlaceholder,
+  onReorder,
+  groupName = "Group",
+  eventTitle = "",
 }: {
   members: readonly CommitteeMemberWithId[];
   frozen: boolean;
@@ -213,13 +255,39 @@ export function RosterPanel({
   onTransfer?: (uid: string, displayName: string) => void;
   onRemovePlaceholder?: (memberId: string, displayName: string) => void;
   onAddPlaceholder?: (displayName: string) => void;
+  /** Absent, or frozen, means the order is not the caller's to change. */
+  onReorder?: (memberIds: readonly string[]) => void;
+  /** Names the export file; only used when participation is given. */
+  groupName?: string;
+  eventTitle?: string;
 }) {
+  const [carrying, setCarrying] = useState<string | null>(null);
+  const [over, setOver] = useState<string | null>(null);
+  const canReorder = Boolean(onReorder) && manageable && !frozen && members.length > 1;
+  /** One row lifted out and put back where it was dropped, never a swap. */
+  const moveTo = (fromUid: string, toUid: string) => {
+    const ids = members.map((member) => member.uid);
+    const from = ids.indexOf(fromUid);
+    const to = ids.indexOf(toUid);
+    if (from < 0 || to < 0 || from === to) return ids;
+    ids.splice(to, 0, ids.splice(from, 1)[0]);
+    return ids;
+  };
+  const step = (index: number, delta: number) => {
+    const ids = members.map((member) => member.uid);
+    const target = index + delta;
+    if (target < 0 || target >= ids.length) return ids;
+    [ids[index], ids[target]] = [ids[target], ids[index]];
+    return ids;
+  };
   return (
     <div className="panel">
       <div className="panel-head">
         <div>
           <h2>{title ?? "Roster"}</h2>
-          {frozen ? <p>Locked for this event.</p> : null}
+          {frozen
+            ? <p>Locked for this event, including the order people are scored in.</p>
+            : canReorder ? <p>Drag a row to change the order people are scored in.</p> : null}
         </div>
         <span className="chip">{members.length} {members.length === 1 ? "person" : "people"}</span>
       </div>
@@ -235,10 +303,72 @@ export function RosterPanel({
         </div>
       ) : (
         <>
-        {participation?.length ? <ParticipationSummary people={participation} /> : null}
+        {participation?.length ? (
+          <div className="roster-foot">
+            <ParticipationSummary people={participation} />
+            {/* Participation, never a score. Who to remind, and nothing about
+                what anybody said. */}
+            {participation.some((person) => person.participation !== "submitted") ? (
+              <button
+                className="btn btn--sm"
+                type="button"
+                onClick={() => exportNonParticipants(groupName, eventTitle, participation)}
+              >
+                <Icon name="copy" size={14} />
+                Export who hasn&apos;t answered
+              </button>
+            ) : null}
+          </div>
+        ) : null}
         <div className="roster">
-          {members.map((member) => (
-            <div className="roster-row" key={member.uid}>
+          {members.map((member, index) => (
+            <div
+              className="roster-row"
+              key={member.uid}
+              draggable={canReorder && !busy}
+              data-dragging={carrying === member.uid ? "true" : undefined}
+              data-drop-target={over === member.uid && carrying !== member.uid ? "true" : undefined}
+              onDragStart={(event) => {
+                if (!canReorder) return;
+                setCarrying(member.uid);
+                event.dataTransfer.effectAllowed = "move";
+                event.dataTransfer.setData("text/plain", member.uid);
+              }}
+              onDragOver={(event) => {
+                if (!carrying) return;
+                event.preventDefault();
+                event.dataTransfer.dropEffect = "move";
+                setOver(member.uid);
+              }}
+              onDragLeave={() => setOver((current) => (current === member.uid ? null : current))}
+              onDrop={(event) => {
+                event.preventDefault();
+                const carried = carrying;
+                setCarrying(null);
+                setOver(null);
+                if (carried && carried !== member.uid) onReorder?.(moveTo(carried, member.uid));
+              }}
+              onDragEnd={() => { setCarrying(null); setOver(null); }}
+            >
+              {canReorder ? (
+                /* Dragging is the quick way and cannot be the only way: it does
+                   not fire on touch and means nothing to a screen reader, so
+                   the handle takes the arrow keys too. */
+                <span
+                  className="drag-handle"
+                  role="button"
+                  tabIndex={busy ? -1 : 0}
+                  aria-label={`Reorder ${member.displayName}. Position ${index + 1} of ${members.length}. Use the arrow keys.`}
+                  onKeyDown={(event) => {
+                    const delta = event.key === "ArrowUp" ? -1 : event.key === "ArrowDown" ? 1 : 0;
+                    if (delta === 0 || busy) return;
+                    event.preventDefault();
+                    onReorder?.(step(index, delta));
+                  }}
+                >
+                  <Icon name="dots" size={16} />
+                </span>
+              ) : null}
               <span className="avatar" aria-hidden="true">{initials(member.displayName)}</span>
               <strong>{member.displayName}</strong>
               {/* Leadership and position are different things: `position` is
@@ -852,7 +982,7 @@ export function LeaderPanel({
             <span>Evaluation event</span>
             <p className="notice notice--info" role="status">
               This group hasn&apos;t been verified yet, so it can&apos;t run a chapter event.
-              Ask an administrator to verify it. Everything else works meanwhile — share the code,
+              Ask an administrator to verify it. Everything else works meanwhile: share the code,
               build the roster, add people who haven&apos;t signed in.
             </p>
           </div>

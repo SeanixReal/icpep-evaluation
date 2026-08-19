@@ -138,8 +138,23 @@ export function validPosition(value: unknown): value is CommitteeMemberRecord["p
   return typeof value === "string" && VALID_POSITIONS.has(value as CommitteeMemberRecord["position"]);
 }
 
-export function sortRoster<T extends { displayName: string; uid: string }>(items: readonly T[]): T[] {
+/**
+ * The order a group's people are read in.
+ *
+ * A leader may arrange their roster, and where they have, that arrangement is
+ * the order. Anybody without one sorts after by name, so a roster that has
+ * never been touched reads alphabetically exactly as it always did, and one
+ * that has been partly arranged puts the arranged people first rather than
+ * scattering them.
+ */
+export function sortRoster<T extends { displayName: string; uid: string; order?: unknown }>(
+  items: readonly T[],
+): T[] {
+  const rank = (item: T) =>
+    Number.isFinite(item.order) ? Number(item.order) : Number.MAX_SAFE_INTEGER;
   return [...items].sort((left, right) => {
+    const byOrder = rank(left) - rank(right);
+    if (byOrder !== 0) return byOrder;
     const byName = left.displayName.localeCompare(right.displayName, undefined, { sensitivity: "base" });
     return byName || left.uid.localeCompare(right.uid);
   });

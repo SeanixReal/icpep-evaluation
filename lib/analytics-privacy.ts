@@ -53,20 +53,46 @@ const REPLAY_LEGIBLE = [
  * for a group, not because it is personal.
  */
 const REPLAY_MASKED = [
-  ".user-cell",
-  ".roster-row strong",
-  ".avatar",
-  ".person",
-  "th[scope=\"row\"]",
+  // Contact details. A name says who is stuck; an address is how you reach
+  // them, which a recording never needs to carry.
+  ".user-cell span",
+  // What anybody scored, and the strip of people they scored it against.
   ".num",
   ".score-choice",
   ".score-table",
+  ".person",
+  // An invite code is a bearer token for a group, not a piece of chrome.
   "code",
   ".code",
+  // Anything typed, always.
   "input",
   "textarea",
   "select",
   "option",
+].join(",");
+
+/**
+ * Names are legible; what they scored is not.
+ *
+ * Masking them made replay useless for the thing it was turned on for -- a
+ * recording of somebody stuck told you somebody was stuck. The promise this
+ * product makes is that an evaluation is unattributable, and that promise is
+ * about ballots: scores, the score sheet, and every input stay masked, so
+ * nothing here narrows what any named person said about anybody.
+ *
+ * Addresses stay masked too. A name is enough to find somebody in the
+ * directory and help them; their email is how you contact them, which a
+ * recording has no reason to hold.
+ */
+const REPLAY_NAMES = [
+  ".user-cell strong",
+  ".roster-row strong",
+  ".rail-item-label",
+  ".rail-user strong",
+  "th[scope=\"row\"]",
+  ".dialog-head h2",
+  ".avatar",
+  ".rail-tile",
 ].join(",");
 
 /**
@@ -77,6 +103,7 @@ export function maskReplayText(text: string, element?: HTMLElement): string {
   if (!element?.closest) return text.replace(/\S/g, "*");
   try {
     if (element.closest(REPLAY_MASKED)) return text.replace(/\S/g, "*");
+    if (element.closest(REPLAY_NAMES)) return text;
     if (element.closest(REPLAY_LEGIBLE)) return text;
   } catch {
     // A selector engine that refuses is a reason to mask, never to reveal.

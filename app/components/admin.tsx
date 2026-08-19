@@ -244,7 +244,7 @@ function OfficerLinkDialog({
             {/* The rule that makes a correct link look like it did nothing. */}
             <p className="notice notice--info">
               A link decides whether this officer and their group-member row merge into one person on
-              the sheet. It applies at the next roster freeze — evaluations already open keep the
+              the sheet. It applies at the next roster freeze. Evaluations already open keep the
               roster they opened with, and Run it again is how a frozen one is corrected.
             </p>
           </div>
@@ -778,7 +778,7 @@ function RunResultsDialog({
         <div className="dialog-head">
           <div>
             <h2 id="run-results-title">{run.groupName} · run {run.runVersion}</h2>
-            <p>{run.title} — replaced, and kept exactly as it was.</p>
+            <p>{run.title}. Replaced, and kept exactly as it was.</p>
           </div>
           <span className="chip chip--warn">Superseded</span>
         </div>
@@ -885,7 +885,7 @@ function RedoRequestsPanel({
           <div className="roster-row" key={item.id}>
             <span className="user-cell">
               <strong>{item.groupName} · {item.eventTitle}</strong>
-              <span>{item.requestedByName} — “{item.reason}”</span>
+              <span>{item.requestedByName}: “{item.reason}”</span>
             </span>
             <span className="user-actions">
               <button
@@ -1581,7 +1581,7 @@ function ArchiveView({
         <div className="panel-head">
           <div>
             <h2>Replaced runs</h2>
-            <p>Events a group ran again. Each of these keeps every answer it was given — nothing was deleted to make room for the run that replaced it.</p>
+            <p>Events a group ran again. Each of these keeps every answer it was given. Nothing was deleted to make room for the run that replaced it.</p>
           </div>
           <span className="chip">{superseded.length}</span>
         </div>
@@ -1882,6 +1882,9 @@ export function AdminConsole({
   const [linkingUser, setLinkingUser] = useState<AdminUserRecord | null>(null);
   const [managingUser, setManagingUser] = useState<AdminUserRecord | null>(null);
   const [linkingOfficer, setLinkingOfficer] = useState<GlobalTargetWithId | null>(null);
+  /** The officer currently being dragged, and the row it is hovering over. */
+  const [draggingOfficer, setDraggingOfficer] = useState<string | null>(null);
+  const [dropTarget, setDropTarget] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
   const [cohortPage, setCohortPage] = useState(0);
 
@@ -1925,6 +1928,20 @@ export function AdminConsole({
   const managingJoinsOpen = Boolean(managingCode && isJoinCodeUsable(managingCode));
   const activeGlobals = globalTargets.filter((person) => person.active).length;
 
+  /**
+   * The whole list with one person lifted out and put back at another's
+   * position. A drop is not a swap: dragging the eighth officer to the top
+   * should leave the other seven in order behind them, which swapping does not.
+   */
+  const moveOfficerTo = (fromId: string, toId: string) => {
+    const ids = globalTargets.map((person) => person.id);
+    const from = ids.indexOf(fromId);
+    const to = ids.indexOf(toId);
+    if (from < 0 || to < 0 || from === to) return ids;
+    ids.splice(to, 0, ids.splice(from, 1)[0]);
+    return ids;
+  };
+
   /** The whole list with one person shifted, which is what the route takes. */
   const moveGlobalTarget = (index: number, delta: number) => {
     const ids = globalTargets.map((person) => person.id);
@@ -1966,10 +1983,14 @@ export function AdminConsole({
    */
   const exportEventResults = () => {
     if (!eventResults) return;
-    const labels = [...new Set(eventResults.people.flatMap((person) =>
+    // Every label anybody was scored on, officers and group members alike.
+    // Taking them from the officers only meant a member's breakdown had no
+    // column to sit in, so the sheet showed their overall average and stopped
+    // -- the one number a spreadsheet is least useful for.
+    const labels = [...new Set(eventResults.everyone.flatMap((person) =>
       person.criteria.map((criterion) => criterion.label)))];
-    const criteriaByPerson = new Map(eventResults.people.map((person) =>
-      [person.globalTargetId, new Map(person.criteria.map((criterion) => [criterion.label, criterion]))]));
+    const criteriaByPerson = new Map(eventResults.everyone.map((person) =>
+      [person.id, new Map(person.criteria.map((criterion) => [criterion.label, criterion]))]));
     const rows: CsvValue[][] = [["Person", "Title", "Group", "Responses", "Overall average", ...labels]];
     for (const person of eventResults.everyone) {
       const byLabel = criteriaByPerson.get(person.id);
@@ -2482,7 +2503,10 @@ export function AdminConsole({
         <div className="panel-head">
           <div>
             <h2>Club-wide people</h2>
-            <p>Added to every group&apos;s roster when it opens.</p>
+            <p>
+              Added to every group&apos;s roster when it opens, in this order. Drag a row to move it,
+              or use the arrows. Evaluations already open keep the order they were opened with.
+            </p>
           </div>
           <span className="chip">{activeGlobals} active</span>
         </div>
@@ -2498,7 +2522,33 @@ export function AdminConsole({
             </thead>
             <tbody>
               {globalTargets.map((person, index) => (
-                <tr key={person.id}>
+                <tr
+                  key={person.id}
+                  draggable={!busy}
+                  data-dragging={draggingOfficer === person.id ? "true" : undefined}
+                  data-drop-target={dropTarget === person.id && draggingOfficer !== person.id ? "true" : undefined}
+                  onDragStart={(event) => {
+                    setDraggingOfficer(person.id);
+                    event.dataTransfer.effectAllowed = "move";
+                    // Firefox will not start a drag without payload.
+                    event.dataTransfer.setData("text/plain", person.id);
+                  }}
+                  onDragOver={(event) => {
+                    if (!draggingOfficer) return;
+                    event.preventDefault();
+                    event.dataTransfer.dropEffect = "move";
+                    setDropTarget(person.id);
+                  }}
+                  onDragLeave={() => setDropTarget((current) => (current === person.id ? null : current))}
+                  onDrop={(event) => {
+                    event.preventDefault();
+                    const carried = draggingOfficer;
+                    setDraggingOfficer(null);
+                    setDropTarget(null);
+                    if (carried && carried !== person.id) onReorderGlobalTargets(moveOfficerTo(carried, person.id));
+                  }}
+                  onDragEnd={() => { setDraggingOfficer(null); setDropTarget(null); }}
+                >
                   <th scope="row">{person.displayName}</th>
                   <td>{person.title ?? positionLabel(person.position)}</td>
                   <td>
@@ -2531,10 +2581,28 @@ export function AdminConsole({
                   </td>
                   <td className="num">
                     <span className="user-actions">
-                      {/* Buttons rather than dragging: this list is read and
-                          reordered on a phone as often as a desktop, and a
-                          drag has no keyboard or screen-reader equivalent
-                          without building one. */}
+                      {/* Dragging is the fast way and cannot be the only way.
+                          It does not fire on touch and has no meaning to a
+                          screen reader, so the same handle takes the arrow
+                          keys, and the two step buttons stay for a thumb.
+                          Ordering an eight-person list by pressing a button
+                          fourteen times was the complaint; taking the other
+                          two routes away would be the next one. */}
+                      <span
+                        className="drag-handle"
+                        role="button"
+                        tabIndex={busy ? -1 : 0}
+                        aria-label={`Reorder ${person.displayName}. Position ${index + 1} of ${globalTargets.length}. Use the arrow keys.`}
+                        onKeyDown={(event) => {
+                          if (busy) return;
+                          const delta = event.key === "ArrowUp" ? -1 : event.key === "ArrowDown" ? 1 : 0;
+                          if (delta === 0) return;
+                          event.preventDefault();
+                          onReorderGlobalTargets(moveGlobalTarget(index, delta));
+                        }}
+                      >
+                        <Icon name="dots" size={16} />
+                      </span>
                       <button
                         className="btn btn--sm"
                         type="button"
@@ -2594,7 +2662,7 @@ export function AdminConsole({
             </button>
           </form>
           <p className="field" style={{ marginTop: 10 }}>
-            <small>The title is free-form. An email may be given before that person has ever signed in — it is held as pending and links itself when they arrive. Changes apply to the next event opening.</small>
+            <small>The title is free-form. An email may be given before that person has ever signed in; it is held as pending and links itself when they arrive. Changes apply to the next event opening.</small>
           </p>
         </div>
       </div>
