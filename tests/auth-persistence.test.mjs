@@ -9,10 +9,17 @@ test("Google popup auth avoids IndexedDB persistence", async () => {
   const initializer = source.match(
     /function getBrowserAuth\(app: FirebaseApp\): Auth \{[\s\S]*?\n\}\n\nexport function getFirebaseServices/,
   )?.[0] ?? "";
+  const services = source.match(
+    /export function getFirebaseServices\(\): FirebaseServices \{[\s\S]*?\n\}\n\nexport function resetFirebaseServicesForTests/,
+  )?.[0] ?? "";
 
   assert.ok(initializer, "browser auth should be initialized explicitly");
   assert.match(initializer, /initializeAuth\(app,/);
   assert.match(initializer, /persistence:\s*\[browserLocalPersistence, browserSessionPersistence\]/);
   assert.match(initializer, /popupRedirectResolver:\s*browserPopupRedirectResolver/);
   assert.doesNotMatch(initializer, /indexedDBLocalPersistence/);
+
+  assert.ok(services, "Firebase services should keep using the explicit browser auth initializer");
+  assert.match(services, /const auth = getBrowserAuth\(app\);/);
+  assert.doesNotMatch(services, /const auth = getAuth\(app\);/);
 });
