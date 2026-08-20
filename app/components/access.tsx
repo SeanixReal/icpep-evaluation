@@ -167,11 +167,48 @@ export function NameYourselfView({
   onSignOut: () => void;
 }) {
   const [fullName, setFullName] = useState("");
+  const [saveAttempted, setSaveAttempted] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     inputRef.current?.focus();
   }, []);
+
+  // An error that exists before this form has ever been submitted came from
+  // loading the signed-in account. "Could not read the profile" is not the
+  // same as "this account has no profile": never invite a write based on a
+  // failed read. Once the person has actually tried to save a name, errors
+  // belong to that attempt and the editable form stays in place.
+  if (error && !saveAttempted) {
+    return (
+      <main className="access" id="main-content">
+        <div className="access-card">
+          <div className="access-brand">
+            <Image src="/brand/icpeplogo.jpg" alt="" width={36} height={36} priority />
+            <span>
+              <strong>ICpEP</strong>
+              <span>Member evaluation</span>
+            </span>
+          </div>
+          <h1>Couldn&apos;t load your account</h1>
+          <p className="notice notice--error" role="alert">
+            Your account data didn&apos;t load. Check your internet connection, then reload this page.
+          </p>
+          <button
+            className="btn btn--primary btn--block"
+            type="button"
+            onClick={() => window.location.reload()}
+          >
+            Reload page
+          </button>
+          <div className="access-foot">
+            <span>{email}</span>
+            <button className="link-quiet" type="button" onClick={onSignOut}>Sign out</button>
+          </div>
+        </div>
+      </main>
+    );
+  }
 
   return (
     <main className="access" id="main-content">
@@ -191,6 +228,7 @@ export function NameYourselfView({
           style={{ display: "grid", gap: 14, marginTop: 22 }}
           onSubmit={(event) => {
             event.preventDefault();
+            setSaveAttempted(true);
             onSave(fullName);
           }}
         >
