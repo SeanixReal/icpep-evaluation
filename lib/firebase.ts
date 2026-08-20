@@ -1,9 +1,11 @@
 import {
   GoogleAuthProvider,
   browserLocalPersistence,
+  browserPopupRedirectResolver,
   browserSessionPersistence,
   connectAuthEmulator,
   getAuth,
+  initializeAuth,
   onAuthStateChanged,
   setPersistence,
   signInWithPopup,
@@ -186,11 +188,30 @@ function shouldUseEmulators(): boolean {
   return cleanEnv(process.env.NEXT_PUBLIC_FIREBASE_USE_EMULATORS).toLowerCase() === "true";
 }
 
+function getBrowserAuth(app: FirebaseApp): Auth {
+  try {
+    return initializeAuth(app, {
+      // Firebase 12.17.x has an IndexedDB popup-sign-in regression where
+      // visibilitychange closes the auth DB while the Google popup has focus.
+      // Keep persistence in web storage until firebase/firebase-js-sdk#10264
+      // is fixed upstream.
+      persistence: [browserLocalPersistence, browserSessionPersistence],
+      popupRedirectResolver: browserPopupRedirectResolver,
+    });
+  } catch (error) {
+    // Next.js HMR can keep the Firebase app while re-evaluating this module.
+    // In that case reuse the instance we already initialized above.
+    const code = typeof error === "object" && error !== null && "code" in error ? String(error.code) : "";
+    if (code === "auth/already-initialized") return getAuth(app);
+    throw error;
+  }
+}
+
 export function getFirebaseServices(): FirebaseServices {
   if (services) return services;
   const config = getFirebaseConfig();
   const app = getApps().length > 0 ? getApp() : initializeApp(config);
-  const auth = getAuth(app);
+  const auth = getBrowserAuth(app);
   const db = getFirestore(app);
 
   if (shouldUseEmulators() && !emulatorConnections) {
