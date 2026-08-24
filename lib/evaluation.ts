@@ -3,6 +3,7 @@ import type {
   BallotWithCommittee,
   CampaignBallot,
   CampaignMetrics,
+  CampaignRecord,
   CampaignStatus,
   CampaignTarget,
   CampaignWindow,
@@ -33,6 +34,20 @@ export interface RegistrationValidationResult {
 export interface ValidationResult {
   ok: boolean;
   errors: string[];
+}
+
+/**
+ * Whether an account belongs to the voter roster this run froze.
+ *
+ * Campaigns opened before `frozenVoterIds` existed carry no list and keep the
+ * behaviour they opened under. An empty list is different: it deliberately
+ * allows nobody to answer.
+ */
+export function canVoterAnswerCampaign(
+  campaign: Pick<CampaignRecord, "frozenVoterIds">,
+  uid: string,
+): boolean {
+  return !Array.isArray(campaign.frozenVoterIds) || campaign.frozenVoterIds.includes(uid);
 }
 
 export interface BallotValidationResult extends ValidationResult {
@@ -492,21 +507,17 @@ export interface AggregateOptions {
   includeCommitteeBreakdown?: boolean;
 }
 
+/** The smallest cohort whose averages may be disclosed without attribution. */
+export const MIN_RESULT_RESPONDENTS = 3;
+
 export function aggregateCampaignResults(
   targets: readonly CampaignTarget[],
   criteria: readonly RubricCriterion[],
   ballots: readonly BallotWithCommittee[],
   options: AggregateOptions = {},
 ): CampaignMetrics {
-  // One, not five. Withholding an average until five people had answered hid
-  // almost everything in a chapter this size, which is the opposite of what
-  // results are for. Suppression is still available by configuring
-  // minRespondents upward; it is simply not imposed. The trade is stated
-  // where members see it: at one respondent the average is that person's
-  // score, so a small group's results are effectively attributable.
-  const threshold = Number.isInteger(options.minRespondents) && (options.minRespondents as number) >= 1
-    ? (options.minRespondents as number)
-    : 1;
+  const configured = Number.isInteger(options.minRespondents) ? Number(options.minRespondents) : 0;
+  const threshold = Math.max(MIN_RESULT_RESPONDENTS, configured);
   const activeTargets = targets.filter((target) => target.active).sort((a, b) => a.order - b.order);
   const activeCriteria = criteria.filter((criterion) => criterion.active).sort((a, b) => a.order - b.order);
   const aggregates: CriterionAggregate[] = [];
@@ -577,7 +588,7 @@ export function withCampaignPopulation(
 export const aggregateEvaluationResults = (
   questions: readonly EvaluationQuestion[],
   submissions: readonly Pick<CampaignBallot, "answers">[],
-  minRespondents = 1,
+  minRespondents = MIN_RESULT_RESPONDENTS,
 ): CampaignMetrics => {
   const targets: CampaignTarget[] = [{ id: "target", displayName: "Target", role: "execom", order: 0, active: true }];
   const criteria: RubricCriterion[] = questions.map((question) => ({

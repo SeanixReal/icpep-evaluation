@@ -67,6 +67,8 @@ export function DemoWorkbench() {
   const [codeCopied, setCodeCopied] = useState(false);
   const [isPublic, setIsPublic] = useState(false);
   const [dialog, setDialog] = useState<"" | "claim" | "roster">("");
+  const [demoGlobalTargets, setDemoGlobalTargets] = useState(sampleGlobalTargets);
+  const [demoMembers, setDemoMembers] = useState([...sampleMembers]);
 
   const campaign = { ...sampleCampaign, status, manualOverride: status === "open" ? null : status };
   const campaignState = effectiveCampaignStatus(campaign);
@@ -93,6 +95,14 @@ export function DemoWorkbench() {
     setHistory((current) => current.map((entry) => entry.current
       ? { ...entry, participation: "submitted" as const, submittedAt: new Date().toISOString() }
       : entry));
+  };
+
+  const reorderDemoMembers = async (ids: readonly string[]) => {
+    const byId = new Map(demoMembers.map((member) => [member.uid, member]));
+    setDemoMembers(ids.flatMap((id) => {
+      const member = byId.get(id);
+      return member ? [member] : [];
+    }));
   };
 
   return (
@@ -145,7 +155,7 @@ export function DemoWorkbench() {
               participation={sampleParticipation}
               criteria={sampleCriteria}
               results={sampleResults}
-              globalTargets={sampleGlobalTargets}
+              globalTargets={demoGlobalTargets}
               events={sampleEvents}
               eventResults={sampleEventResults}
               users={sampleUsers}
@@ -161,7 +171,13 @@ export function DemoWorkbench() {
               onAddGlobalTarget={() => undefined}
               onToggleGlobalTarget={() => undefined}
               onRemoveGlobalTarget={() => undefined}
-              onReorderGlobalTargets={() => undefined}
+              onReorderGlobalTargets={async (ids) => setDemoGlobalTargets((current) => {
+                const byId = new Map(current.map((person) => [person.id, person]));
+                return ids.flatMap((id, order) => {
+                  const person = byId.get(id);
+                  return person ? [{ ...person, order }] : [];
+                });
+              })}
               onCreateEvent={() => undefined}
               onRenameEvent={() => undefined}
               onSetEventDeadline={() => undefined}
@@ -250,13 +266,15 @@ export function DemoWorkbench() {
                 <>
                   <DonePanel />
                   <RosterPanel
-                    members={sampleMembers}
+                    members={demoMembers}
                     frozen
+                    orderLocked={campaignState === "open" || campaignState === "paused"}
                     ownerUid={SAMPLE_UID}
                     manageable
                     busy={false}
                     onRemove={() => undefined}
                     onTransfer={() => undefined}
+                    onReorder={reorderDemoMembers}
                   />
                 </>
               ) : groupView === "score" && target && campaignState === "open" ? (
@@ -289,13 +307,15 @@ export function DemoWorkbench() {
                       : "Scoring hasn't started yet."}
                   </p>
                   <RosterPanel
-                    members={sampleMembers}
+                    members={demoMembers}
                     frozen={Boolean(campaign.rosterFrozenAt)}
+                    orderLocked={campaignState === "open" || campaignState === "paused"}
                     ownerUid={SAMPLE_UID}
                     manageable
                     busy={false}
                     onRemove={() => undefined}
                     onTransfer={() => undefined}
+                    onReorder={reorderDemoMembers}
                   />
                 </>
               )}

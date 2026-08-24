@@ -33,6 +33,7 @@ import {
 import {
   activeCampaignTargets,
   activeRubricCriteria,
+  canVoterAnswerCampaign,
   deterministicBallotId,
   NO_DEFAULT_SCORE_POLICY,
   expectedScoreKeysForRubric,
@@ -572,6 +573,9 @@ export async function saveCampaignDraft(input: DraftInput): Promise<void> {
   const campaignSnapshot = await getDoc(doc(db, firebasePaths.campaigns, input.campaignId));
   if (!campaignSnapshot.exists()) throw new Error("Campaign not found.");
   const campaign = campaignSnapshot.data() as CampaignRecord;
+  if (!canVoterAnswerCampaign(campaign, user.uid)) {
+    throw new Error("This evaluation opened before you joined, so you cannot answer this run. You will be included in the next one.");
+  }
   const expectedScoreKeys = expectedScoreKeysForRubric(
     input.targets as CampaignTarget[],
     input.criteria as RubricCriterion[],

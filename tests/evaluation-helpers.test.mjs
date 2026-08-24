@@ -5,6 +5,7 @@ import {
   DEFAULT_SCORE,
   aggregateCampaignResults,
   aggregateScores,
+  canVoterAnswerCampaign,
   createDefaultBallotAnswers,
   effectiveCampaignStatus,
   expectedScoreKeysForRubric,
@@ -20,6 +21,13 @@ const targets = [
   { id: "president-1", displayName: "President", role: "president", order: 0, active: true },
   { id: "execom-1", displayName: "ExeCom Member", role: "execom", order: 1, active: true },
 ];
+
+test("only voters captured by a modern roster freeze may answer", () => {
+  assert.equal(canVoterAnswerCampaign({}, "late-user"), true, "legacy runs keep their original eligibility");
+  assert.equal(canVoterAnswerCampaign({ frozenVoterIds: ["frozen-user"] }, "frozen-user"), true);
+  assert.equal(canVoterAnswerCampaign({ frozenVoterIds: ["frozen-user"] }, "late-user"), false);
+  assert.equal(canVoterAnswerCampaign({ frozenVoterIds: [] }, "any-user"), false);
+});
 
 test("the pinned rubric is the five criteria a group is actually scored on", () => {
   assert.equal(DEFAULT_RUBRIC_CRITERIA.length, 5);
@@ -167,15 +175,14 @@ test("score aggregates exclude missing/N/A values and suppress below k", () => {
   assert.equal(suppressed.submittedCount, null);
   assert.equal(suppressed.committeeAggregates[0].suppressed, true);
 
-  // Nothing is clamped upward any more. Withholding an average until five
-  // people had answered hid almost everything in a chapter this size, so a
-  // threshold is honoured when it is configured and one is the floor.
+  // A configured threshold above the privacy floor is honoured, while the
+  // floor itself prevents one or two ballots becoming identifiable averages.
   const open = aggregateCampaignResults(targets, DEFAULT_RUBRIC_CRITERIA, ballots.slice(0, 4), { minRespondents: 1 });
   assert.equal(open.aggregates[0].suppressed, false);
   assert.equal(open.aggregates[0].n, 4);
   const single = aggregateCampaignResults(targets, DEFAULT_RUBRIC_CRITERIA, ballots.slice(0, 1), {});
-  assert.equal(single.aggregates[0].suppressed, false);
-  assert.equal(single.aggregates[0].n, 1);
+  assert.equal(single.aggregates[0].suppressed, true);
+  assert.equal(single.aggregates[0].n, null);
 });
 
 test("csv export quotes what needs quoting and defuses formulas", async () => {

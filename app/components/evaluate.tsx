@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { csvFilename, downloadCsv, toCsv, type CsvValue } from "../../lib/csv";
 import { Icon } from "./icons";
 import { initials, prefersReducedMotion } from "./shell";
 import { useModalDialog } from "./use-modal-dialog";
+import { rowAtPoint, useEdgeAutoScroll } from "./use-edge-autoscroll";
 import type {
   BallotAnswers,
   CampaignStatus,
@@ -182,32 +182,6 @@ export function rosterParticipationChip(
  * answer if it wanted to. A list that mixed them would ask somebody to chase a
  * placeholder.
  */
-export function exportNonParticipants(
-  groupName: string,
-  eventTitle: string,
-  people: readonly CampaignParticipant[],
-): void {
-  const label: Record<CampaignParticipant["participation"], string> = {
-    submitted: "Submitted",
-    "in-progress": "Started, not sent",
-    "not-started": "Not started",
-    "joined-late": "Joined after it opened",
-    "cannot-vote": "Nobody linked to this name",
-  };
-  const outstanding = people.filter((person) => person.participation !== "submitted");
-  const rows: CsvValue[][] = [["Person", "Status", "Can they still answer?"]];
-  for (const person of outstanding) {
-    rows.push([
-      person.displayName,
-      label[person.participation],
-      person.participation === "cannot-vote" ? "No, nobody has claimed this name"
-        : person.participation === "joined-late" ? "No, this opened before they joined"
-        : "Yes",
-    ]);
-  }
-  downloadCsv(csvFilename(groupName, eventTitle, "not-answered"), toCsv(rows));
-}
-
 /** The one-line summary above a roster: how many are in, how many are left. */
 export function ParticipationSummary({ people }: { people: readonly CampaignParticipant[] }) {
   const voters = people.filter((person) =>
@@ -229,6 +203,7 @@ export function ParticipationSummary({ people }: { people: readonly CampaignPart
 export function RosterPanel({
   members,
   frozen,
+  orderLocked = frozen,
   title,
   ownerUid,
   participation,
@@ -239,11 +214,12 @@ export function RosterPanel({
   onRemovePlaceholder,
   onAddPlaceholder,
   onReorder,
-  groupName = "Group",
-  eventTitle = "",
 }: {
   members: readonly CommitteeMemberWithId[];
   frozen: boolean;
+  /** Open and paused runs keep their current order; a closed run may arrange
+   *  the live roster for the next event without rewriting frozen targets. */
+  orderLocked?: boolean;
   title?: string;
   ownerUid?: string | null;
   /** Who has answered. Given to a leader and an administrator, nobody else. */
@@ -256,17 +232,38 @@ export function RosterPanel({
   onRemovePlaceholder?: (memberId: string, displayName: string) => void;
   onAddPlaceholder?: (displayName: string) => void;
   /** Absent, or frozen, means the order is not the caller's to change. */
-  onReorder?: (memberIds: readonly string[]) => void;
-  /** Names the export file; only used when participation is given. */
-  groupName?: string;
-  eventTitle?: string;
+  onReorder?: (memberIds: readonly string[]) => Promise<void>;
 }) {
   const [carrying, setCarrying] = useState<string | null>(null);
   const [over, setOver] = useState<string | null>(null);
-  const canReorder = Boolean(onReorder) && manageable && !frozen && members.length > 1;
+  const carryingRef = useRef<string | null>(null);
+  const overRef = useRef<string | null>(null);
+  const [optimisticOrder, setOptimisticOrder] = useState<readonly string[] | null>(null);
+  const canReorder = Boolean(onReorder) && manageable && !orderLocked && members.length > 1;
+  const membersById = new Map(members.map((member) => [member.uid, member]));
+  const optimisticIds = new Set(optimisticOrder ?? []);
+  const orderedMembers = optimisticOrder
+    ? [
+      ...optimisticOrder.flatMap((id) => {
+        const member = membersById.get(id);
+        return member ? [member] : [];
+      }),
+      ...members.filter((member) => !optimisticIds.has(member.uid)),
+    ]
+    : members;
+
+  // The row moves as soon as it is dropped. The parent reloads the server's
+  // authoritative order before this promise settles; on failure, clearing the
+  // optimistic list puts the unchanged roster back on screen.
+  const commitOrder = (ids: readonly string[]) => {
+    if (!onReorder) return;
+    setOptimisticOrder([...ids]);
+    void onReorder(ids).finally(() => setOptimisticOrder(null));
+  };
+
   /** One row lifted out and put back where it was dropped, never a swap. */
   const moveTo = (fromUid: string, toUid: string) => {
-    const ids = members.map((member) => member.uid);
+    const ids = orderedMembers.map((member) => member.uid);
     const from = ids.indexOf(fromUid);
     const to = ids.indexOf(toUid);
     if (from < 0 || to < 0 || from === to) return ids;
@@ -274,20 +271,46 @@ export function RosterPanel({
     return ids;
   };
   const step = (index: number, delta: number) => {
-    const ids = members.map((member) => member.uid);
+    const ids = orderedMembers.map((member) => member.uid);
     const target = index + delta;
     if (target < 0 || target >= ids.length) return ids;
     [ids[index], ids[target]] = [ids[target], ids[index]];
     return ids;
+  };
+
+  /** Pointer Events cover mouse, pen and touch; native drag events do not. */
+  const pointAtMember = (clientX: number, clientY: number) => {
+    const carried = carryingRef.current;
+    if (!carried) return;
+    const next = rowAtPoint(clientX, clientY, ".roster-row[data-member-id]")?.dataset.memberId ?? null;
+    if (!next || next === carried || next === overRef.current) return;
+    overRef.current = next;
+    setOver(next);
+  };
+
+  /* A roster is longer than a screen, so a drag has to be able to travel. */
+  const rosterScroll = useEdgeAutoScroll(pointAtMember);
+
+  const finishMemberDrag = () => {
+    rosterScroll.stop();
+    const carried = carryingRef.current;
+    const target = overRef.current;
+    carryingRef.current = null;
+    overRef.current = null;
+    setCarrying(null);
+    setOver(null);
+    if (carried && target && carried !== target) commitOrder(moveTo(carried, target));
   };
   return (
     <div className="panel">
       <div className="panel-head">
         <div>
           <h2>{title ?? "Roster"}</h2>
-          {frozen
+          {frozen && orderLocked
             ? <p>Locked for this event, including the order people are scored in.</p>
-            : canReorder ? <p>Drag a row to change the order people are scored in.</p> : null}
+            : frozen && canReorder
+              ? <p>This event stays locked. Reorder the live roster for the next event.</p>
+              : canReorder ? <p>Drag a row to change the order people are scored in.</p> : null}
         </div>
         <span className="chip">{members.length} {members.length === 1 ? "person" : "people"}</span>
       </div>
@@ -306,67 +329,51 @@ export function RosterPanel({
         {participation?.length ? (
           <div className="roster-foot">
             <ParticipationSummary people={participation} />
-            {/* Participation, never a score. Who to remind, and nothing about
-                what anybody said. */}
-            {participation.some((person) => person.participation !== "submitted") ? (
-              <button
-                className="btn btn--sm"
-                type="button"
-                onClick={() => exportNonParticipants(groupName, eventTitle, participation)}
-              >
-                <Icon name="copy" size={14} />
-                Export who hasn&apos;t answered
-              </button>
-            ) : null}
           </div>
         ) : null}
         <div className="roster">
-          {members.map((member, index) => (
+          {orderedMembers.map((member, index) => (
             <div
               className="roster-row"
               key={member.uid}
-              draggable={canReorder && !busy}
+              data-member-id={member.uid}
               data-dragging={carrying === member.uid ? "true" : undefined}
               data-drop-target={over === member.uid && carrying !== member.uid ? "true" : undefined}
-              onDragStart={(event) => {
-                if (!canReorder) return;
-                setCarrying(member.uid);
-                event.dataTransfer.effectAllowed = "move";
-                event.dataTransfer.setData("text/plain", member.uid);
-              }}
-              onDragOver={(event) => {
-                if (!carrying) return;
-                event.preventDefault();
-                event.dataTransfer.dropEffect = "move";
-                setOver(member.uid);
-              }}
-              onDragLeave={() => setOver((current) => (current === member.uid ? null : current))}
-              onDrop={(event) => {
-                event.preventDefault();
-                const carried = carrying;
-                setCarrying(null);
-                setOver(null);
-                if (carried && carried !== member.uid) onReorder?.(moveTo(carried, member.uid));
-              }}
-              onDragEnd={() => { setCarrying(null); setOver(null); }}
             >
               {canReorder ? (
-                /* Dragging is the quick way and cannot be the only way: it does
-                   not fire on touch and means nothing to a screen reader, so
-                   the handle takes the arrow keys too. */
+                /* Dragging is the quick way and cannot be the only way, so the
+                   same handle takes the arrow keys for keyboard users. */
                 <span
                   className="drag-handle"
                   role="button"
                   tabIndex={busy ? -1 : 0}
-                  aria-label={`Reorder ${member.displayName}. Position ${index + 1} of ${members.length}. Use the arrow keys.`}
+                  aria-label={`Drag to reorder ${member.displayName}. Position ${index + 1} of ${orderedMembers.length}. Use the arrow keys.`}
+                  onPointerDown={(event) => {
+                    if (busy || (event.pointerType === "mouse" && event.button !== 0)) return;
+                    event.preventDefault();
+                    carryingRef.current = member.uid;
+                    overRef.current = member.uid;
+                    setCarrying(member.uid);
+                    setOver(member.uid);
+                    rosterScroll.begin(event.currentTarget, event.currentTarget.closest(".roster"));
+                    event.currentTarget.setPointerCapture(event.pointerId);
+                  }}
+                  onPointerMove={(event) => rosterScroll.update(event.clientX, event.clientY)}
+                  onPointerUp={(event) => {
+                    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+                      event.currentTarget.releasePointerCapture(event.pointerId);
+                    }
+                    finishMemberDrag();
+                  }}
+                  onPointerCancel={finishMemberDrag}
                   onKeyDown={(event) => {
                     const delta = event.key === "ArrowUp" ? -1 : event.key === "ArrowDown" ? 1 : 0;
                     if (delta === 0 || busy) return;
                     event.preventDefault();
-                    onReorder?.(step(index, delta));
+                    commitOrder(step(index, delta));
                   }}
                 >
-                  <Icon name="dots" size={16} />
+                  <Icon name="grip" size={17} />
                 </span>
               ) : null}
               <span className="avatar" aria-hidden="true">{initials(member.displayName)}</span>
@@ -1056,7 +1063,7 @@ export function LeaderPanel({
       ) : null}
       {/* Only once the roster has been frozen. Before that the roster is still
           editable, so the fix is to correct it rather than to start over. */}
-      {frozen && onRequestRedo ? (
+      {frozen && !finished && onRequestRedo ? (
         <p className="table-note">
           {redoPending ? (
             <>An administrator has been asked to run this event again. Nothing changes until they answer.</>
@@ -1310,6 +1317,9 @@ export function ScoreSheet({
             />
             <span>I&apos;ve checked my scores. They can&apos;t be changed after this.</span>
           </label>
+          <p className="table-note">
+            Your responses are never linked to your name. Results are shown only as averages after at least 3 people submit.
+          </p>
           {submitError ? <p className="notice notice--error" role="alert" style={{ marginTop: 10 }}>{submitError}</p> : null}
         </div>
       ) : null}
@@ -1453,6 +1463,7 @@ function formatMoment(value: string | null): string {
 function ownHistoryChip(entry: MemberEvaluationHistoryEntry): { label: string; className: string } {
   if (entry.participation === "submitted") return { label: "Answered", className: "chip chip--ok" };
   if (entry.participation === "in-progress") return { label: "In progress", className: "chip chip--warn" };
+  if (entry.participation === "joined-late") return { label: "Joined later", className: "chip" };
   if (entry.status === "open") return { label: "Waiting for you", className: "chip chip--accent" };
   // Nobody could have answered an event that has not opened. Marking it "not
   // answered" contradicts the row's own note and reads as a mark against
@@ -1469,6 +1480,7 @@ function participationNote(entry: MemberEvaluationHistoryEntry): string {
     return when ? `You submitted on ${when}.` : "You submitted this one.";
   }
   if (entry.participation === "in-progress") return "Your scores are saved but not sent.";
+  if (entry.participation === "joined-late") return "This opened before you joined. You will be included next time.";
   if (entry.status === "open") return "Open now. Your scores haven't been sent.";
   if (entry.status === "draft" || entry.status === "scheduled") return "Hasn't opened yet.";
   const opened = formatMoment(entry.openedAt);
@@ -1524,7 +1536,7 @@ export function EvaluationHistoryPanel({
                   className={entry.participation === "submitted" ? "history-mark history-mark--done" : "history-mark"}
                   aria-hidden="true"
                 >
-                  <Icon name={entry.participation === "submitted" ? "check" : "score"} size={15} />
+                  <Icon name={entry.participation === "submitted" ? "check" : entry.participation === "joined-late" ? "lock" : "score"} size={15} />
                 </span>
                 <span className="history-body">
                   {/* Before an event is chosen the campaign carries the

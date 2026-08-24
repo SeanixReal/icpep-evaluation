@@ -50,7 +50,8 @@ Vercel Function usage is metered separately.
 - `POST /api/ballots/submit` — bearer token; body `{campaignId, committeeId,
   rubricVersion, reviewAcknowledged:true, answers, touchedScoreKeys}`. Rechecks
   group eligibility, frozen target/criterion snapshot, open state, integer 1–10
-  values, and deterministic `campaignId + uid` idempotency.
+  values, the authoritative event closing date, and deterministic
+  `campaignId + uid` idempotency.
 - `POST /api/campaigns/[campaignId]/state` — that group's leader or an admin;
   body `{state: open|paused|closed, rosterConfirmed?, rosterMemberIds?}`. First
   opening requires a selected event and the exact member UID set displayed in
@@ -58,7 +59,8 @@ Vercel Function usage is metered separately.
   confirms the group still points to this campaign, then
   copies group members into campaign targets, records `rosterFrozenAt`,
   `rosterCommitteeId`, `rosterVersion`, and `eligibleVoterCount`, and locks the
-  snapshot.
+  snapshot. Opening or resuming also rechecks the event document's closing date,
+  so a stale copied campaign deadline cannot extend the response window.
 - `GET /api/campaigns/[campaignId]/results` — that group's leader or an admin;
   returns threshold-suppressed target/criterion aggregates and anonymous
   submission progress only.
@@ -81,8 +83,9 @@ Vercel Function usage is metered separately.
 - **Event:** admin-created evaluation context. Each group/event pair has one
   deterministic campaign; a closed event remains historical and immutable.
 - **Campaign:** event identity, manual state, group eligibility, frozen target IDs,
-  rubric version, expected score keys, frozen eligible-voter count, and privacy
-  threshold. Its drafts and ballots remain the historical authority after the
+  rubric version, expected score keys, frozen eligible-voter count and UID list,
+  and privacy threshold. A member outside that list sees why the current run is
+  unavailable before the client offers a score sheet. Its drafts and ballots remain the historical authority after the
   reusable group points at a later event.
   `eventId` is immutable from campaign creation so historical ballots cannot be
   reclassified into a different event aggregate.
@@ -93,8 +96,13 @@ Vercel Function usage is metered separately.
   matches keep an independent officer target so attribution is deterministic.
 - **Draft:** one private resumable score map per member/campaign.
 - **Ballot:** one immutable confidential record keyed by campaign + Firebase UID.
-- **Aggregate:** target/criterion mean/distribution with `k=5` suppression; no
+- **Aggregate:** target/criterion mean/distribution with `k=3` suppression; no
   names, emails, UIDs, raw rows, or reversible roster join.
+- **Event participation export:** administrators may download outstanding
+  frozen voters across an event, with group and state only. It contains no
+  scores; late joiners are excluded and removed voters are labeled. Before the
+  event closes, an untouched eligible voter is “Not started”; afterwards the
+  same event-scoped state is “Didn't answer,” with “Can still answer?” set to No.
 
 ## 4. Request/data flow
 
@@ -113,8 +121,10 @@ Vercel Function usage is metered separately.
    active group members to event campaign targets and sets the freeze metadata
    and eligible count atomically with the open state. Explicit open clears the open override and
    any future start while retaining `endsAt`; the state route rejects opening
-   at/after that deadline, all non-archived lifecycle states resolve to closed,
-   and Rules reject score writes at/after it.
+   at/after that deadline, all non-archived lifecycle states resolve to closed.
+   The state route, ballot route, event report, and Firestore Rules also consult
+   the authoritative event deadline, so a failed campaign-copy fan-out cannot
+   keep one group open or misreport its eligibility.
 5. Eligible members load the frozen roster snapshot, score ten criteria per person,
    and save drafts through Rules-guarded writes while open.
 6. Final review acknowledgement and complete scores go to `/api/ballots/submit`.

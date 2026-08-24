@@ -128,6 +128,18 @@ export interface EventResults {
   people: EventOfficerResult[];
   /** Everyone the event scored, officers and group members alike. */
   everyone: EventPersonResult[];
+  /** Admin-only event-wide chase list. Contains participation, never scores. */
+  nonParticipants: EventNonParticipant[];
+}
+
+export interface EventNonParticipant {
+  uid: string;
+  displayName: string;
+  groupId: string;
+  groupName: string;
+  status: "not-started" | "in-progress" | "did-not-answer" | "removed";
+  /** Effective now, after both the campaign state and event deadline. */
+  canStillAnswer: boolean;
 }
 
 /**
@@ -140,7 +152,8 @@ export interface MemberEvaluationHistoryEntry {
   /** The event title this campaign was created from. */
   title: string;
   status: CampaignStatus;
-  participation: "submitted" | "in-progress" | "not-started";
+  /** `joined-late` is used only for the current run, where the explanation is actionable. */
+  participation: "submitted" | "in-progress" | "not-started" | "joined-late";
   /** ISO string; set only once this member's own ballot is in. */
   submittedAt: string | null;
   /** ISO string of the roster freeze, which is when the event opened. */
@@ -432,6 +445,11 @@ export interface CampaignRecord extends CampaignWindow {
   rosterVersion?: number;
   /** Number of eligible group voters captured at the roster freeze. */
   eligibleVoterCount?: number;
+  /**
+   * Auth accounts allowed to answer this run. Absent on legacy campaigns,
+   * which retain the eligibility behaviour they opened under.
+   */
+  frozenVoterIds?: string[];
   /** Privacy-safe audit record for the first roster-freezing open action. */
   rosterConfirmedByRole?: "leader" | "admin";
   rosterConfirmedAt?: TimestampLike;

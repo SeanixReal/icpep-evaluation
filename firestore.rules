@@ -161,7 +161,7 @@ service cloud.firestore {
         data.expectedScoreKeys is list &&
         data.expectedScoreKeys.size() == data.targetIds.size() * data.criterionIds.size() &&
         data.rubricVersion is int && data.rubricVersion > 0 &&
-        data.minRespondents is int && data.minRespondents >= 1 &&
+        data.minRespondents is int && data.minRespondents >= 3 &&
         (!('eventId' in data) ||
           (data.eventId is string && data.eventId.size() > 0 && data.eventId.size() <= 128)) &&
         validCampaignState(data.status) &&
@@ -208,19 +208,27 @@ service cloud.firestore {
         (!('expiresAt' in data) || data.expiresAt is timestamp);
     }
 
+    function eventDeadlineAllows(campaignId) {
+      let eventId = campaign(campaignId).data.get('eventId', null);
+      let campaignEnd = campaign(campaignId).data.get('endsAt', null);
+      return eventId == null
+        ? (campaignEnd == null || request.time < campaignEnd)
+        : (exists(/databases/$(database)/documents/events/$(eventId)) &&
+          (get(/databases/$(database)/documents/events/$(eventId)).data.get('endsAt', null) == null ||
+            request.time < get(/databases/$(database)/documents/events/$(eventId)).data.endsAt));
+    }
+
     function openCampaign(campaignId) {
       let data = campaign(campaignId).data;
       let override = data.get('manualOverride', null);
       let start = data.get('startsAt', null);
-      let end = data.get('endsAt', null);
       return data.status in ['scheduled', 'open'] &&
         override != 'closed' && override != 'paused' &&
         (override == 'open' ||
           (start != null && request.time >= start) ||
           (data.status == 'open' && start == null)) &&
-        /* Manual open can start early, but the configured end is always an
-         * authoritative write deadline. */
-        (end == null || request.time < end);
+        // Event campaigns use the event document; legacy campaigns use their copy.
+        eventDeadlineAllows(campaignId);
     }
 
     function draftParentKeys(data) {

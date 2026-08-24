@@ -149,7 +149,7 @@ export async function POST(request: Request): Promise<NextResponse> {
         criterionIds,
         expectedScoreKeys: [],
         rubricVersion: 1,
-        minRespondents: 1,
+        minRespondents: 3,
         rosterVersion: 1,
         // Always draft. A scheduled campaign would flip to open on its own
         // timestamp without anything freezing the roster, leaving a group that

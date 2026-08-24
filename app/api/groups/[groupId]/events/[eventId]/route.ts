@@ -151,9 +151,8 @@ export async function POST(request: Request, context: RouteContext): Promise<Nex
           criterionIds,
           expectedScoreKeys: [],
           rubricVersion: Number.isInteger(rubricSource.rubricVersion) ? rubricSource.rubricVersion : 1,
-          minRespondents: Number.isInteger(rubricSource.minRespondents) && Number(rubricSource.minRespondents) >= 1
-            ? rubricSource.minRespondents
-            : 1,
+          minRespondents: Math.max(3,
+            Number.isInteger(rubricSource.minRespondents) ? Number(rubricSource.minRespondents) : 0),
           ...(sourceEndsAt !== null && sourceEndsAt > Date.now() ? { endsAt: inheritedEndsAt } : {}),
           rosterVersion: 1,
           status: "draft",

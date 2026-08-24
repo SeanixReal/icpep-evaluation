@@ -1,6 +1,8 @@
 export type IconName =
   | "arrow-left"
   | "arrow-right"
+  | "arrow-up"
+  | "arrow-down"
   | "check"
   | "chevron-right"
   | "close"
@@ -8,6 +10,7 @@ export type IconName =
   | "dots"
   | "edit"
   | "group"
+  | "grip"
   | "home"
   | "link"
   | "lock"
@@ -23,6 +26,8 @@ export type IconName =
 const PATHS: Record<IconName, React.ReactNode> = {
   "arrow-left": <><path d="m14 17-5-5 5-5" /><path d="M19 12H9" /></>,
   "arrow-right": <><path d="m10 7 5 5-5 5" /><path d="M5 12h10" /></>,
+  "arrow-up": <><path d="m7 14 5-5 5 5" /><path d="M12 19V9" /></>,
+  "arrow-down": <><path d="m7 10 5 5 5-5" /><path d="M12 5v10" /></>,
   check: <path d="m5 12 4.5 4.5L19 7" />,
   "chevron-right": <path d="m9 6 6 6-6 6" />,
   close: <><path d="m6 6 12 12" /><path d="M18 6 6 18" /></>,
@@ -34,6 +39,14 @@ const PATHS: Record<IconName, React.ReactNode> = {
   </>,
   edit: <><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z" /></>,
   group: <><circle cx="9" cy="8" r="3.2" /><path d="M3 19a6 6 0 0 1 12 0" /><path d="M16 6.2a3 3 0 0 1 0 5.6" /><path d="M17.5 19a5.5 5.5 0 0 0-2-4.3" /></>,
+  grip: <>
+    <circle cx="9" cy="7" r="1.3" fill="currentColor" stroke="none" />
+    <circle cx="15" cy="7" r="1.3" fill="currentColor" stroke="none" />
+    <circle cx="9" cy="12" r="1.3" fill="currentColor" stroke="none" />
+    <circle cx="15" cy="12" r="1.3" fill="currentColor" stroke="none" />
+    <circle cx="9" cy="17" r="1.3" fill="currentColor" stroke="none" />
+    <circle cx="15" cy="17" r="1.3" fill="currentColor" stroke="none" />
+  </>,
   home: <><path d="M4 10.6 12 4l8 6.6V20a1 1 0 0 1-1 1h-4.5v-5.5h-5V21H5a1 1 0 0 1-1-1Z" /></>,
   person: <><circle cx="12" cy="8" r="3.4" /><path d="M5.5 20a6.5 6.5 0 0 1 13 0" /></>,
   score: <><rect x="4.5" y="4" width="15" height="17" rx="2.2" /><path d="M8.5 10h7" /><path d="M8.5 14.5h4.5" /></>,

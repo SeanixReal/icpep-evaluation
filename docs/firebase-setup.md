@@ -99,7 +99,7 @@ GET /api/campaigns/<campaignId>/results
 
 The submit route validates complete frozen target×criterion coverage, integer
 1–10 values, open state, group eligibility, and deterministic idempotency. The
-results route suppresses cohorts below `k=5` before returning data.
+results route suppresses cohorts below `k=3` before returning data.
 
 ## 6. Local modes and quotas
 
@@ -121,5 +121,5 @@ silently enable a paid Firebase plan.
 - [ ] Live roster is reviewed before opening; open records freeze metadata.
 - [ ] Rules reject unauthorized profile/group/ballot reads and writes.
 - [ ] Route smoke checks pass with a real Firebase ID token.
-- [ ] Aggregate threshold `k=5` submitted ballots and no identifying fields are verified.
+- [ ] Aggregate threshold `k=3` submitted ballots and no identifying fields are verified.
 - [ ] Vercel Hobby quota owner and rollback contact are recorded.

@@ -258,6 +258,20 @@ over primary navigation.
 
 - Spacing scale: 4 / 8 / 12 / 16 / 24 / 32 / 48. More space above a heading than below it.
 - Tables run flush to their panel edges; rows are 44px minimum.
+- Explain confidentiality beside the final submit action: responses are not linked to names, and averages stay hidden until three people submit.
+- Participation exports belong to the event-level administrator results controls, not to each group roster.
+- An event participation export contains only rosters frozen by opening that
+  event. Selecting an event creates a draft but does not make its members owe a response.
+- Event participation language follows the event window: untouched eligible
+  voters are “Not started” while the event can accept an answer and “Didn't
+  answer” once it cannot. “Can still answer?” is derived from the same effective
+  event state, never merely from whether the person remains in the group.
+- Desktop admin dialogs are centered within the content workspace. Their scrim does not visually dim the persistent sidebar, but the sidebar remains shielded while focus is inside the modal; tablet and mobile dialogs still own the full viewport.
+- Club-wide ordering moves optimistically as the grip is dropped, then reconciles with the server. A failed save restores authoritative order and reports the error instead of leaving a drag that appeared to do nothing.
+- Group roster ordering follows the same pointer and optimistic model. The
+  current order remains locked while an event is open or paused; after it closes,
+  leaders can arrange the live roster for the next event without rewriting the
+  completed event's frozen targets.
 - The page reserves `104px + env(safe-area-inset-bottom)` at the foot so the
   floating bar never covers the last panel, and takes side padding as
   `max(16px, env(safe-area-inset-*))` so a notch cannot clip content.
@@ -364,8 +378,16 @@ current one.
 ### Tables
 - **Style:** flush to the panel wall, hairline row separation, no vertical rules,
   no zebra striping. Header row is uppercase `label`.
-- **Mobile:** the header is dropped and each row becomes a flex line of label plus
-  control, rather than a horizontally scrolling grid.
+- **Result disclosure:** officer summary columns use fixed geometry. “View
+  criteria” opens a visually nested detail panel beneath the officer row; it
+  never adds, removes, or resizes columns in the parent summary.
+- **Mobile:** the header is dropped and operational tables become compact rows
+  whose layout follows their semantics rather than raw cell order. Club-wide
+  people use three bands: name + inclusion, title + account, then reorder and
+  removal actions. Numeric result tables retain their grid and scroll.
+- **Reordering:** the visible handle uses Pointer Events for mouse, pen, and
+  touch. Up/down buttons and the handle's arrow-key behavior remain equivalent
+  controls; drag is never the only route.
 
 ### Navigation
 - **Rail (desktop):** 264px, `surface`, group list with the current item on

@@ -33,9 +33,11 @@ directory never grows a per-person column — a per-person participation column
 there is one over every group at once, which is the first step to a per-person
 score column.
 
-Per-person *participation* exists in exactly one place:
-`/api/campaigns/[campaignId]/participation`, scoped to a single group's roster,
-for the leader chasing it. Whether somebody answered, never what they said.
+Per-person *participation* exists only in the scoped group endpoint and the
+admin-only event export. `/api/campaigns/[campaignId]/participation` serves a
+single group's leader; `/api/events/[eventId]/results` supplies one event-wide
+chase list to administrators. Both report whether somebody answered, never
+what they said. The club-wide people directory must not gain participation.
 
 **Opening freezes the roster.** `campaigns/{id}.targetIds` is who is being
 scored and never changes afterwards. Removing somebody mid-evaluation stops

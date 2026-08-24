@@ -7,6 +7,7 @@ import {
   effectiveCampaignStatus,
   expectedScoreKeysForRubric,
   isJoinCodeUsable,
+  MIN_RESULT_RESPONDENTS,
   normaliseNameCasing,
   normalizeJoinCode,
   validateBallot,
@@ -26,7 +27,7 @@ import type {
 
 export { ACCEPTED_DEFAULT_SCORE_POLICIES, aggregateCampaignResults, activeCampaignTargets, activeRubricCriteria,
   effectiveCampaignStatus, expectedScoreKeysForRubric, isJoinCodeUsable, normaliseNameCasing, normalizeJoinCode,
-  validateBallot, validateOnboarding };
+  MIN_RESULT_RESPONDENTS, validateBallot, validateOnboarding };
 
 export const ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
 export const CODE_PATTERN = /^[A-Z0-9_-]{3,64}$/;
@@ -185,11 +186,8 @@ export function privacySafeMetrics(
   population: { eligibleCount: number; startedCount: number },
   minRespondents: number,
 ): CampaignMetrics {
-  // The floor used to be five, which hid a small group's results outright.
-  // Suppression is still available by configuring minRespondents upward; it is
-  // simply no longer imposed. Note the trade: at one respondent the average is
-  // that person's score, so a small group's results are effectively attributable.
-  const threshold = Number.isInteger(minRespondents) && minRespondents >= 1 ? minRespondents : 1;
+  const threshold = Math.max(MIN_RESULT_RESPONDENTS,
+    Number.isInteger(minRespondents) ? minRespondents : 0);
   const metrics = aggregateCampaignResults(targets, criteria, ballots, { minRespondents: threshold });
   const eligibleSuppressed = population.eligibleCount < threshold;
   const startedSuppressed = population.startedCount < threshold;

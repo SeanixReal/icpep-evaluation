@@ -452,6 +452,11 @@ p { margin: 0; }
    take a readable width and hand the overflow to the wrapper. Above it,
    width: 100% still wins. */
 .panel-scroll > .table { min-width: 560px; }
+/* Restated against the wrapper, because `.panel-scroll > .table` outranks the
+   floors these two set on themselves and would otherwise squeeze four and five
+   columns into the width meant for three. */
+.panel-scroll > .table--results { min-width: 640px; }
+.panel-scroll > .table--results-wide { min-width: 760px; }
 .num { text-align: right; font-variant-numeric: tabular-nums; }
 
 /* Reordering by hand. The handle is the only part that looks liftable, so the
@@ -463,9 +468,10 @@ p { margin: 0; }
 }
 .drag-handle:hover { background: var(--raised); color: var(--text); }
 .drag-handle:active { cursor: grabbing; }
-tr[data-dragging="true"] { opacity: 0.45; }
+tr[data-dragging="true"], .roster-row[data-dragging="true"] { opacity: 0.45; }
 /* The line the row would land on, drawn where it would land. */
 tr[data-drop-target="true"] > * { box-shadow: inset 0 2px 0 var(--accent); }
+.roster-row[data-drop-target="true"] { box-shadow: inset 0 2px 0 var(--accent); }
 
 /* ---------- access ---------- */
 
@@ -641,6 +647,13 @@ tr[data-drop-target="true"] > * { box-shadow: inset 0 2px 0 var(--accent); }
   padding: 20px; overflow-y: auto; overscroll-behavior: contain;
   background: var(--scrim);
 }
+/* Admin dialogs belong to the workspace, not to the navigation rail. Keep the
+   rail visually stable while a transparent shield still makes a click there
+   dismiss the modal instead of changing the page underneath it. */
+.dialog-backdrop--workspace { left: 272px; }
+.dialog-backdrop--workspace::before {
+  content: ""; position: fixed; inset: 0 auto 0 0; width: 272px;
+}
 .dialog {
   width: min(440px, 100%); margin: auto;
   border: 1px solid var(--line); border-radius: 12px;
@@ -711,10 +724,35 @@ tr[data-drop-target="true"] > * { box-shadow: inset 0 2px 0 var(--accent); }
   gap: 12px; padding: 14px 16px; border-top: 1px solid var(--line);
 }
 .panel-foot p { flex: 1 1 220px; color: var(--muted); font-size: 0.8125rem; }
+/* Result disclosures keep fixed parent columns: opening detail must not make
+   the summary numbers jump sideways. */
+/* These min-widths are a floor for the table as *content inside a scroller*,
+   never for a table that is itself the scroll box: min-width beats max-width,
+   so a table that carries both its own floor and its own overflow can only
+   grow to the floor and has nothing left to scroll. Both results tables are
+   wrapped in .panel-scroll for that reason. */
+.table--results { table-layout: fixed; min-width: 640px; }
+.table--results > thead > tr > :first-child { width: 36%; }
+.table--results > thead > tr > :last-child { width: 156px; }
+.table--results-wide { min-width: 760px; }
+.table--results-wide > thead > tr > :first-child { width: 27%; }
+.table--results-wide > thead > tr > :nth-child(2) { width: 23%; }
+.table--results-wide > thead > tr > :last-child { width: 156px; }
+.criteria-toggle {
+  display: inline-flex; align-items: center; justify-content: flex-end; gap: 7px;
+  min-height: 34px; padding: 6px 9px; border: 0; border-radius: 8px;
+  background: transparent; color: var(--muted); font: inherit; font-weight: 650;
+  cursor: pointer;
+}
+.criteria-toggle:hover { background: var(--raised); color: var(--text); }
+.criteria-toggle[aria-expanded="true"] { color: var(--accent); }
+.criteria-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 /* A criterion breakdown opened under its person: inset and quieter, so the
    row it belongs to still reads as the result. */
-.detail-row > td { padding: 0 0 0 16px; background: var(--raised); }
-.table--nested { background: var(--surface); }
+.detail-row > td { padding: 0 12px 12px; background: var(--raised); }
+.criteria-panel { overflow: hidden; border-block: 1px solid var(--line); background: var(--surface); }
+.table--nested { table-layout: fixed; background: var(--surface); }
+.table--nested > thead > tr > :first-child { width: 52%; }
 .table--nested th, .table--nested td { padding: 8px 16px; font-size: 0.8125rem; }
 .table--nested thead th { font-size: 0.6875rem; }
 .code-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
@@ -761,6 +799,8 @@ tr[data-drop-target="true"] > * { box-shadow: inset 0 2px 0 var(--accent); }
 
 @media (max-width: 900px) {
   .app { grid-template-columns: minmax(0, 1fr); }
+  .dialog-backdrop--workspace { left: 0; }
+  .dialog-backdrop--workspace::before { display: none; }
   /* The page scrolls under this too, so it is the same material as the bar.
      The lit edge goes on the underside here, because that is the edge you can
      actually see -- the top one sits behind the status bar. */
@@ -903,8 +943,20 @@ tr[data-drop-target="true"] > * { box-shadow: inset 0 2px 0 var(--accent); }
   .table th, .table td { padding: 10px 12px; }
   /* An admin table is wider than a phone. Scrolling it inside its own panel
      keeps the document itself from scrolling sideways, which otherwise slides
-     the whole page under a bottom bar that is fixed to the viewport. */
-  .table:not(.score-table) { display: block; overflow-x: auto; }
+     the whole page under a bottom bar that is fixed to the viewport.
+
+     max-width is the half that was missing. A block with overflow-x: auto and
+     no ceiling just grows to whatever it contains, so scrollWidth equals
+     clientWidth and the "scroller" scrolls nothing -- it simply overflows the
+     panel, which hides it. A scroller has to be told how wide it may be. */
+  .table:not(.score-table) { display: block; overflow-x: auto; max-width: 100%; }
+  /* ...and a table that already sits inside .panel-scroll is the content, not
+     the scroller. Left as a block it loses table layout (so table-layout:
+     fixed and the percentage column widths stop applying) and its min-width
+     fights the wrapper instead of feeding it. */
+  .panel-scroll > .table:not(.table--stack) {
+    display: table; overflow-x: visible; max-width: none;
+  }
   /* Every criterion on one phone screen. Stacking the label above a
      full-width track cost about 110px a row, so scoring one person was
      several screens of scrolling for what is one decision repeated. The
@@ -1050,6 +1102,30 @@ tr[data-drop-target="true"] > * { box-shadow: inset 0 2px 0 var(--accent); }
   .table--stack .user-actions { justify-content: flex-start; }
   .table--stack .user-actions .btn { flex: 0 1 auto; }
   .table--stack .user-cell span { font-size: 0.75rem; }
+  /* Club-wide people have different semantics from a directory row: name and
+     inclusion are the first decision, title and account explain it, and order
+     controls act on the whole person. A small grid keeps those relationships
+     intact instead of letting five table cells wrap in arbitrary order. */
+  .table--officers tr {
+    display: grid;
+    grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+    grid-template-areas:
+      "name active"
+      "role link"
+      "actions actions";
+    gap: 10px 12px;
+    align-items: start;
+    padding-block: 14px;
+  }
+  .table--officers .officer-name { grid-area: name; align-self: center; }
+  .table--officers .officer-role { grid-area: role; color: var(--muted); }
+  .table--officers .officer-link { grid-area: link; min-width: 0; }
+  .table--officers .officer-active { grid-area: active; justify-self: end; }
+  .table--officers .officer-order { grid-area: actions; margin-left: 0; }
+  .table--officers .officer-actions { justify-content: flex-start; width: 100%; }
+  .table--officers .officer-actions .btn { flex: 0 0 auto; }
+  .table--officers .officer-actions .btn--danger { margin-left: auto; }
+  .table--officers .officer-active-toggle { white-space: nowrap; }
   /* A group's code and the two ways to copy it were three 44px controls on
      their own lines, which made a group card twice the height of a person's.
      The code is the content; copying it is a pair of buttons beside it. */
@@ -1060,6 +1136,41 @@ tr[data-drop-target="true"] > * { box-shadow: inset 0 2px 0 var(--accent); }
      scroll and must not impose a width on them. */
   .panel-scroll:has(> .table--stack) { overflow-x: visible; }
   .panel-scroll > .table--stack { min-width: 0; }
+
+  /* A results table is read, not acted on, so it keeps its grid and pans --
+     but panning a table whose first column is a person's name loses the name,
+     which is the one cell every other cell is about. The name column stays
+     put while the numbers travel under it. */
+  .panel-scroll > .table--results { min-width: 520px; }
+  .panel-scroll > .table--results-wide { min-width: 620px; }
+  /* 156px of fixed width for one chevron is most of a phone's screen. */
+  .table--results > thead > tr > :last-child { width: 60px; }
+  /* Never the disclosure underneath a person: that row is one cell spanning
+     every column, so pinning it would give the criteria panel a column's
+     background and an edge down the middle of nothing. */
+  .table--results > thead > tr > :first-child,
+  .table--results > tbody > tr:not(.detail-row) > :first-child {
+    position: sticky; left: 0; z-index: 1;
+  }
+  .table--results > tbody > tr:not(.detail-row) > :first-child { background: var(--surface); }
+  .table--results > thead > tr > :first-child { background: var(--raised); }
+  /* The pinned column needs an edge, or the numbers slide under it with
+     nothing to say they went behind something rather than ran out. */
+  .table--results > thead > tr > :first-child::after,
+  .table--results > tbody > tr:not(.detail-row) > :first-child::after {
+    content: ""; position: absolute; top: 0; right: 0; bottom: -1px; width: 1px;
+    background: var(--line);
+  }
+  /* And the table needs to say it pans at all. The gradient is painted on the
+     scroller in local coordinates, so it fades in only while there is more
+     table to the right and disappears once you reach the end. */
+  .panel-scroll:has(> .table--results) {
+    background:
+      linear-gradient(90deg, var(--surface) 30%, rgba(0, 0, 0, 0)) left / 24px 100% no-repeat local,
+      linear-gradient(90deg, rgba(0, 0, 0, 0), var(--surface) 70%) right / 24px 100% no-repeat local,
+      radial-gradient(farthest-side at 0 50%, rgba(0, 0, 0, 0.22), transparent) left / 12px 100% no-repeat scroll,
+      radial-gradient(farthest-side at 100% 50%, rgba(0, 0, 0, 0.22), transparent) right / 12px 100% no-repeat scroll;
+  }
 
   /* Everything else: a table narrower than its content is a table with a
      hidden last column, and the last column is where the buttons are. */
@@ -1105,6 +1216,7 @@ tr[data-drop-target="true"] > * { box-shadow: inset 0 2px 0 var(--accent); }
    axis a thumb actually misses on. */
 @media (pointer: coarse) {
   .btn--sm { min-height: 44px; padding: 0 14px; }
+  .drag-handle { width: 44px; min-height: 44px; }
   .segmented button { min-height: 44px; }
   /* Padding grows what a thumb may hit; the negative margin gives back the
      space it took, so nothing above or below this moves. */

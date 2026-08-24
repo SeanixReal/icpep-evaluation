@@ -4,6 +4,59 @@ This changelog records product/documentation decisions and implementation
 milestones. It is intentionally honest about what is a target versus what is
 verified in the running app.
 
+## 2026-08-21 — Late-join eligibility explanation
+
+### Fixed
+
+- Event participation exports now derive “Can still answer?” from the event's
+  effective deadline instead of treating every non-removed voter as eligible.
+  Once the window closes, an untouched ballot is labeled “Didn't answer” for
+  that event and exported as unable to answer.
+- Event closing dates are now checked against the authoritative event document
+  during final submission, campaign opening/resume, Firestore draft writes, and
+  event participation reporting. A partial campaign deadline fan-out can no
+  longer leave one group accepting or reporting answers after the event closes.
+- Expanding an officer's criteria no longer changes the summary table's column
+  structure. Result summaries use fixed column geometry and open their criteria
+  in a quiet, bordered detail panel beneath the officer row.
+- Admin dialogs no longer dim or visually shift the persistent desktop sidebar;
+  they center within the workspace while keeping background navigation blocked.
+- Closed evaluations no longer offer the “Opened with the wrong roster?” redo
+  prompt, because a finished run should be replaced by selecting the next event.
+- Club-wide drag reordering now moves rows immediately, uses a recognizable grip
+  handle, and reloads authoritative order if persistence fails.
+- Group roster reordering now uses the same pointer-based, immediate interaction
+  as club-wide people. Closed runs may arrange the live roster for the next
+  event without changing the roster frozen into the completed run.
+- The event-wide “who hasn't answered” export now includes only groups that
+  actually opened that event. Merely selecting an event no longer turns an
+  untouched draft roster into a list of missing voters.
+- Members who join after an evaluation opens no longer reach an interactive
+  score sheet that fails with Firestore's raw permission message on first save.
+  The group page checks the campaign's frozen voter list up front, keeps the
+  roster visible, and explains that the current run is unavailable and that
+  they will be included in the next evaluation. Their current history row uses
+  the same late-join state instead of incorrectly saying "Waiting for you."
+  Firestore Rules and the ballot route remain the enforcement boundary.
+
+### Changed
+
+- Score aggregates now have a three-respondent disclosure floor, including old
+  campaigns that stored a lower threshold. Member and admin UI state that
+  responses are never linked to names and explain when averages become visible.
+- The “who has not answered” download moved from group rosters to one
+  admin-only event export with group and participation status.
+- Leader progress now uses the same active eligible-voter list as the roster,
+  preventing removed voters and late joiners from creating contradictory totals.
+
+- The active People directory no longer renders every removed membership as a
+  dashed chip. Removed person/group pairs remain available in Archive, where
+  their restore action already lives.
+- Club-wide people use a purpose-built mobile row: name and inclusion first,
+  title and linked account second, and ordering/removal controls together.
+  Reordering now uses Pointer Events from the visible handle, so dragging works
+  with mouse, touch, and pen; up/down buttons and keyboard arrows remain.
+
 ## 2026-08-15 — PR #3 review follow-up
 
 ### Fixed

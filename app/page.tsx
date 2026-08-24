@@ -17,7 +17,7 @@ import {
 } from "./components/evaluate";
 import { Icon } from "./components/icons";
 import { BottomNav, Sidebar, TopBar } from "./components/shell";
-import { DEFAULT_SCALE_TOP, effectiveCampaignStatus, toMillis } from "../lib/evaluation";
+import { canVoterAnswerCampaign, DEFAULT_SCALE_TOP, effectiveCampaignStatus, toMillis } from "../lib/evaluation";
 import { captureAnalytics, identifyAnalytics, resetAnalytics } from "../lib/analytics";
 import { buildGroupInviteUrl, inviteCodeFromHash, locationWithoutInvite } from "../lib/invites";
 import {
@@ -327,7 +327,9 @@ export default function Home() {
   // Whichever campaign was actually loaded for this group, not whichever one
   // the cached membership remembers: those disagree exactly when the leader
   // has moved to the next event, which is when scoring must work.
-  const scoringOpen = campaignState === "open" && targets.length > 0;
+  const includedInFrozenRun = !campaign || !uid || canVoterAnswerCampaign(campaign, uid);
+  const joinedAfterCampaignOpened = Boolean(campaign?.rosterFrozenAt) && !includedInFrozenRun;
+  const scoringOpen = campaignState === "open" && targets.length > 0 && includedInFrozenRun;
   const leadsActiveGroup = groupOwnerUid !== null
     ? groupOwnerUid === uid
     : activeMembership?.role === "leader";
@@ -431,14 +433,15 @@ export default function Home() {
     if (!campaign || (!campaign.startsAt && !campaign.endsAt)) return;
     const timer = window.setInterval(() => {
       setClockTick((tick) => tick + 1);
-      if (effectiveCampaignStatus(campaign) === "open" && targets.length > 0) {
+      if (effectiveCampaignStatus(campaign) === "open" && targets.length > 0 &&
+          uid && canVoterAnswerCampaign(campaign, uid)) {
         // A legacy scheduled campaign can become open while this page is idle.
         // Move only the waiting roster state; never disturb review/done.
         setGroupView((current) => current === "roster" ? "score" : current);
       }
     }, 30_000);
     return () => window.clearInterval(timer);
-  }, [activeMembership?.campaignId, campaign, targets.length]);
+  }, [activeMembership?.campaignId, campaign, targets.length, uid]);
 
   const handleGoogle = async () => {
     setAccessError("");
@@ -496,7 +499,7 @@ export default function Home() {
     source: readonly GroupMembershipWithId[] = memberships,
   ) => {
     const membership = source.find((item) => item.groupId === groupId);
-    if (!membership) return;
+    if (!membership || !uid) return;
     // Opening B while A is still loading must not let A's late response
     // overwrite B. Every load carries a token, and only the newest one writes.
     const load = openGroupToken.current + 1;
@@ -578,7 +581,8 @@ export default function Home() {
       setSaveState(workspace.draft ? "saved" : "idle");
 
       const submitted = workspace.draft?.state === "submitted";
-      const open = effectiveCampaignStatus(workspace.campaign) === "open" && nextTargets.length > 0;
+      const open = effectiveCampaignStatus(workspace.campaign) === "open" && nextTargets.length > 0 &&
+        canVoterAnswerCampaign(workspace.campaign, uid);
       setGroupView(submitted ? "done" : open ? "score" : "roster");
 
       const roster = await listGroupMembers(groupId);
@@ -640,20 +644,27 @@ export default function Home() {
         } catch {
           if (current()) setLeaderInvite(null);
         }
-        try {
-          const results = await getCampaignResults(membership.campaignId);
-          if (current()) setLeaderProgress(results.progress ?? null);
-        } catch {
-          if (current()) setLeaderProgress(null);
-        }
         // Who is still to answer, by name. A leader is given this and never
         // an average, so it tells them who to chase and nothing about what
         // anybody said.
         try {
           const answered = await getCampaignParticipation(membership.campaignId);
-          if (current()) setGroupParticipation(answered.people);
+          if (current()) {
+            setGroupParticipation(answered.people);
+            const voters = answered.people.filter((person) =>
+              person.participation !== "cannot-vote" && person.participation !== "joined-late");
+            setLeaderProgress({
+              eligible: voters.length,
+              started: voters.filter((person) =>
+                person.participation === "submitted" || person.participation === "in-progress").length,
+              submitted: voters.filter((person) => person.participation === "submitted").length,
+            });
+          }
         } catch {
-          if (current()) setGroupParticipation([]);
+          if (current()) {
+            setGroupParticipation([]);
+            setLeaderProgress(null);
+          }
         }
       }
     } catch (error) {
@@ -1246,6 +1257,7 @@ export default function Home() {
       if (adminGroupId) await selectAdminGroup(adminGroupId);
     } catch (error) {
       const message = friendlyError(error, "That didn't work.");
+      await loadAdmin();
       if (adminGroupId) await selectAdminGroup(adminGroupId);
       setAdminError(message);
     } finally {
@@ -1470,7 +1482,7 @@ export default function Home() {
               })}
               onToggleGlobalTarget={(targetId, active) => void adminAction(() => setGlobalTargetActive(targetId, active))}
               onRemoveGlobalTarget={(targetId) => void adminAction(() => removeGlobalTarget(targetId))}
-              onReorderGlobalTargets={(ids) => void adminAction(async () => {
+              onReorderGlobalTargets={(ids) => adminAction(async () => {
                 // Officers lead every group's sheet, so this is the order the
                 // whole chapter scores them in.
                 await reorderGlobalTargets(ids);
@@ -1647,15 +1659,14 @@ export default function Home() {
                     frozen={Boolean(campaign?.rosterFrozenAt)}
                     ownerUid={groupOwnerUid}
                     participation={groupParticipation}
-                    groupName={activeMembership?.groupName ?? "Group"}
-                    eventTitle={campaign?.eventId ? campaign.title : ""}
                     manageable={leadsActiveGroup}
                     busy={leaderBusy}
                     onRemove={(uid, name) => void handleRemoveMember(uid, name)}
                     onTransfer={(uid, name) => void handleTransferLeadership(uid, name)}
                     onRemovePlaceholder={(memberId, name) => void handleRemovePlaceholder(memberId, name)}
                     onAddPlaceholder={(name) => void handleAddPlaceholder(name)}
-                    onReorder={(ids) => void handleReorderRoster(ids)}
+                    orderLocked={campaignState === "open" || campaignState === "paused"}
+                    onReorder={handleReorderRoster}
                   />
                 </>
               ) : groupView === "score" && activeTarget ? (
@@ -1689,7 +1700,9 @@ export default function Home() {
                       told what is happening and who can change it. */}
                   {campaignState !== "draft" || !leadsActiveGroup ? (
                     <p className="notice notice--info" role="status">
-                      {campaignState === "paused" ? "Paused by your leader. Your saved scores are safe, and you can carry on when they resume it."
+                      {joinedAfterCampaignOpened
+                        ? "You cannot answer this evaluation because it opened before you joined. Its roster was already locked, so nobody in this run is scoring you either. You will be included when your group opens its next evaluation."
+                        : campaignState === "paused" ? "Paused by your leader. Your saved scores are safe, and you can carry on when they resume it."
                         : campaignState === "closed" ? "This evaluation is closed. Nothing more can be submitted."
                         : campaignState === "archived" ? "This evaluation is no longer available."
                         : "Scoring hasn't started. Your group leader opens it, so ask them, or an administrator, if you think it should be open by now. Nothing is needed from you until then."}
@@ -1700,15 +1713,14 @@ export default function Home() {
                     frozen={Boolean(campaign?.rosterFrozenAt)}
                     ownerUid={groupOwnerUid}
                     participation={groupParticipation}
-                    groupName={activeMembership?.groupName ?? "Group"}
-                    eventTitle={campaign?.eventId ? campaign.title : ""}
                     manageable={leadsActiveGroup}
                     busy={leaderBusy}
                     onRemove={(uid, name) => void handleRemoveMember(uid, name)}
                     onTransfer={(uid, name) => void handleTransferLeadership(uid, name)}
                     onRemovePlaceholder={(memberId, name) => void handleRemovePlaceholder(memberId, name)}
                     onAddPlaceholder={(name) => void handleAddPlaceholder(name)}
-                    onReorder={(ids) => void handleReorderRoster(ids)}
+                    orderLocked={campaignState === "open" || campaignState === "paused"}
+                    onReorder={handleReorderRoster}
                   />
                 </>
               )}

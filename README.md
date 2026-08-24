@@ -16,7 +16,9 @@ criteria from 1 to 10. Ballots are confidential; only aggregates are reported.
 3. An admin creates an event. The group leader selects that event, confirms
    that the exact roster shown is complete, and opens the evaluation. If the
    member list changes during confirmation, it must be reviewed again. Opening
-   freezes that event's roster and stores its eligible-voter count.
+   freezes that event's roster and its exact eligible-voter list. Someone who
+   joins afterwards can enter the group but cannot score or submit that run;
+   the group page explains that they will be included in the next evaluation.
 4. Members swipe an inline horizontal 1–10 number scroller for each criterion, review,
    and submit one ballot for that group and event.
 5. The leader sees how many have submitted. Score averages appear after five
@@ -67,7 +69,7 @@ Firebase supplies identity and data:
 | `POST /api/profile` | signed-in account | Renames the private profile, then updates future-event roster copies with scalable bulk writes. |
 | `POST /api/events` | admin | Creates an event. |
 | `POST /api/groups/[groupId]/events/[eventId]` | that group's leader, or admin | Selects or creates the one isolated campaign for the group/event pair, preserving a still-future configured deadline; archived campaigns cannot be selected. |
-| `GET /api/events/[eventId]/results` | admin | Global-officer criterion and overall averages, deduplicated by UID; every criterion is independently suppressed below `k=5`. |
+| `GET /api/events/[eventId]/results` | admin | Event-wide averages suppressed below `k=3`, plus the admin-only participation chase export; never individual scores. |
 | `POST /api/global-targets` | admin | Adds an officer with a free-form title and optional verified Google-account link. |
 | `POST /api/campaigns/[campaignId]/state` | that group's leader, or admin | `open` / `paused` / `closed`. First open sends the exact confirmed member IDs, verifies this is still the group's current event, and freezes that roster. |
 | `GET /api/campaigns/[campaignId]/results` | that group's leader, or admin | Suppressed aggregates, plus unsuppressed submission counts. |
@@ -250,10 +252,11 @@ target mid-round. Tampering with a draft only corrupts that member's own draft.
   writes to profiles, rosters, and ballots are denied outright.
 - The roster copy under a group carries no email or UID field.
 - Results contain no names beside scores, no emails, no UIDs, and no raw ballot
-  rows. Any slice below five respondents is suppressed.
-- “Five respondents” means five different eligible members submitted ballots.
-  A three- or four-member committee can complete the evaluation, but its score
-  results remain hidden unless the approved privacy threshold is changed.
+  rows. Any slice below three respondents is suppressed, including on older
+  campaigns that stored a lower threshold.
+- “Three respondents” means three different eligible members submitted ballots.
+  A one- or two-member committee can complete the evaluation, but its score
+  results remain hidden.
 - Nothing logs tokens, names, group membership, or scores.
 
 ## Design

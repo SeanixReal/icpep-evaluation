@@ -43,8 +43,8 @@ test("opening a campaign clears the override and preserves the closing deadline"
   assert.match(route, /startsAt: FieldValue\.delete\(\)/);
   assert.match(route, /committeeSnapshot\.data\(\)\?\.campaignId !== campaignId/);
   assert.match(rules, /get\('eventId', null\) == resource\.data\.get\('eventId', null\)/);
-  assert.match(rules, /end == null \|\| request\.time < end/);
-  assert.doesNotMatch(rules, /override == 'open' \|\| end == null/);
+  assert.match(rules, /campaignEnd == null \|\| request\.time < campaignEnd/);
+  assert.doesNotMatch(rules, /override == 'open' \|\| campaignEnd == null/);
 });
 
 test("ownership tallies are backfilled without lowering a concurrent count", async () => {
@@ -142,6 +142,10 @@ test("a self-made group cannot walk into a chapter event", async () => {
 test("the event deadline is admin-set and reaches every group running it", async () => {
   const event = await source("app/api/events/[eventId]/route.ts");
   const create = await source("app/api/events/route.ts");
+  const submit = await source("app/api/ballots/submit/route.ts");
+  const state = await source("app/api/campaigns/[campaignId]/state/route.ts");
+  const eventResults = await source("app/api/events/[eventId]/results/route.ts");
+  const rules = await source("firestore.rules");
   // Only an administrator sets it: it is one deadline for the whole chapter,
   // not something each group's leader can give itself more of.
   assert.match(event, /requireAdminClaim\(token\)/);
@@ -155,6 +159,17 @@ test("the event deadline is admin-set and reaches every group running it", async
   assert.match(event, /endsAt: endsAt \?\? FieldValue\.delete\(\)/);
   // An archived campaign is a finished record; the clock no longer applies.
   assert.match(event, /status === "archived"\) continue/);
+  // The event remains authoritative if that campaign fan-out is ever partial:
+  // final submission, reopening, client draft writes, and the chase export all
+  // consult the event deadline rather than trusting only the copied value.
+  assert.match(submit, /transaction\.get\(db\.doc\(`events\/\$\{campaign\.eventId\}`\)\)/);
+  assert.match(submit, /now\.getTime\(\) >= eventEndsAt/);
+  assert.match(state, /transaction\.get\(db\.doc\(`events\/\$\{campaign\.eventId\}`\)\)/);
+  assert.match(state, /Date\.now\(\) >= eventEndsAt/);
+  assert.match(rules, /function eventDeadlineAllows\(campaignId\)/);
+  assert.match(rules, /eventDeadlineAllows\(campaignId\)/);
+  assert.match(eventResults, /endsAt: eventEndsAt/);
+  assert.match(eventResults, /campaignAcceptsAnswers = effectiveState === "open"/);
 });
 
 test("rename routes update reusable records without rewriting frozen targets", async () => {
@@ -262,6 +277,11 @@ test("the people directory exposes access, never participation", async () => {
   // Membership is proven by the document's own path, not a stored field.
   assert.match(users, /userRef\.parent\.id !== "users"/);
   assert.doesNotMatch(admin, /Submitted<\/th>[\s\S]{0,200}user\./);
+  // Removed memberships already have a restore surface in Archive. The live
+  // directory shows only active groups instead of repeating history as chips.
+  assert.match(admin, /const activeGroups = user\.groups\.filter\(\(group\) => group\.active\)/);
+  assert.match(admin, /No active groups/);
+  assert.doesNotMatch(admin, /group\.active \? "" : " · removed"/);
 });
 
 test("admin claim and membership changes keep an operator and a leader in place", async () => {
@@ -510,16 +530,14 @@ test("club-wide people lead the frozen roster", async () => {
   assert.match(state, /\.\.\.memberTargets\.filter\(isOfficer\),\s*\n\s*\.\.\.unlinkedOfficers,\s*\n\s*\.\.\.memberTargets\.filter\(\(target\) => !isOfficer\(target\)\)/);
 });
 
-test("results are no longer withheld below five respondents", async () => {
+test("results have a three-respondent privacy floor", async () => {
   const domain = await source("lib/server/domain.ts");
   const eventResults = await source("app/api/events/[eventId]/results/route.ts");
   const selection = await source("app/api/groups/[groupId]/events/[eventId]/route.ts");
 
-  // Suppression is configurable, not imposed: the floor is one, so a small
-  // group sees its own numbers.
-  assert.match(domain, /minRespondents >= 1 \? minRespondents : 1/);
-  assert.match(eventResults, /Math\.max\(1, \.\.\.campaignSnapshot\.docs/);
-  assert.match(selection, /Number\(rubricSource\.minRespondents\) >= 1/);
+  assert.match(domain, /Math\.max\(MIN_RESULT_RESPONDENTS/);
+  assert.match(eventResults, /Math\.max\(3, \.\.\.campaignSnapshot\.docs/);
+  assert.match(selection, /minRespondents: Math\.max\(3,/);
 });
 
 test("members can see which event they are scoring", async () => {
@@ -557,21 +575,13 @@ test("an in-app browser is warned by a failure, not by a prediction", async () =
   assert.match(access, /useSyncExternalStore\(subscribeNothing, isInAppBrowser, \(\) => false\)/);
 });
 
-test("the app does not promise anonymity it cannot keep", async () => {
+test("the app explains unattributable responses and enforces the promise", async () => {
   const evaluate = await source("app/components/evaluate.tsx");
   const admin = await source("app/components/admin.tsx");
 
-  // Results are no longer withheld below five respondents, so in a small
-  // group an average can be worked back to one person. These two lines used
-  // to promise otherwise.
-  assert.doesNotMatch(evaluate, /Nobody sees them next to your name/);
-  assert.doesNotMatch(admin, /No score is tied to who gave it/);
-
-  // What still holds is asserted where it is still said. The confirmation
-  // panel now says only that the evaluation was submitted, so the guard above
-  // is what keeps it from growing a promise again.
-  assert.doesNotMatch(evaluate, /combined into averages|never shown one by one/);
-  assert.match(admin, /never individual responses/);
+  assert.match(evaluate, /responses are never linked to your name/i);
+  assert.match(evaluate, /at least 3 people submit/i);
+  assert.match(admin, /Responses are never linked to names/);
 });
 
 test("submitting keeps a member inside their group, with their own event history", async () => {
@@ -674,6 +684,7 @@ test("a leader gets one lifecycle control, and closing says it is final", async 
 
 test("results lead with one overall average and open the criteria on demand", async () => {
   const admin = await source("app/components/admin.tsx");
+  const css = await source("app/globals.css");
 
   assert.match(admin, /<th scope="col">Overall average<\/th>/);
   assert.match(admin, /const overallByTarget = targets\.flatMap/);
@@ -681,11 +692,32 @@ test("results lead with one overall average and open the criteria on demand", as
   // denominator; one suppressed criterion suppresses the whole person.
   assert.match(admin, /const suppressed = scored\.length !== rows\.length/);
   // The ten-row-per-person grid is detail now, not the result: it opens under
-  // the person it belongs to, on both results surfaces.
+  // the person it belongs to, on both results surfaces. Its disclosure has an
+  // explicit relationship to the panel and the summary table keeps fixed
+  // geometry while that panel opens.
   assert.match(admin, /aria-expanded=\{open\}/);
-  assert.match(admin, /\{open \? "Hide criteria" : "Criteria"\}/);
+  assert.match(admin, /aria-controls=\{controls\}/);
+  assert.match(admin, /\{open \? "Hide criteria" : "View criteria"\}/);
+  assert.match(admin, /className="table table--results/);
+  assert.match(admin, /className="criteria-panel" id=\{detailId\}/);
   assert.match(admin, /table table--nested/);
   assert.match(admin, /person\.criteria\.map/);
+  assert.match(css, /\.table--results \{ table-layout: fixed; min-width: 640px; \}/);
+  assert.match(css, /\.criteria-toggle\[aria-expanded="true"\]/);
+});
+
+test("the event chase export distinguishes missed closed ballots from open work", async () => {
+  const eventResults = await source("app/api/events/[eventId]/results/route.ts");
+  const admin = await source("app/components/admin.tsx");
+  const types = await source("lib/types.ts");
+
+  assert.match(types, /"did-not-answer"/);
+  assert.match(types, /canStillAnswer: boolean/);
+  assert.match(eventResults, /campaignAcceptsAnswers \? "not-started" as const : "did-not-answer" as const/);
+  assert.match(eventResults, /canStillAnswer: campaignAcceptsAnswers && !removed/);
+  assert.match(admin, /"did-not-answer": "Didn't answer"/);
+  assert.match(admin, /person\.canStillAnswer \? "Yes" : "No"/);
+  assert.doesNotMatch(admin, /person\.status === "removed" \? "No" : "Yes"/);
 });
 
 test("both results surfaces export to a spreadsheet without a new dependency", async () => {
@@ -696,6 +728,8 @@ test("both results surfaces export to a spreadsheet without a new dependency", a
   // asked for. Each carries the criterion columns the expanded rows show.
   assert.match(admin, /const exportGroupResults = \(\) =>/);
   assert.match(admin, /const exportEventResults = \(\) =>/);
+  assert.match(admin, /const exportEventNonParticipants = \(\) =>/);
+  assert.doesNotMatch(admin, /exportNonParticipants/);
   assert.match(admin, /downloadCsv\(csvFilename\(eventResults\.eventTitle, "results"\), toCsv\(rows\)\)/);
   // The event export is everyone it scored, not only the officers.
   assert.match(admin, /for \(const person of eventResults\.everyone\)/);
@@ -705,6 +739,29 @@ test("both results surfaces export to a spreadsheet without a new dependency", a
 
   // CSV, so no workbook writer is shipped to a browser to print averages.
   assert.doesNotMatch(Object.keys(packageJson.dependencies).join(" "), /xlsx|exceljs|sheetjs/i);
+});
+
+test("a closed evaluation does not offer a roster redo", async () => {
+  const evaluate = await source("app/components/evaluate.tsx");
+  assert.match(evaluate, /\{frozen && !finished && onRequestRedo \? \(/);
+  assert.match(evaluate, /Opened with the wrong roster/);
+});
+
+test("only administrators get the event-wide missed-voter export", async () => {
+  const events = await source("app/api/events/[eventId]/results/route.ts");
+  const evaluate = await source("app/components/evaluate.tsx");
+  const admin = await source("app/components/admin.tsx");
+
+  assert.match(events, /requireAdminClaim\(token\)/);
+  assert.match(events, /const rawFrozenIds: unknown = campaign\.data\(\)\?\.frozenVoterIds/);
+  // Choosing an event prepares a draft. Only opening it freezes voters and
+  // makes those people part of the event's chase list.
+  assert.match(events, /timestampMillis\(campaign\.data\(\)\?\.rosterFrozenAt\) == null\) return \[\]/);
+  assert.match(events, /const removed = member\?\.active === false \|\| !member/);
+  assert.match(events, /status: removed/);
+  assert.match(events, /nonParticipants,/);
+  assert.doesNotMatch(evaluate, /Export who hasn&apos;t answered/);
+  assert.match(admin, /Export who hasn&apos;t answered \(\{eventResults\.nonParticipants\?\.length \?\? 0\}\)/);
 });
 
 test("the unlisted walkthrough cannot touch real data and is not linked or indexed", async () => {
@@ -874,7 +931,7 @@ test("event results belong to the selected event, and read a cohort at a time", 
   assert.match(admin, /for \(const person of eventResults\.everyone\)/);
 });
 
-test("no result is withheld unless a threshold was deliberately configured", async () => {
+test("every result surface enforces the three-person privacy floor", async () => {
   const evaluation = await source("lib/evaluation.ts");
   const results = await source("app/api/campaigns/[campaignId]/results/route.ts");
   const create = await source("app/api/groups/route.ts");
@@ -882,15 +939,12 @@ test("no result is withheld unless a threshold was deliberately configured", asy
   const rules = await source("firestore.rules");
   const admin = await source("app/components/admin.tsx");
 
-  // The floor of five was removed once and survived in six places, which is
-  // why every row still read "Hidden" however many people had answered.
-  assert.doesNotMatch(evaluation, /minRespondents as number\) >= 5/);
-  assert.doesNotMatch(results, /campaign\.minRespondents >= 5/);
-  assert.match(create, /minRespondents: 1,/);
-  assert.match(seed, /minRespondents: 1,/);
-  assert.match(rules, /data\.minRespondents is int && data\.minRespondents >= 1/);
-  // And the chip only speaks when a threshold is actually set.
-  assert.match(admin, /campaign\.minRespondents > 1/);
+  assert.match(evaluation, /MIN_RESULT_RESPONDENTS = 3/);
+  assert.match(results, /const minRespondents = Math\.max\(3,/);
+  assert.match(create, /minRespondents: 3,/);
+  assert.match(seed, /minRespondents: 3,/);
+  assert.match(rules, /data\.minRespondents is int && data\.minRespondents >= 3/);
+  assert.match(admin, /at least \{Math\.max\(3, campaign\?\.minRespondents/);
 });
 
 test("scores are for administrators; a leader gets participation only", async () => {
@@ -1017,6 +1071,77 @@ test("club-wide people can be put in the order they are scored", async () => {
   assert.match(route, /new Set\(ids\)\.size !== ids\.length/);
   assert.match(route, /The club-wide list changed\. Reload and try again\./);
   assert.match(admin, /Move \$\{person\.displayName\} earlier/);
+  // Pointer Events reach mouse, pen, and touch. Native drag events do not fire
+  // on most phones, which made the visible handle inert there.
+  assert.match(admin, /onPointerDown=\{\(event\) => \{/);
+  assert.match(admin, /rowAtPoint\(clientX, clientY, "tr\[data-officer-id\]"\)/);
+  // An officer card is over 230px tall on a phone, so about three fit. Without
+  // the list scrolling under the drag, a handle could only ever reach its
+  // neighbour and the other five officers were unreachable by dragging.
+  assert.match(admin, /officerScroll\.update\(event\.clientX, event\.clientY\)/);
+  assert.match(admin, /officerScroll\.begin\(event\.currentTarget, event\.currentTarget\.closest\("tbody"\)\)/);
+  assert.match(admin, /officerScroll\.stop\(\)/);
+  assert.match(admin, /finishOfficerDrag\(\)/);
+  assert.match(admin, /const \[optimisticOrder, setOptimisticOrder\]/);
+  assert.match(admin, /setOptimisticOrder\(\[\.\.\.ids\]\)/);
+  assert.match(admin, /commitOfficerOrder\(moveOfficerTo\(carried, target\)\)/);
+  assert.match(admin, /<Icon name="grip"/);
+  assert.match(admin, /table--officers/);
+});
+
+test("group rosters reorder immediately with mouse, touch, or keyboard", async () => {
+  const evaluate = await source("app/components/evaluate.tsx");
+  const page = await source("app/page.tsx");
+
+  assert.match(evaluate, /\.roster-row\[data-member-id\]/);
+  assert.match(evaluate, /onPointerDown=\{\(event\) => \{/);
+  assert.match(evaluate, /rowAtPoint\(clientX, clientY, "\.roster-row\[data-member-id\]"\)/);
+  // A roster is longer than a screen, so the drag has to be able to travel.
+  assert.match(evaluate, /rosterScroll\.update\(event\.clientX, event\.clientY\)/);
+  assert.match(evaluate, /rosterScroll\.begin\(event\.currentTarget, event\.currentTarget\.closest\("\.roster"\)\)/);
+  assert.match(evaluate, /rosterScroll\.stop\(\)/);
+  assert.match(evaluate, /finishMemberDrag\(\)/);
+  assert.match(evaluate, /const \[optimisticOrder, setOptimisticOrder\]/);
+  assert.match(evaluate, /setOptimisticOrder\(\[\.\.\.ids\]\)/);
+  assert.match(evaluate, /commitOrder\(moveTo\(carried, target\)\)/);
+  assert.match(evaluate, /<Icon name="grip"/);
+  assert.match(page, /orderLocked=\{campaignState === "open" \|\| campaignState === "paused"\}/);
+  assert.match(page, /onReorder=\{handleReorderRoster\}/);
+});
+
+test("a drag can reach a row that is off the bottom of the phone", async () => {
+  const hook = await source("app/components/use-edge-autoscroll.ts");
+
+  // The handle takes touch-action: none, or the browser reads the first
+  // downward millimetre as a scroll and cancels the drag. That also stops the
+  // list scrolling while a finger is down, so whatever was on screen when the
+  // drag began used to be the whole of what could be dropped onto.
+  const css = await source("app/globals.css");
+  assert.match(css, /\.drag-handle \{[^}]*touch-action: none/);
+
+  // So the drag scrolls the list itself, faster the deeper into the edge band
+  // the pointer sits.
+  assert.match(hook, /requestAnimationFrame\(step\)/);
+  assert.match(hook, /scrollBy\(scroller\.current, delta\)/);
+
+  // The rows move under a finger that is holding still, so the hit test has to
+  // run again on every scrolled frame or the drop target stays whatever it was
+  // when the pointer last moved.
+  assert.match(hook, /handler\.current\(at\.x, probeY\(at\.y\)\)/);
+
+  // elementsFromPoint, not elementFromPoint: at the bottom of a phone the
+  // topmost element is the fixed navigation bar, so the singular form answered
+  // "no row here" for the whole band that triggers the scroll, and the drop
+  // was lost. The row is still in the stack, underneath the bar.
+  assert.match(hook, /document\.elementsFromPoint\(clientX, clientY\)/);
+
+  // And only as far as the list goes: holding at the bottom edge once the last
+  // row has arrived used to carry the whole page away with it.
+  assert.match(hook, /bounds\.bottom <= window\.innerHeight - BOTTOM_INSET/);
+  assert.match(hook, /bounds\.top >= TOP_INSET/);
+
+  // A drag that ends with the component unmounted still has to let the loop go.
+  assert.match(hook, /useEffect\(\(\) => stop, \[\]\)/);
 });
 
 test("a public group is findable and joinable without a code", async () => {
@@ -1041,6 +1166,23 @@ test("a public group is findable and joinable without a code", async () => {
 
   assert.match(create, /const visibility = body\.visibility === "public" \? "public" : "code"/);
   assert.match(evaluate, /Groups you can join/);
+});
+
+test("a member who joined after the roster freeze sees an explanation instead of a score sheet", async () => {
+  const app = await source("app/page.tsx");
+  const evaluate = await source("app/components/evaluate.tsx");
+  const firebase = await source("lib/firebase.ts");
+  const history = await source("app/api/groups/[groupId]/history/route.ts");
+
+  // The browser decides the view from the same frozen voter list enforced by
+  // Rules, while the draft helper retains a clear defensive error if a stale
+  // page ever attempts the write anyway.
+  assert.match(app, /canVoterAnswerCampaign\(workspace\.campaign, uid\)/);
+  assert.match(app, /setGroupView\(submitted \? "done" : open \? "score" : "roster"\)/);
+  assert.match(app, /You cannot answer this evaluation because it opened before you joined/);
+  assert.match(firebase, /This evaluation opened before you joined, so you cannot answer this run/);
+  assert.match(history, /joinedLate \? "joined-late" : "not-started"/);
+  assert.match(evaluate, /This opened before you joined\. You will be included next time\./);
 });
 
 test("a group can be listed or taken back to its code, by its leader", async () => {

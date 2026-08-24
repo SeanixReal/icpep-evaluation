@@ -140,9 +140,8 @@ export async function supersedeGroupRun(db: Firestore, options: {
       criterionIds,
       expectedScoreKeys: [],
       rubricVersion: Number.isInteger(current.rubricVersion) ? current.rubricVersion : 1,
-      minRespondents: Number.isInteger(current.minRespondents) && Number(current.minRespondents) >= 1
-        ? current.minRespondents
-        : 1,
+      minRespondents: Math.max(3,
+        Number.isInteger(current.minRespondents) ? Number(current.minRespondents) : 0),
       // A deadline that has already passed would open a run nobody can submit
       // to, so it is dropped and the event's own deadline governs from here.
       ...(endsAt !== null && endsAt > Date.now() ? { endsAt: current.endsAt } : {}),

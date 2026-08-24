@@ -151,7 +151,7 @@ const campaign = {
   criterionIds,
   expectedScoreKeys,
   rubricVersion: 1,
-  minRespondents: 1,
+  minRespondents: 3,
   rosterVersion: 1,
   // Opening is the roster freeze, so a seeded evaluation always waits in
   // draft for an explicit open action by its leader or an administrator.

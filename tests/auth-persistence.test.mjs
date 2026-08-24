@@ -7,10 +7,10 @@ const firebaseSource = new URL("../lib/firebase.ts", import.meta.url);
 test("Google popup auth avoids IndexedDB persistence", async () => {
   const source = await readFile(firebaseSource, "utf8");
   const initializer = source.match(
-    /function getBrowserAuth\(app: FirebaseApp\): Auth \{[\s\S]*?\n\}\n\nexport function getFirebaseServices/,
+    /function getBrowserAuth\(app: FirebaseApp\): Auth \{[\s\S]*?\r?\n\}\r?\n\r?\nexport function getFirebaseServices/,
   )?.[0] ?? "";
   const services = source.match(
-    /export function getFirebaseServices\(\): FirebaseServices \{[\s\S]*?\n\}\n\nexport function resetFirebaseServicesForTests/,
+    /export function getFirebaseServices\(\): FirebaseServices \{[\s\S]*?\r?\n\}\r?\n\r?\nexport function resetFirebaseServicesForTests/,
   )?.[0] ?? "";
 
   assert.ok(initializer, "browser auth should be initialized explicitly");

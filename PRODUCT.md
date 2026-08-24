@@ -37,6 +37,11 @@ The product replaces paper/manual collection with a fast phone-first workbook.
 It is not a course/faculty evaluation, grading system, public survey, or social
 network.
 
+Admin information is split by state: People shows current access and active
+memberships; removed memberships live in Archive with their restore action.
+Club-wide ordering supports pointer dragging and explicit move controls so the
+same operation works with mouse, touch, pen, and keyboard.
+
 ## Group-code and roster contract
 
 1. Access starts with **Continue with Google**. Email/password, anonymous auth,
@@ -83,6 +88,9 @@ network.
   The browser and Firestore Rules both stop scoring at that deadline.
 - Every open eligible member evaluates every frozen target. The horizontal
   member rail is an enhancement; explicit navigation remains available.
+- Opening freezes both target IDs and `frozenVoterIds`. A member who joins
+  afterwards sees the roster and a plain explanation instead of the score
+  sheet, cannot save or submit that run, and becomes eligible next time.
 - The default rubric has five supplied criteria, each an integer 1–5 score:
   attendance at meetings; participation in discussions; respect for others'
   opinions; meeting deadlines; leadership and initiative.
@@ -106,7 +114,8 @@ network.
   metrics only. Scores are visible to administrators alone: a leader receives
   the same shape with the numbers nulled, so nothing downstream has to guess
   whether a null means "suppressed" or "not for you".
-- Each campaign carries its own `minRespondents` threshold and one is the floor.
+- Each campaign carries `minRespondents`; three is the enforced disclosure floor, including for older runs that stored a lower value.
+- Group leaders can see their roster's participation but cannot export it. Administrators get one event-wide “who has not answered” export with group and status; it never contains scores.
   It was previously clamped up to five, which kept results hidden however many
   people had answered; a chapter group is often smaller than five, so the
   suppression floor now defaults to 1 and a campaign that wants a higher bar

@@ -11,6 +11,7 @@ import {
   profileAnswers,
   sameList,
   safeId,
+  timestampMillis,
   validateBallot,
   validPosition,
 } from "../../../../lib/server/domain";
@@ -61,6 +62,7 @@ export async function POST(request: Request): Promise<NextResponse> {
     const committeeRef = db.doc(`committees/${committeeId}`);
     const ballotRef = db.doc(`campaigns/${campaignId}/ballots/${token.uid}`);
     const draftRef = db.doc(`campaigns/${campaignId}/drafts/${token.uid}`);
+    const now = new Date();
 
     const result = await db.runTransaction(async (transaction) => {
       const campaignSnapshot = await transaction.get(campaignRef);
@@ -92,7 +94,16 @@ export async function POST(request: Request): Promise<NextResponse> {
       if (campaign.rubricVersion !== rubricVersion) {
         conflict();
       }
-      if (effectiveCampaignStatus(campaign as never, new Date()) !== "open") {
+      let authoritativeEndsAt = campaign.endsAt;
+      if (safeId(campaign.eventId)) {
+        const eventSnapshot = await transaction.get(db.doc(`events/${campaign.eventId}`));
+        authoritativeEndsAt = eventSnapshot.data()?.endsAt;
+        const eventEndsAt = timestampMillis(authoritativeEndsAt);
+        if (!eventSnapshot.exists || (eventEndsAt != null && now.getTime() >= eventEndsAt)) {
+          throw new ApiError(409, "This event's closing date has passed. Your saved draft was not submitted.");
+        }
+      }
+      if (effectiveCampaignStatus({ ...campaign, endsAt: authoritativeEndsAt } as never, now) !== "open") {
         conflict();
       }
 

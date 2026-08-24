@@ -187,7 +187,7 @@ async function seedData() {
     criterionIds: criteria.map((criterion) => criterion.id),
     expectedScoreKeys: targets.flatMap((target) => criteria.map((c) => `${target.id}__${c.id}`)),
     rubricVersion: 1,
-    minRespondents: 1,
+    minRespondents: 3,
     rosterVersion: 1,
     // Left in draft deliberately: opening is the roster freeze, and doing it
     // by hand is the first thing worth seeing work.

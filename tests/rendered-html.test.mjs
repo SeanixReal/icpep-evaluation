@@ -157,6 +157,16 @@ test("a dialog taller than the phone keeps its buttons reachable", async () => {
   assert.match(body, /min-height: 0/, "a flex child needs this before it will scroll");
 });
 
+test("desktop admin dialogs leave the persistent sidebar visually stable", async () => {
+  const admin = await readFile(new URL("app/components/admin.tsx", templateRoot), "utf8");
+  const css = await readFile(new URL("app/globals.css", templateRoot), "utf8");
+
+  assert.match(admin, /dialog-backdrop dialog-backdrop--workspace/);
+  assert.match(css, /\.dialog-backdrop--workspace \{ left: 272px; \}/);
+  assert.match(css, /\.dialog-backdrop--workspace::before[\s\S]*?width: 272px/);
+  assert.match(css, /@media \(max-width: 900px\)[\s\S]*?\.dialog-backdrop--workspace \{ left: 0; \}/);
+});
+
 test("a score cannot exceed the ceiling its own criterion set", async () => {
   const page = await readFile(new URL("app/page.tsx", templateRoot), "utf8");
   const setScore = page.match(/const setScore = [^;]*;[\s\S]{0,300}?const safe = [^;]*;/)?.[0] ?? "";
@@ -194,6 +204,45 @@ test("glass is chrome only, and nothing unreadable sits on it", async () => {
 
   // The bar cannot be widened by content overflowing the page.
   assert.match(css, /html \{ min-width: 320px; overflow-x: clip; \}/);
+});
+
+test("a results table too wide for the phone pans instead of being cropped", async () => {
+  const css = (await readFile(new URL("app/globals.css", templateRoot), "utf8"))
+    .replace(/\/\*[\s\S]*?\*\//g, "");
+  const admin = await readFile(new URL("app/components/admin.tsx", templateRoot), "utf8");
+
+  // The scroller is the wrapper, never the table. A table carrying its own
+  // min-width cannot also be the box that scrolls it -- min-width beats
+  // max-width, so the table simply grew to 640px inside a 313px panel and the
+  // panel, which hides its overflow, cropped the average column off the side
+  // of the phone with no way to reach it.
+  const results = admin.match(/<div className="panel-scroll">\s*<table className="table table--results"/);
+  assert.ok(results, "the officer results table needs a scroller around it");
+  assert.match(admin, /<div className="panel-scroll">\s*<table className="table table--results table--results-wide"/);
+
+  // Its min-widths stay, because they are the floor for the content inside the
+  // scroller -- which is what gives the wrapper something to scroll.
+  assert.match(css, /\.panel-scroll > \.table--results \{ min-width: 640px; \}/);
+  assert.match(css, /\.panel-scroll > \.table--results-wide \{ min-width: 760px; \}/);
+
+  // A bare table made into a scroller needs the ceiling as well as the
+  // overflow, or it grows to its content and scrolls nothing at all.
+  assert.match(css, /\.table:not\(\.score-table\) \{ display: block; overflow-x: auto; max-width: 100%; \}/);
+
+  // And a table already inside a scroller is the content, not a second
+  // scroller: left as a block it loses table-layout: fixed with it.
+  assert.match(css, /\.panel-scroll > \.table:not\(\.table--stack\) \{\s*display: table; overflow-x: visible; max-width: none;\s*\}/);
+
+  // Panning a table whose first column is a person's name would lose the name,
+  // which is the one cell every other cell is about.
+  assert.match(css, /\.table--results > tbody > tr:not\(\.detail-row\) > :first-child \{\s*position: sticky; left: 0; z-index: 1;\s*\}|position: sticky; left: 0; z-index: 1;/);
+  // Not the disclosure underneath a person: that row is one cell spanning every
+  // column, so pinning it gave the criteria panel a column's background and an
+  // edge down the middle of nothing.
+  assert.match(css, /tbody > tr:not\(\.detail-row\) > :first-child \{ background: var\(--surface\); \}/);
+  // A pinned column needs an edge, or the numbers slide under it with nothing
+  // to say they went behind something rather than ran out.
+  assert.match(css, /\.table--results > tbody > tr:not\(\.detail-row\) > :first-child::after/);
 });
 
 test("spacing and separation come from the system, not from call sites", async () => {

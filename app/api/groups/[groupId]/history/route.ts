@@ -76,20 +76,27 @@ export async function GET(request: Request, context: RouteContext): Promise<Next
       // An event that has not opened yet is still ahead of this member, so it
       // belongs to them however long the group ran before they arrived.
       const openedAtMillis = timestampMillis(campaign.rosterFrozenAt);
+      const frozenVoterIds = Array.isArray(campaign.frozenVoterIds)
+        ? campaign.frozenVoterIds.filter((uid: unknown): uid is string => typeof uid === "string")
+        : null;
       // Anything they answered stays theirs whatever the dates say. Scoping the
       // list must never delete somebody's own record of what they sent.
       const beforeThem = joinedAt != null && openedAtMillis != null && openedAtMillis < joinedAt;
-      if (beforeThem && !draft) return [];
+      const current = safeId(group.campaignId) && group.campaignId === snapshot.id;
+      const joinedLate = !draft && frozenVoterIds !== null && !frozenVoterIds.includes(token.uid);
+      // Keep the current run so the member can see why it is unavailable.
+      // Older runs from before their membership remain somebody else's record.
+      if (beforeThem && !draft && !current) return [];
       const submitted = draft?.state === "submitted";
       const entry: MemberEvaluationHistoryEntry = {
         campaignId: snapshot.id,
         eventId: safeId(campaign.eventId) ? campaign.eventId : null,
         title: typeof campaign.title === "string" && campaign.title.length > 0 ? campaign.title : "Evaluation",
         status: effectiveCampaignStatus(campaign as never, now),
-        participation: submitted ? "submitted" : draft ? "in-progress" : "not-started",
+        participation: submitted ? "submitted" : draft ? "in-progress" : joinedLate ? "joined-late" : "not-started",
         submittedAt: submitted ? isoOrNull(draft?.submittedAt) : null,
         openedAt: isoOrNull(campaign.rosterFrozenAt),
-        current: safeId(group.campaignId) && group.campaignId === snapshot.id,
+        current,
       };
       return [{
         entry,

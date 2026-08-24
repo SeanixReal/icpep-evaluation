@@ -6,6 +6,7 @@ import { AddPlaceholderForm, InlineRename, ParticipationSummary, positionLabel, 
 import { csvFilename, downloadCsv, toCsv, type CsvValue } from "../../lib/csv";
 import { isJoinCodeUsable } from "../../lib/evaluation";
 import { useModalDialog } from "./use-modal-dialog";
+import { rowAtPoint, useEdgeAutoScroll } from "./use-edge-autoscroll";
 import { buildGroupInviteUrl } from "../../lib/invites";
 import type {
   AdminUserRecord,
@@ -89,7 +90,7 @@ function LinkOfficerDialog({
     .map((person) => person.id));
 
   return (
-    <div className="dialog-backdrop" role="presentation" onMouseDown={(event) => {
+    <div className="dialog-backdrop dialog-backdrop--workspace" role="presentation" onMouseDown={(event) => {
       if (event.target === event.currentTarget && !busy) onCancel();
     }}>
       <div ref={dialogRef} tabIndex={-1} className="dialog" role="dialog" aria-modal="true" aria-labelledby="link-officer-title">
@@ -184,7 +185,7 @@ function OfficerLinkDialog({
   const changed = trimmed !== current;
 
   return (
-    <div className="dialog-backdrop" role="presentation" onMouseDown={(event) => {
+    <div className="dialog-backdrop dialog-backdrop--workspace" role="presentation" onMouseDown={(event) => {
       if (event.target === event.currentTarget && !busy) onCancel();
     }}>
       <div ref={dialogRef} tabIndex={-1} className="dialog" role="dialog" aria-modal="true" aria-labelledby="officer-link-title">
@@ -312,7 +313,7 @@ function PersonDialog({
         : null;
 
   return (
-    <div className="dialog-backdrop" role="presentation" onMouseDown={(event) => {
+    <div className="dialog-backdrop dialog-backdrop--workspace" role="presentation" onMouseDown={(event) => {
       if (event.target === event.currentTarget && !busy) onClose();
     }}>
       <div ref={dialogRef} tabIndex={-1} className="dialog dialog--wide" role="dialog" aria-modal="true" aria-labelledby="person-title">
@@ -449,7 +450,7 @@ function PeopleDirectory({
   const shown = needle
     ? users.filter((user) => user.displayName.toLowerCase().includes(needle) ||
         user.email.toLowerCase().includes(needle) ||
-        user.groups.some((group) => group.groupName.toLowerCase().includes(needle)))
+        user.groups.some((group) => group.active && group.groupName.toLowerCase().includes(needle)))
     : users;
 
   return (
@@ -497,8 +498,9 @@ function PeopleDirectory({
             </tr>
           </thead>
           <tbody>
-            {shown.map((user) => (
-              <tr key={user.uid}>
+            {shown.map((user) => {
+              const activeGroups = user.groups.filter((group) => group.active);
+              return <tr key={user.uid}>
                 <th scope="row">
                   <span className="user-cell">
                     <strong>{user.displayName}</strong>
@@ -506,15 +508,14 @@ function PeopleDirectory({
                   </span>
                 </th>
                 <td>
-                  {user.groups.length === 0 ? (
-                    <span className="chip">No groups</span>
+                  {activeGroups.length === 0 ? (
+                    <span className="chip">No active groups</span>
                   ) : (
                     <span className="user-groups">
-                      {user.groups.map((group) => (
-                        <span className={group.active ? "chip" : "chip chip--muted"} key={group.groupId}>
+                      {activeGroups.map((group) => (
+                        <span className="chip" key={group.groupId}>
                           {group.groupName}
                           {group.role === "leader" ? " · leads" : ""}
-                          {group.active ? "" : " · removed"}
                         </span>
                       ))}
                     </span>
@@ -545,8 +546,8 @@ function PeopleDirectory({
                     </button>
                   </span>
                 </td>
-              </tr>
-            ))}
+              </tr>;
+            })}
           </tbody>
         </table>
         </div>
@@ -572,6 +573,26 @@ function lifecycleControl(state: CampaignStatus) {
     return { next: "open" as const, label: "Resume evaluation", note: "Paused. People can score again." };
   }
   return { next: "open" as const, label: "Open evaluation", note: "Locks the roster and lets people score and submit." };
+}
+
+/** A quiet disclosure that keeps the result row's geometry unchanged. */
+function CriteriaToggle({ open, controls, onToggle }: {
+  open: boolean;
+  controls: string;
+  onToggle: () => void;
+}) {
+  return (
+    <button
+      className="criteria-toggle"
+      type="button"
+      aria-expanded={open}
+      aria-controls={controls}
+      onClick={onToggle}
+    >
+      <span>{open ? "Hide criteria" : "View criteria"}</span>
+      <Icon name={open ? "arrow-up" : "arrow-down"} size={14} />
+    </button>
+  );
 }
 
 function deadlineMillis(value: unknown): number | null {
@@ -771,7 +792,7 @@ function RunResultsDialog({
   };
 
   return (
-    <div className="dialog-backdrop" role="presentation" onMouseDown={(event) => {
+    <div className="dialog-backdrop dialog-backdrop--workspace" role="presentation" onMouseDown={(event) => {
       if (event.target === event.currentTarget && !busy) onClose();
     }}>
       <div ref={dialogRef} tabIndex={-1} className="dialog dialog--wide" role="dialog" aria-modal="true" aria-labelledby="run-results-title">
@@ -1072,7 +1093,7 @@ function GroupManagerDialog({
 
   return (
     <>
-      <div className="dialog-backdrop" role="presentation" onMouseDown={(event) => {
+      <div className="dialog-backdrop dialog-backdrop--workspace" role="presentation" onMouseDown={(event) => {
         if (event.target === event.currentTarget && !busy) onClose();
       }}>
         <div ref={dialogRef} tabIndex={-1} className="dialog dialog--wide" role="dialog" aria-modal="true" aria-labelledby="manage-group-title">
@@ -1322,10 +1343,7 @@ function GroupManagerDialog({
                   respondents an average can be worked back to one of them, so
                   this no longer claims otherwise. */}
               <p>
-                Averages only, never individual responses. With few respondents an average can still point to one.
-                {campaign?.minRespondents && campaign.minRespondents > 1
-                  ? ` Hidden under ${campaign.minRespondents} respondents.`
-                  : ""}
+                Responses are never linked to names. Only averages are shown, and they stay hidden until at least {Math.max(3, campaign?.minRespondents ?? 0)} people submit.
               </p>
               {/* Reading an old event's results is not the same act as
                   changing which event the group is running, so it does not
@@ -1386,7 +1404,7 @@ function GroupManagerDialog({
                         </button>
                       </span>
                       <div className="dialog-scroll">
-                        <table className="table">
+                        <table className="table table--results">
                           <thead>
                             <tr>
                               <th scope="col">Person</th>
@@ -1397,6 +1415,7 @@ function GroupManagerDialog({
                           <tbody>
                             {overallByTarget.map((row) => {
                               const open = expanded.has(row.targetId);
+                              const detailId = `group-criteria-${row.targetId}`;
                               return (
                                 <Fragment key={row.targetId}>
                                   <tr>
@@ -1404,31 +1423,27 @@ function GroupManagerDialog({
                                     <td>{row.suppressed ? "Hidden" : row.n ?? "—"}</td>
                                     <td className="num">{row.mean == null ? "—" : row.mean.toFixed(2)}</td>
                                     <td className="num">
-                                      <button
-                                        className="btn btn--ghost btn--sm"
-                                        type="button"
-                                        aria-expanded={open}
-                                        onClick={() => toggleExpanded(row.targetId)}
-                                      >
-                                        {open ? "Hide criteria" : "Criteria"}
-                                      </button>
+                                      <CriteriaToggle open={open} controls={detailId}
+                                        onToggle={() => toggleExpanded(row.targetId)} />
                                     </td>
                                   </tr>
                                   {open ? (
                                     <tr className="detail-row">
                                       <td colSpan={4}>
-                                        <table className="table table--nested">
-                                          <thead><tr><th scope="col">Criterion</th><th scope="col">Responses</th><th scope="col">Average</th></tr></thead>
-                                          <tbody>
-                                            {results.aggregates.filter((item) => item.targetId === row.targetId).map((item) => (
-                                              <tr key={item.criterionId}>
-                                                <th scope="row">{criterionLabel(item.criterionId)}</th>
-                                                <td>{item.suppressed ? "Hidden" : item.n ?? "—"}</td>
-                                                <td className="num">{item.suppressed || item.mean == null ? "—" : item.mean.toFixed(2)}</td>
-                                              </tr>
-                                            ))}
-                                          </tbody>
-                                        </table>
+                                        <div className="criteria-panel" id={detailId}>
+                                          <table className="table table--nested">
+                                            <thead><tr><th scope="col">Criterion</th><th scope="col">Responses</th><th scope="col">Average</th></tr></thead>
+                                            <tbody>
+                                              {results.aggregates.filter((item) => item.targetId === row.targetId).map((item) => (
+                                                <tr key={item.criterionId}>
+                                                  <th scope="row">{criterionLabel(item.criterionId)}</th>
+                                                  <td>{item.suppressed ? "Hidden" : item.n ?? "—"}</td>
+                                                  <td className="num">{item.suppressed || item.mean == null ? "—" : item.mean.toFixed(2)}</td>
+                                                </tr>
+                                              ))}
+                                            </tbody>
+                                          </table>
+                                        </div>
                                       </td>
                                     </tr>
                                   ) : null}
@@ -1835,7 +1850,7 @@ export function AdminConsole({
   onAddGlobalTarget: (input: { displayName: string; title: string; email?: string }) => void;
   onToggleGlobalTarget: (targetId: string, active: boolean) => void;
   onRemoveGlobalTarget: (targetId: string) => void;
-  onReorderGlobalTargets: (ids: readonly string[]) => void;
+  onReorderGlobalTargets: (ids: readonly string[]) => Promise<void>;
   onCreateEvent: (title: string) => void;
   onRenameEvent: (eventId: string, title: string) => void;
   onSetEventDeadline: (eventId: string, endsAt: Date | null) => void;
@@ -1885,6 +1900,9 @@ export function AdminConsole({
   /** The officer currently being dragged, and the row it is hovering over. */
   const [draggingOfficer, setDraggingOfficer] = useState<string | null>(null);
   const [dropTarget, setDropTarget] = useState<string | null>(null);
+  const draggingOfficerRef = useRef<string | null>(null);
+  const dropTargetRef = useRef<string | null>(null);
+  const [optimisticOrder, setOptimisticOrder] = useState<readonly string[] | null>(null);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
   const [cohortPage, setCohortPage] = useState(0);
 
@@ -1928,13 +1946,27 @@ export function AdminConsole({
   const managingJoinsOpen = Boolean(managingCode && isJoinCodeUsable(managingCode));
   const activeGlobals = globalTargets.filter((person) => person.active).length;
 
+  // Move immediately so a completed drag reads as a completed action. When
+  // the request settles, the parent has already reloaded authoritative order.
+  const targetsById = new Map(globalTargets.map((person) => [person.id, person]));
+  const orderedTargets = optimisticOrder
+    ? optimisticOrder.flatMap((id) => {
+      const person = targetsById.get(id);
+      return person ? [person] : [];
+    })
+    : globalTargets;
+  const commitOfficerOrder = (ids: readonly string[]) => {
+    setOptimisticOrder([...ids]);
+    void onReorderGlobalTargets(ids).finally(() => setOptimisticOrder(null));
+  };
+
   /**
    * The whole list with one person lifted out and put back at another's
    * position. A drop is not a swap: dragging the eighth officer to the top
    * should leave the other seven in order behind them, which swapping does not.
    */
   const moveOfficerTo = (fromId: string, toId: string) => {
-    const ids = globalTargets.map((person) => person.id);
+    const ids = orderedTargets.map((person) => person.id);
     const from = ids.indexOf(fromId);
     const to = ids.indexOf(toId);
     if (from < 0 || to < 0 || from === to) return ids;
@@ -1944,11 +1976,42 @@ export function AdminConsole({
 
   /** The whole list with one person shifted, which is what the route takes. */
   const moveGlobalTarget = (index: number, delta: number) => {
-    const ids = globalTargets.map((person) => person.id);
+    const ids = orderedTargets.map((person) => person.id);
     const target = index + delta;
     if (target < 0 || target >= ids.length) return ids;
     [ids[index], ids[target]] = [ids[target], ids[index]];
     return ids;
+  };
+
+  /**
+   * Pointer Events make the visible handle work with a mouse, pen, or thumb.
+   * Native HTML drag events never fire on most touch browsers, which left the
+   * handle in the mobile UI as a control that could not do anything.
+   */
+  const pointOfficerAt = (clientX: number, clientY: number) => {
+    const carried = draggingOfficerRef.current;
+    if (!carried) return;
+    const next = rowAtPoint(clientX, clientY, "tr[data-officer-id]")?.dataset.officerId ?? null;
+    if (!next || next === carried || next === dropTargetRef.current) return;
+    dropTargetRef.current = next;
+    setDropTarget(next);
+  };
+
+  /* An officer card is taller than a third of a phone, so without this a drag
+     can only ever reach the neighbour already on screen. */
+  const officerScroll = useEdgeAutoScroll(pointOfficerAt);
+
+  const finishOfficerDrag = () => {
+    officerScroll.stop();
+    const carried = draggingOfficerRef.current;
+    const target = dropTargetRef.current;
+    draggingOfficerRef.current = null;
+    dropTargetRef.current = null;
+    setDraggingOfficer(null);
+    setDropTarget(null);
+    if (carried && target && carried !== target) {
+      commitOfficerOrder(moveOfficerTo(carried, target));
+    }
   };
 
   const toggleExpanded = (id: string) => setExpanded((current) => {
@@ -2010,6 +2073,27 @@ export function AdminConsole({
       ]);
     }
     downloadCsv(csvFilename(eventResults.eventTitle, "results"), toCsv(rows));
+  };
+
+  /** Participation only: the single admin-owned chase sheet for this event. */
+  const exportEventNonParticipants = () => {
+    if (!eventResults) return;
+    const labels = {
+      "not-started": "Not started",
+      "in-progress": "Started, not sent",
+      "did-not-answer": "Didn't answer",
+      removed: "Removed after opening",
+    } as const;
+    const rows: CsvValue[][] = [["Person", "Group", "Status", "Can still answer?"]];
+    for (const person of eventResults.nonParticipants ?? []) {
+      rows.push([
+        person.displayName,
+        person.groupName,
+        labels[person.status],
+        person.canStillAnswer ? "Yes" : "No",
+      ]);
+    }
+    downloadCsv(csvFilename(eventResults.eventTitle, "not-answered"), toCsv(rows));
   };
 
   const submitGroup = (event: FormEvent<HTMLFormElement>) => {
@@ -2180,18 +2264,30 @@ export function AdminConsole({
               <p className="table-note">
                 <strong>{eventResults.eventTitle}</strong> · {eventResults.uniqueRespondentCount ?? "Hidden"} unique respondents · one response per Google account
               </p>
+              <div className="panel-body" style={{ paddingInline: 0 }}>
+                <span className="user-actions">
+                  <button className="btn btn--sm" type="button" onClick={exportEventResults} disabled={!eventResults.people.length}>
+                    <Icon name="copy" size={14} />
+                    Export results
+                  </button>
+                  <button className="btn btn--sm" type="button" onClick={exportEventNonParticipants}>
+                    <Icon name="copy" size={14} />
+                    Export who hasn&apos;t answered ({eventResults.nonParticipants?.length ?? 0})
+                  </button>
+                </span>
+              </div>
               {/* The overall average is the result; the ten criteria behind it
                   are detail, so they open per person instead of filling the
                   table with ten rows each. */}
               {eventResults.people.length ? (
                 <>
-                  <div className="panel-body" style={{ paddingInline: 0 }}>
-                    <button className="btn btn--sm" type="button" onClick={exportEventResults}>
-                      <Icon name="copy" size={14} />
-                      Export to spreadsheet
-                    </button>
-                  </div>
-                  <table className="table">
+                  {/* The scroller is the wrapper, never the table itself. A
+                      table carrying its own min-width cannot also be the thing
+                      that scrolls it: min-width beats max-width, so the table
+                      grew to 640px inside a 313px panel and the panel simply
+                      cropped the average column off the side of the phone. */}
+                  <div className="panel-scroll">
+                  <table className="table table--results">
                     <thead>
                       <tr>
                         <th scope="col">Officer</th><th scope="col">Responses</th>
@@ -2201,6 +2297,7 @@ export function AdminConsole({
                     </thead>
                     <tbody>{eventResults.people.map((person) => {
                       const open = expanded.has(person.globalTargetId);
+                      const detailId = `officer-criteria-${person.globalTargetId}`;
                       return (
                         <Fragment key={person.globalTargetId}>
                           <tr>
@@ -2213,29 +2310,25 @@ export function AdminConsole({
                             <td>{person.respondentCount ?? "Hidden"}</td>
                             <td className="num">{person.overallMean == null ? "—" : person.overallMean.toFixed(2)}</td>
                             <td className="num">
-                              <button
-                                className="btn btn--ghost btn--sm"
-                                type="button"
-                                aria-expanded={open}
-                                onClick={() => toggleExpanded(person.globalTargetId)}
-                              >
-                                {open ? "Hide criteria" : "Criteria"}
-                              </button>
+                              <CriteriaToggle open={open} controls={detailId}
+                                onToggle={() => toggleExpanded(person.globalTargetId)} />
                             </td>
                           </tr>
                           {open ? (
                             <tr className="detail-row">
                               <td colSpan={4}>
-                                <table className="table table--nested">
-                                  <thead><tr><th scope="col">Criterion</th><th scope="col">Responses</th><th scope="col">Average</th></tr></thead>
-                                  <tbody>{person.criteria.map((criterion) => (
-                                    <tr key={criterion.criterionId}>
-                                      <th scope="row">{criterion.label}</th>
-                                      <td>{criterion.respondentCount ?? "Hidden"}</td>
-                                      <td className="num">{criterion.mean == null ? "—" : criterion.mean.toFixed(2)}</td>
-                                    </tr>
-                                  ))}</tbody>
-                                </table>
+                                <div className="criteria-panel" id={detailId}>
+                                  <table className="table table--nested">
+                                    <thead><tr><th scope="col">Criterion</th><th scope="col">Responses</th><th scope="col">Average</th></tr></thead>
+                                    <tbody>{person.criteria.map((criterion) => (
+                                      <tr key={criterion.criterionId}>
+                                        <th scope="row">{criterion.label}</th>
+                                        <td>{criterion.respondentCount ?? "Hidden"}</td>
+                                        <td className="num">{criterion.mean == null ? "—" : criterion.mean.toFixed(2)}</td>
+                                      </tr>
+                                    ))}</tbody>
+                                  </table>
+                                </div>
                               </td>
                             </tr>
                           ) : null}
@@ -2243,6 +2336,7 @@ export function AdminConsole({
                       );
                     })}</tbody>
                   </table>
+                  </div>
                 </>
               ) : <p className="table-note">No officer ratings have been submitted for this event.</p>}
               {/* The officers above are the club-wide people every group
@@ -2289,7 +2383,8 @@ export function AdminConsole({
                       </span>
                     ) : null}
                   </div>
-                  <table className="table">
+                  <div className="panel-scroll">
+                  <table className="table table--results table--results-wide">
                     <thead>
                       <tr>
                         <th scope="col">Person</th><th scope="col">Group</th>
@@ -2300,6 +2395,7 @@ export function AdminConsole({
                     <tbody>{(cohorts[page]?.people ?? []).map((person) => {
                       const rowKey = `${person.kind}-${person.id}`;
                       const open = expanded.has(rowKey);
+                      const detailId = `person-criteria-${rowKey.replace(/[^A-Za-z0-9_-]/g, "-")}`;
                       return (
                       <Fragment key={rowKey}>
                       <tr>
@@ -2318,30 +2414,26 @@ export function AdminConsole({
                         <td className="num">{person.overallMean == null ? "—" : person.overallMean.toFixed(2)}</td>
                         <td className="num">
                           {person.criteria.length ? (
-                            <button
-                              className="btn btn--ghost btn--sm"
-                              type="button"
-                              aria-expanded={open}
-                              onClick={() => toggleExpanded(rowKey)}
-                            >
-                              {open ? "Hide criteria" : "Criteria"}
-                            </button>
+                            <CriteriaToggle open={open} controls={detailId}
+                              onToggle={() => toggleExpanded(rowKey)} />
                           ) : null}
                         </td>
                       </tr>
                       {open ? (
                         <tr className="detail-row">
                           <td colSpan={5}>
-                            <table className="table table--nested">
-                              <thead><tr><th scope="col">Criterion</th><th scope="col">Responses</th><th scope="col">Average</th></tr></thead>
-                              <tbody>{person.criteria.map((criterion) => (
-                                <tr key={criterion.criterionId}>
-                                  <th scope="row">{criterion.label}</th>
-                                  <td>{criterion.respondentCount ?? "Hidden"}</td>
-                                  <td className="num">{criterion.mean == null ? "—" : criterion.mean.toFixed(2)}</td>
-                                </tr>
-                              ))}</tbody>
-                            </table>
+                            <div className="criteria-panel" id={detailId}>
+                              <table className="table table--nested">
+                                <thead><tr><th scope="col">Criterion</th><th scope="col">Responses</th><th scope="col">Average</th></tr></thead>
+                                <tbody>{person.criteria.map((criterion) => (
+                                  <tr key={criterion.criterionId}>
+                                    <th scope="row">{criterion.label}</th>
+                                    <td>{criterion.respondentCount ?? "Hidden"}</td>
+                                    <td className="num">{criterion.mean == null ? "—" : criterion.mean.toFixed(2)}</td>
+                                  </tr>
+                                ))}</tbody>
+                              </table>
+                            </div>
                           </td>
                         </tr>
                       ) : null}
@@ -2349,9 +2441,12 @@ export function AdminConsole({
                       );
                     })}</tbody>
                   </table>
+                  </div>
                 </>
               ) : null}
-              {eventResults.suppressed ? <p className="notice notice--info">Averages remain hidden until at least {eventResults.minimumRespondents} unique respondents submit.</p> : null}
+              <p className="notice notice--info">
+                Responses are never linked to names. Averages remain hidden until at least {eventResults.minimumRespondents} unique respondents submit.
+              </p>
             </div>
           ) : null}
         </div>
@@ -2504,14 +2599,14 @@ export function AdminConsole({
           <div>
             <h2>Club-wide people</h2>
             <p>
-              Added to every group&apos;s roster when it opens, in this order. Drag a row to move it,
+              Added to every group&apos;s roster when it opens, in this order. Drag the handle to move someone,
               or use the arrows. Evaluations already open keep the order they were opened with.
             </p>
           </div>
           <span className="chip">{activeGlobals} active</span>
         </div>
         {globalTargets.length ? (
-          <table className="table table--stack">
+          <table className="table table--stack table--officers">
             <thead>
               <tr>
                 <th scope="col">Name</th><th scope="col">Position</th>
@@ -2521,37 +2616,16 @@ export function AdminConsole({
               </tr>
             </thead>
             <tbody>
-              {globalTargets.map((person, index) => (
+              {orderedTargets.map((person, index) => (
                 <tr
                   key={person.id}
-                  draggable={!busy}
+                  data-officer-id={person.id}
                   data-dragging={draggingOfficer === person.id ? "true" : undefined}
                   data-drop-target={dropTarget === person.id && draggingOfficer !== person.id ? "true" : undefined}
-                  onDragStart={(event) => {
-                    setDraggingOfficer(person.id);
-                    event.dataTransfer.effectAllowed = "move";
-                    // Firefox will not start a drag without payload.
-                    event.dataTransfer.setData("text/plain", person.id);
-                  }}
-                  onDragOver={(event) => {
-                    if (!draggingOfficer) return;
-                    event.preventDefault();
-                    event.dataTransfer.dropEffect = "move";
-                    setDropTarget(person.id);
-                  }}
-                  onDragLeave={() => setDropTarget((current) => (current === person.id ? null : current))}
-                  onDrop={(event) => {
-                    event.preventDefault();
-                    const carried = draggingOfficer;
-                    setDraggingOfficer(null);
-                    setDropTarget(null);
-                    if (carried && carried !== person.id) onReorderGlobalTargets(moveOfficerTo(carried, person.id));
-                  }}
-                  onDragEnd={() => { setDraggingOfficer(null); setDropTarget(null); }}
                 >
-                  <th scope="row">{person.displayName}</th>
-                  <td>{person.title ?? positionLabel(person.position)}</td>
-                  <td>
+                  <th className="officer-name" scope="row">{person.displayName}</th>
+                  <td className="officer-role">{person.title ?? positionLabel(person.position)}</td>
+                  <td className="officer-link">
                     {/* The state and the address that produced it, because
                         "pending" without the address is untestable: an
                         administrator cannot tell a typo from a person who has
@@ -2569,18 +2643,18 @@ export function AdminConsole({
                       {person.linkedEmail ? <span>{person.linkedEmail}</span> : null}
                     </span>
                   </td>
-                  <td>
+                  <td className="officer-active">
                     <button
-                      className="btn btn--sm"
+                      className="btn btn--sm officer-active-toggle"
                       type="button"
                       aria-pressed={person.active}
                       onClick={() => onToggleGlobalTarget(person.id, !person.active)}
                     >
-                      {person.active ? "Yes" : "No"}
+                      {person.active ? "Included" : "Excluded"}
                     </button>
                   </td>
-                  <td className="num">
-                    <span className="user-actions">
+                  <td className="num officer-order">
+                    <span className="user-actions officer-actions">
                       {/* Dragging is the fast way and cannot be the only way.
                           It does not fire on touch and has no meaning to a
                           screen reader, so the same handle takes the arrow
@@ -2592,34 +2666,52 @@ export function AdminConsole({
                         className="drag-handle"
                         role="button"
                         tabIndex={busy ? -1 : 0}
-                        aria-label={`Reorder ${person.displayName}. Position ${index + 1} of ${globalTargets.length}. Use the arrow keys.`}
+                        aria-label={`Drag to reorder ${person.displayName}. Position ${index + 1} of ${orderedTargets.length}. Use the arrow keys.`}
+                        onPointerDown={(event) => {
+                          if (busy || (event.pointerType === "mouse" && event.button !== 0)) return;
+                          event.preventDefault();
+                          draggingOfficerRef.current = person.id;
+                          dropTargetRef.current = person.id;
+                          setDraggingOfficer(person.id);
+                          setDropTarget(person.id);
+                          officerScroll.begin(event.currentTarget, event.currentTarget.closest("tbody"));
+                          event.currentTarget.setPointerCapture(event.pointerId);
+                        }}
+                        onPointerMove={(event) => officerScroll.update(event.clientX, event.clientY)}
+                        onPointerUp={(event) => {
+                          if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+                            event.currentTarget.releasePointerCapture(event.pointerId);
+                          }
+                          finishOfficerDrag();
+                        }}
+                        onPointerCancel={finishOfficerDrag}
                         onKeyDown={(event) => {
                           if (busy) return;
                           const delta = event.key === "ArrowUp" ? -1 : event.key === "ArrowDown" ? 1 : 0;
                           if (delta === 0) return;
                           event.preventDefault();
-                          onReorderGlobalTargets(moveGlobalTarget(index, delta));
+                          commitOfficerOrder(moveGlobalTarget(index, delta));
                         }}
                       >
-                        <Icon name="dots" size={16} />
+                        <Icon name="grip" size={17} />
                       </span>
                       <button
                         className="btn btn--sm"
                         type="button"
                         disabled={busy || index === 0}
                         aria-label={`Move ${person.displayName} earlier`}
-                        onClick={() => onReorderGlobalTargets(moveGlobalTarget(index, -1))}
+                        onClick={() => commitOfficerOrder(moveGlobalTarget(index, -1))}
                       >
-                        <Icon name="arrow-left" size={14} />
+                        <Icon name="arrow-up" size={14} />
                       </button>
                       <button
                         className="btn btn--sm"
                         type="button"
-                        disabled={busy || index === globalTargets.length - 1}
+                        disabled={busy || index === orderedTargets.length - 1}
                         aria-label={`Move ${person.displayName} later`}
-                        onClick={() => onReorderGlobalTargets(moveGlobalTarget(index, 1))}
+                        onClick={() => commitOfficerOrder(moveGlobalTarget(index, 1))}
                       >
-                        <Icon name="arrow-right" size={14} />
+                        <Icon name="arrow-down" size={14} />
                       </button>
                       <button className="btn btn--danger btn--sm" type="button" disabled={busy} onClick={() => onRemoveGlobalTarget(person.id)}>
                         Remove

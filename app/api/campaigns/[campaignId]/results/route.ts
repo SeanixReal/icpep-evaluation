@@ -124,12 +124,10 @@ export async function GET(_request: Request, context: RouteContext): Promise<Nex
       ? Math.max(currentRosterUids.size, observedVoterUids.size)
       : Math.max(frozenEligibleCount, observedVoterUids.size);
     const startedCount = startedUids.size;
-    // A campaign carries its own threshold and one is the floor. This used to
-    // clamp up to five, which is why results stayed hidden however many people
-    // had answered.
-    const minRespondents = Number.isInteger(campaign.minRespondents) && campaign.minRespondents >= 1
-      ? campaign.minRespondents
-      : 1;
+    // Stored policy may raise the disclosure threshold, never lower the
+    // three-person privacy floor enforced by every result surface.
+    const minRespondents = Math.max(3,
+      Number.isInteger(campaign.minRespondents) ? Number(campaign.minRespondents) : 0);
     const metrics = privacySafeMetrics(
       rubric.targets,
       rubric.criteria,

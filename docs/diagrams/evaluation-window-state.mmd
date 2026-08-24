@@ -9,12 +9,19 @@ stateDiagram-v2
   Open --> Paused: POST state paused
   Paused: no new score writes; frozen list unchanged
   Paused --> Open: policy-approved reopen
-  Open --> Closed: POST state closed / end time
-  Paused --> Closed: close
+  Open --> Closed: POST state closed / authoritative event end time
+  Paused --> Closed: close / authoritative event end time
   Closed --> Archived: retention policy
   note right of Open
     exact rosterMemberIds rechecked before freeze
     rosterFrozenAt, rosterCommitteeId,
     rosterVersion, eligibleVoterCount,
-    targetIds and expectedScoreKeys
+    frozenVoterIds, targetIds and expectedScoreKeys
+    late joiner: roster visible, scoring unavailable
+    UI explains inclusion begins with next run
+  end note
+  note right of Closed
+    untouched frozen voter: Didn't answer
+    Can still answer: No
+    enforced in Rules, ballot route, state route, and export
   end note

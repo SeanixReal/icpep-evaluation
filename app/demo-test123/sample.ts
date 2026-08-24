@@ -86,7 +86,7 @@ export const sampleCampaign: CampaignRecord = {
   expectedScoreKeys: sampleTargets.flatMap((target) =>
     sampleCriteria.map((criterion) => `${target.id}__${criterion.id}`)),
   rubricVersion: 1,
-  minRespondents: 1,
+  minRespondents: 3,
   eventId: "evt-ga-2026",
   status: "open",
   manualOverride: "open",
@@ -212,9 +212,10 @@ export const sampleResults = {
 export const sampleEventResults: EventResults = {
   eventId: "evt-ga-2026",
   eventTitle: "General Assembly 2026",
-  minimumRespondents: 1,
+  minimumRespondents: 3,
   uniqueRespondentCount: 26,
   suppressed: false,
+  nonParticipants: [],
   everyone: [
     ...sampleGlobalTargets.map((officer, index) => ({
       id: officer.id,

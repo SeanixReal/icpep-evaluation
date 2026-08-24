@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getAdminDb } from "../../../../../lib/server/admin";
-import { safeId, timestampMillis } from "../../../../../lib/server/domain";
+import { effectiveCampaignStatus, safeId, timestampMillis } from "../../../../../lib/server/domain";
 import {
   badRequest,
   notFound,
@@ -8,7 +8,7 @@ import {
   sendError,
   verifyBearerToken,
 } from "../../../../../lib/server/http";
-import type { EventOfficerResult, EventPersonResult, EventResults } from "../../../../../lib/types";
+import type { EventNonParticipant, EventOfficerResult, EventPersonResult, EventResults } from "../../../../../lib/types";
 
 export const runtime = "nodejs";
 
@@ -50,9 +50,11 @@ export async function GET(request: Request, context: RouteContext): Promise<Next
       get size() { return this.docs.length; },
     };
     const eventTitle = typeof eventSnapshot.data()?.title === "string" ? eventSnapshot.data()!.title : "Event";
-    const minimumRespondents = Math.max(1, ...campaignSnapshot.docs.map((snapshot) => {
+    const eventEndsAt = eventSnapshot.data()?.endsAt;
+    const now = new Date();
+    const minimumRespondents = Math.max(3, ...campaignSnapshot.docs.map((snapshot) => {
       const value = snapshot.data()?.minRespondents;
-      return Number.isInteger(value) ? Number(value) : 1;
+      return Number.isInteger(value) ? Number(value) : 3;
     }));
 
     const candidates = (await Promise.all(campaignSnapshot.docs.map(async (campaign): Promise<Candidate[]> => {
@@ -210,6 +212,67 @@ export async function GET(request: Request, context: RouteContext): Promise<Next
       });
     }
 
+    /**
+     * One administrator-only chase list for the event, replacing the separate
+     * download on every group roster. The frozen voter IDs define who owed an
+     * answer; a person who joined later is therefore never mislabeled as
+     * missing. Removed voters stay visible with an explicit status because
+     * they were eligible when the run opened but can no longer submit.
+     */
+    const nonParticipants = (await Promise.all(campaignSnapshot.docs.map(async (campaign): Promise<EventNonParticipant[]> => {
+      // Selecting an event creates its draft campaign, but that does not mean
+      // the group ever started the evaluation. Only opening freezes a roster
+      // and creates a real obligation to answer. Without this check, every
+      // member of a group that merely selected Welcome Week appeared in the
+      // Welcome Week chase list even though their leader never opened it.
+      if (timestampMillis(campaign.data()?.rosterFrozenAt) == null) return [];
+      const campaignData = campaign.data() ?? {};
+      // The event document is authoritative. Campaigns copy its deadline so
+      // Rules can enforce it without another read, but a partial fan-out must
+      // never make this report claim somebody may answer past the event clock.
+      const effectiveState = effectiveCampaignStatus({
+        ...campaignData,
+        endsAt: eventEndsAt,
+      } as never, now);
+      const campaignAcceptsAnswers = effectiveState === "open";
+      const rosterId = campaign.data()?.rosterCommitteeId;
+      if (!safeId(rosterId)) return [];
+      const [memberSnapshot, draftSnapshot, ballotSnapshot] = await Promise.all([
+        db.collection(`committees/${rosterId}/members`).get(),
+        campaign.ref.collection("drafts").get(),
+        campaign.ref.collection("ballots").get(),
+      ]);
+      const members = new Map(memberSnapshot.docs.map((member) => [member.id, member.data() ?? {}]));
+      const rawFrozenIds: unknown = campaign.data()?.frozenVoterIds;
+      const frozenIds: string[] = Array.isArray(rawFrozenIds)
+        ? (rawFrozenIds as unknown[]).filter((uid): uid is string => safeId(uid))
+        : memberSnapshot.docs
+          .filter((member) => member.data()?.active !== false && member.data()?.placeholder !== true)
+          .map((member) => member.id);
+      const submitted = new Set(ballotSnapshot.docs
+        .filter((ballot) => ballot.data()?.state === "submitted")
+        .map((ballot) => ballot.id));
+      const started = new Set(draftSnapshot.docs.map((draft) => draft.id));
+      return [...new Set(frozenIds)].flatMap((uid) => {
+        if (submitted.has(uid)) return [];
+        const member = members.get(uid);
+        const removed = member?.active === false || !member;
+        const began = started.has(uid);
+        return [{
+          uid,
+          displayName: typeof member?.displayName === "string" ? member.displayName : "Former member",
+          groupId: rosterId,
+          groupName: groupNames.get(rosterId) ?? "Group",
+          status: removed
+            ? "removed" as const
+            : began ? "in-progress" as const
+              : campaignAcceptsAnswers ? "not-started" as const : "did-not-answer" as const,
+          canStillAnswer: campaignAcceptsAnswers && !removed,
+        }];
+      });
+    }))).flat().sort((left, right) =>
+      left.groupName.localeCompare(right.groupName) || left.displayName.localeCompare(right.displayName));
+
     const memberResults = (await Promise.all(campaignSnapshot.docs.map(async (campaign): Promise<EventPersonResult[]> => {
       const [targetSnapshot, ballotSnapshot, memberCriterionSnapshot] = await Promise.all([
         campaign.ref.collection("targets").get(),
@@ -305,6 +368,7 @@ export async function GET(request: Request, context: RouteContext): Promise<Next
       suppressed: unique.size < minimumRespondents,
       people: resultPeople,
       everyone,
+      nonParticipants,
     };
     return NextResponse.json(payload);
   } catch (error) {

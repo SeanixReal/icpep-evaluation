@@ -105,7 +105,16 @@ export async function POST(request: Request, context: RouteContext): Promise<Nex
       if (state === "open" && (campaign.status === "closed" || campaign.manualOverride === "closed")) {
         throw new ApiError(409, "Select a new event instead of reopening a closed evaluation.");
       }
-      const endsAt = timestampMillis(campaign.endsAt);
+      let authoritativeEndsAt = campaign.endsAt;
+      if (state === "open" && safeId(campaign.eventId)) {
+        const eventSnapshot = await transaction.get(db.doc(`events/${campaign.eventId}`));
+        authoritativeEndsAt = eventSnapshot.data()?.endsAt;
+        const eventEndsAt = timestampMillis(authoritativeEndsAt);
+        if (!eventSnapshot.exists || (eventEndsAt != null && Date.now() >= eventEndsAt)) {
+          throw new ApiError(409, "This event's closing date has passed. Select a new event instead.");
+        }
+      }
+      const endsAt = timestampMillis(authoritativeEndsAt);
       if (state === "open" && endsAt != null && Date.now() >= endsAt) {
         throw new ApiError(409, "This evaluation's deadline has passed. Select a new event instead.");
       }

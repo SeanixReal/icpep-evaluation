@@ -173,8 +173,9 @@ export async function POST(request: Request): Promise<NextResponse> {
         group: { id: committeeId, name: groupName, campaignId },
         membership: { groupId: committeeId, groupName, campaignId, position, active: true,
           joinedByCodeId: joinedByCodeId },
-        // A member who joins after the roster is frozen still scores everyone,
-        // but is not on this round's list of people being scored.
+        // The client uses this to offer any waiting placeholder name. Without
+        // one to claim, a member arriving after the freeze can see the roster
+        // but cannot score or submit until the group's next evaluation.
         joinedAfterFreeze: Boolean(campaign.rosterFrozenAt),
         alreadyJoined: membershipSnapshot.exists,
       };

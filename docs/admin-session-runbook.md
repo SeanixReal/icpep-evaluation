@@ -60,15 +60,21 @@ authorization, and roster freezing.
 2. Fetch group results from `GET /api/campaigns/<campaignId>/results`. For club-
    wide officers, select the event in Admin Console or fetch
    `GET /api/events/<eventId>/results`.
-3. Confirm aggregates are target/criterion only, groups/slices below `k=5` submitted ballots are
+3. Confirm aggregates are target/criterion only, groups/slices below `k=3` submitted ballots are
    suppressed. Event officer results count one ballot per Firebase UID across
    groups, suppress every criterion independently by its own respondent count,
    and return no email, UID, roster row, or raw score array.
    A reusable group switching to another event must not remove this campaign's
    history; participation comes from its frozen eligible count, drafts, and
    ballots rather than the group's current campaign pointer.
-4. Store only approved aggregate exports under the retention policy. Do not
-   export or screenshot the live roster.
+4. Store only approved aggregate exports and the admin-only event participation
+   chase export under the retention policy. Do not export or screenshot a live
+   group roster.
+5. In the event participation chase export, “Not started” means the response
+   window is still open. After the event deadline, an untouched eligible voter
+   becomes “Didn't answer” and “Can still answer?” is No. If an export disagrees
+   with that event deadline, stop using it and treat the discrepancy as an
+   enforcement incident.
 
 ## Incident recovery
 

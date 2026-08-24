@@ -15,9 +15,9 @@ identity joins never cross the admin result boundary.
 | `criterionDistribution` | Counts by integer score 1–10 for one target/criterion. | Show only when `n >= k`; no raw rows. |
 | `groupCriterionMean` | Optional slice by group/committee and criterion. | Independently require `n >= k`. |
 
-Default privacy threshold is `k=5`; owners may raise it after review. Never
-display exact “one short of threshold” hints. A suppressed value uses text such
-as `Suppressed (k<5)` and no near-threshold count.
+The enforced privacy floor is `k=3`; a stored campaign value may raise it but
+cannot lower it. Never display exact “one short of threshold” hints. A
+suppressed value uses `Hidden` and no near-threshold count.
 
 ## Provenance
 
